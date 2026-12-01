@@ -3,6 +3,7 @@ import { useFinance } from '../../context/FinanceContext.jsx';
 import { Modal } from '../Shared/Modal.jsx';
 import { SavingsGoalForm } from '../Shared/SavingsGoalForm.jsx';
 import { EmptyState } from '../Shared/EmptyState.jsx';
+import { PageHeader, StatTile } from '../ui/layout.jsx';
 import { fmt, daysUntil } from '../../utils/formatters.js';
 
 export function SavingsView() {
@@ -34,29 +35,19 @@ export function SavingsView() {
   const totalTarget = state.savingsGoals.reduce((s, g) => s + g.targetAmount, 0);
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="font-display text-3xl font-normal tracking-tight text-foreground">Savings Goals</h1>
-        <button onClick={() => setShowForm(true)} className="btn-primary text-xs">+ Add Goal</button>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Savings goals"
+        subtitle="Put money aside for the things that matter."
+        actions={<button onClick={() => setShowForm(true)} className="btn-primary text-xs">+ Add goal</button>}
+      />
 
       {/* Summary */}
       {state.savingsGoals.length > 0 && (
         <div className="grid grid-cols-3 gap-3">
-          <div className="card p-3 text-center">
-            <div className="text-xs text-slate-400 mb-1">Total Saved</div>
-            <div className="font-bold text-emerald-600">{fmt.currency(totalSaved)}</div>
-          </div>
-          <div className="card p-3 text-center">
-            <div className="text-xs text-slate-400 mb-1">Total Target</div>
-            <div className="font-bold text-slate-800">{fmt.currency(totalTarget)}</div>
-          </div>
-          <div className="card p-3 text-center">
-            <div className="text-xs text-slate-400 mb-1">Overall</div>
-            <div className="font-bold text-blue-600">
-              {totalTarget > 0 ? fmt.percent((totalSaved / totalTarget) * 100) : '—'}
-            </div>
-          </div>
+          <StatTile label="Saved" value={fmt.currency(totalSaved)} tone="income" colorValue />
+          <StatTile label="Target" value={fmt.currency(totalTarget)} tone="primary" />
+          <StatTile label="Overall" value={totalTarget > 0 ? fmt.percent((totalSaved / totalTarget) * 100) : '—'} sub={`${state.savingsGoals.length} goal${state.savingsGoals.length !== 1 ? 's' : ''}`} tone="muted" />
         </div>
       )}
 
@@ -69,7 +60,7 @@ export function SavingsView() {
           action={<button onClick={() => setShowForm(true)} className="btn-primary">+ Add Goal</button>}
         />
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch">
           {state.savingsGoals.map((goal) => {
             const current = goal.currentAmount || 0;
             const pct = Math.min(100, (current / goal.targetAmount) * 100);
@@ -78,7 +69,7 @@ export function SavingsView() {
             const isComplete = current >= goal.targetAmount;
 
             return (
-              <div key={goal.id} className="card p-5 group">
+              <div key={goal.id} className="card p-5 group flex flex-col">
                 {/* Header */}
                 <div className="flex items-start justify-between mb-3">
                   <div className="flex items-center gap-2.5">
@@ -92,7 +83,7 @@ export function SavingsView() {
                       </div>
                     </div>
                   </div>
-                  <div className="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
+                  <div className="flex gap-1 opacity-100 can-hover:opacity-0 can-hover:group-hover:opacity-100 can-hover:focus-within:opacity-100 transition-opacity">
                     <button onClick={() => setEditing(goal)} aria-label="Edit goal" title="Edit goal" className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg">✏️</button>
                     <button onClick={() => { if (window.confirm('Delete this goal?')) dispatch({ type: 'DELETE_SAVINGS_GOAL', id: goal.id }); }} aria-label="Delete goal" title="Delete goal" className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg">🗑️</button>
                   </div>
@@ -127,6 +118,7 @@ export function SavingsView() {
                 </div>
 
                 {/* Contribute */}
+                <div className="mt-auto" />
                 {!isComplete && (
                   contributing === goal.id ? (
                     <div className="flex gap-2">

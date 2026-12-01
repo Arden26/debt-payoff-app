@@ -5,6 +5,7 @@ import { RecurringForm } from '../Shared/RecurringForm.jsx';
 import { EmptyState } from '../Shared/EmptyState.jsx';
 import { fmt, daysUntil, monthlyEquivalent, FREQ_LABELS } from '../../utils/formatters.js';
 import { detectRecurring } from '../../utils/insights.js';
+import { PageHeader, StatTile } from '../ui/layout.jsx';
 
 export function SubscriptionsView() {
   const { state, dispatch } = useFinance();
@@ -52,36 +53,23 @@ export function SubscriptionsView() {
   const TYPE_ORDER = ['income', 'subscription', 'bill'];
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="font-display text-3xl font-normal tracking-tight text-foreground">Recurring</h1>
-        <button onClick={() => setShowForm(true)} className="btn-primary text-xs">+ Add</button>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Recurring"
+        subtitle="Bills, subscriptions and regular income."
+        actions={<button onClick={() => setShowForm(true)} className="btn-primary text-xs">+ Add</button>}
+      />
 
-      {/* Summary */}
       <div className="grid grid-cols-3 gap-3">
-        <div className="card p-3 text-center">
-          <div className="text-xs text-slate-400 mb-0.5">Monthly Out</div>
-          <div className="font-bold text-red-500">{fmt.currency(monthlyOut)}</div>
-          <div className="text-xs text-slate-400">{fmt.currency(monthlyOut * 12)}/yr</div>
-        </div>
-        <div className="card p-3 text-center">
-          <div className="text-xs text-slate-400 mb-0.5">Monthly In</div>
-          <div className="font-bold text-emerald-600">{fmt.currency(monthlyIn)}</div>
-          <div className="text-xs text-slate-400">{fmt.currency(monthlyIn * 12)}/yr</div>
-        </div>
-        <div className="card p-3 text-center">
-          <div className="text-xs text-slate-400 mb-0.5">Net Monthly</div>
-          <div className={`font-bold ${monthlyIn - monthlyOut >= 0 ? 'text-emerald-600' : 'text-slate-700'}`}>
-            {fmt.currency(monthlyIn - monthlyOut)}
-          </div>
-        </div>
+        <StatTile label="Out / month" value={fmt.currency(monthlyOut)} sub={`${fmt.currency(monthlyOut * 12)} a year`} tone="expense" />
+        <StatTile label="In / month" value={fmt.currency(monthlyIn)} sub={`${fmt.currency(monthlyIn * 12)} a year`} tone="income" colorValue />
+        <StatTile label="Net / month" value={fmt.currency(monthlyIn - monthlyOut)} tone={monthlyIn - monthlyOut >= 0 ? 'income' : 'destructive'} colorValue />
       </div>
 
       <DetectedRecurring />
 
       {/* Filter tabs */}
-      <div className="flex gap-1 bg-slate-100 p-1 rounded-xl">
+      <div className="flex gap-1 bg-muted p-1 rounded-xl md:max-w-md">
         {['all', 'income', 'subscription', 'bill'].map((t) => (
           <button
             key={t}
@@ -103,15 +91,15 @@ export function SubscriptionsView() {
           action={<button onClick={() => setShowForm(true)} className="btn-primary">+ Add Recurring</button>}
         />
       ) : (
-        <div className="space-y-4">
+        <div className={`grid gap-6 items-start ${typeFilter === 'all' ? 'lg:grid-cols-2' : ''}`}>
           {TYPE_ORDER.map((type) => {
             const items = grouped[type];
             if (!items?.length || (typeFilter !== 'all' && typeFilter !== type)) return null;
             const groupMonthly = items.reduce((s, r) => s + monthlyEquivalent(r.amount, r.frequency), 0);
             return (
-              <div key={type}>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">
+              <div key={type} className="min-w-0">
+                <div className="flex items-center justify-between mb-2 px-1">
+                  <span className="eyebrow">
                     {TYPE_ICONS[type]} {TYPE_LABELS[type]}
                   </span>
                   <span className="text-xs text-slate-400">{fmt.currency(groupMonthly)}/mo</span>
@@ -157,7 +145,7 @@ export function SubscriptionsView() {
                           </div>
                           <div className="text-xs text-slate-400">{fmt.currency(monthlyEquivalent(item.amount, item.frequency))}/mo</div>
                         </div>
-                        <div className="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity ml-1">
+                        <div className="flex gap-1 opacity-100 can-hover:opacity-0 can-hover:group-hover:opacity-100 can-hover:focus-within:opacity-100 transition-opacity ml-1">
                           <button onClick={() => setEditing(item)} aria-label="Edit subscription" title="Edit subscription" className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg">✏️</button>
                           <button onClick={() => { if (window.confirm('Delete?')) dispatch({ type: 'DELETE_RECURRING', id: item.id }); }} aria-label="Delete subscription" title="Delete subscription" className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg">🗑️</button>
                         </div>

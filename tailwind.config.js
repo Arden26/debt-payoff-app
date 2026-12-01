@@ -16,6 +16,10 @@ export default {
   content: ['./index.html', './src/**/*.{js,jsx,ts,tsx}'],
   theme: {
     extend: {
+      screens: {
+        // Precise pointer that can hover (mouse/trackpad). Touch-only iPads and phones don't match.
+        'can-hover': { raw: '(hover: hover) and (pointer: fine)' },
+      },
       colors: {
         sage, fern, gold, clay, peach, plum, stone,
         blue: sage, indigo: sage, sky: sage, cyan: sage,
