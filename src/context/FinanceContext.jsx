@@ -13,6 +13,7 @@ const INITIAL_STATE = {
   savingsGoals: [],       // { id, name, targetAmount, currentAmount, deadline, color, icon }
   debts: [],              // { id, name, balance, apr, minPayment, dueDay }
   budgetCategories: DEFAULT_BUDGET_CATEGORIES,
+  aiCoach: null,          // { key, at, data } — last AI coach result, synced so every device shares it
   settings: {
     monthlyIncome: '',
     paySchedule: 'monthly',
@@ -21,6 +22,7 @@ const INITIAL_STATE = {
     currency: 'USD',
     notificationsEnabled: false,
     reminderDaysBefore: 3,
+    aiEnabled: false,     // AI features are opt-in (summaries are sent to Cloudflare Workers AI)
   },
 };
 
@@ -149,6 +151,10 @@ function reducer(state, action) {
           c.name === action.payload.name ? { ...c, limit: action.payload.limit } : c
         ),
       };
+
+    // AI coach result (cached so it isn't re-requested on every visit)
+    case 'SET_AI_COACH':
+      return { ...state, aiCoach: action.payload };
 
     // Settings
     case 'UPDATE_SETTINGS':

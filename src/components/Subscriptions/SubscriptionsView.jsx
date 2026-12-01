@@ -4,6 +4,7 @@ import { Modal } from '../Shared/Modal.jsx';
 import { RecurringForm } from '../Shared/RecurringForm.jsx';
 import { EmptyState } from '../Shared/EmptyState.jsx';
 import { fmt, daysUntil, monthlyEquivalent, FREQ_LABELS } from '../../utils/formatters.js';
+import { detectRecurring } from '../../utils/insights.js';
 
 export function SubscriptionsView() {
   const { state, dispatch } = useFinance();
@@ -76,6 +77,8 @@ export function SubscriptionsView() {
           </div>
         </div>
       </div>
+
+      <DetectedRecurring />
 
       {/* Filter tabs */}
       <div className="flex gap-1 bg-slate-100 p-1 rounded-xl">
@@ -173,6 +176,67 @@ export function SubscriptionsView() {
           <RecurringForm initialValues={editing} onSave={handleSave} onCancel={() => { setShowForm(false); setEditing(null); }} />
         </Modal>
       )}
+    </div>
+  );
+}
+
+/**
+ * Charges that repeat on a schedule in your transactions but aren't tracked here yet —
+ * usually subscriptions people forget about. Found locally, no AI involved.
+ */
+function DetectedRecurring() {
+  const { state, dispatch } = useFinance();
+  const dismissed = state.settings.dismissedRecurring || [];
+  const found = useMemo(
+    () => detectRecurring(state.transactions, state.recurringItems).filter((r) => !dismissed.includes(r.key)),
+    [state.transactions, state.recurringItems, dismissed]
+  );
+  if (!found.length) return null;
+
+  const yearly = found.reduce((s, r) => s + r.monthly * 12, 0);
+  const track = (r) => dispatch({
+    type: 'ADD_RECURRING',
+    payload: {
+      name: r.name,
+      amount: r.amount,
+      frequency: r.frequency,
+      nextDate: r.nextDate,
+      category: r.category === 'Other' ? 'Subscriptions' : r.category,
+      type: r.category === 'Utilities' || r.category === 'Housing' ? 'bill' : 'subscription',
+      color: '#A88BB0',
+    },
+  });
+  const dismiss = (r) => dispatch({ type: 'UPDATE_SETTINGS', payload: { dismissedRecurring: [...dismissed, r.key] } });
+
+  return (
+    <div className="card needs-you p-4 space-y-3">
+      <div>
+        <div className="eyebrow !text-attention">Found in your transactions</div>
+        <p className="text-sm text-muted-foreground mt-1">
+          {found.length} repeating charge{found.length !== 1 ? 's' : ''} you aren't tracking, about{' '}
+          <b className="text-foreground">{fmt.currency(yearly)}/yr</b>. Still using them all?
+        </p>
+      </div>
+      <div className="divide-y divide-border">
+        {found.slice(0, 6).map((r) => (
+          <div key={r.key} className="flex items-center gap-3 py-2.5">
+            <div className="flex-1 min-w-0">
+              <div className="text-sm font-semibold text-foreground truncate">{r.name}</div>
+              <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                {fmt.currency(r.amount)} {(FREQ_LABELS[r.frequency] ?? r.frequency).toLowerCase()} · seen {r.count}×
+              </div>
+            </div>
+            <button onClick={() => track(r)} className="btn-secondary !py-1 !px-3 text-xs">Track</button>
+            <button
+              onClick={() => dismiss(r)}
+              className="text-xs text-muted-foreground hover:text-foreground"
+              aria-label={`Not recurring: ${r.name}`}
+            >
+              Ignore
+            </button>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

@@ -8,10 +8,12 @@ import { PayoffChart } from '../PayoffChart.jsx';
 import { TimelineTable } from '../TimelineTable.jsx';
 import { Summary } from '../Summary.jsx';
 import { ExportButtons } from '../ExportButtons.jsx';
-import { simulatePayoff, STRATEGIES, generateId, biweeklyToMonthly } from '../../utils/debtCalc.js';
+import { simulatePayoff, STRATEGIES, generateId } from '../../utils/debtCalc.js';
 import { Modal } from '../Shared/Modal.jsx';
 import { SmartAdvice } from './SmartAdvice.jsx';
+import { CoachCard } from '../AI/CoachCard.jsx';
 import { todayISO } from '../../utils/formatters.js';
+import { debtBudget } from '../../utils/insights.js';
 
 const TABS = [
   { id: 'chart', label: 'Chart' },
@@ -37,7 +39,8 @@ export function DebtView() {
 
   const setStrategy = (s) => dispatch({ type: 'UPDATE_SETTINGS', payload: { debtStrategy: s } });
 
-  const monthlyBudget = getMonthlyBudget(income);
+  // Minimums + extra payment: what actually goes to debts each month (not total income).
+  const monthlyBudget = debtBudget(income, debts);
   const results = debts.length > 0 && monthlyBudget > 0
     ? simulatePayoff(debts, monthlyBudget, strategy)
     : null;
@@ -91,6 +94,7 @@ export function DebtView() {
           </div>
 
           {/* Smart Analysis */}
+          <CoachCard />
           <SmartAdvice debts={debts} monthlyBudget={monthlyBudget} strategy={strategy} />
         </div>
 
@@ -239,12 +243,6 @@ function DebtPaymentForm({ debt, onSave, onCancel }) {
   );
 }
 
-function getMonthlyBudget(settings) {
-  const amount = parseFloat(settings.monthlyIncome) || 0;
-  const extra = parseFloat(settings.extraDebtPayment) || 0;
-  const monthly = settings.paySchedule === 'biweekly' ? biweeklyToMonthly(amount) : amount;
-  return monthly + extra;
-}
 
 function PayoffOrderPanel({ results, debts }) {
   const debtMap = Object.fromEntries(debts.map((d) => [d.id, d]));
