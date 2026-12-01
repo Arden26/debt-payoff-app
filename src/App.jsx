@@ -12,6 +12,9 @@ import { DebtView } from './components/Debt/DebtView.jsx';
 import { Button } from './components/ui/button.jsx';
 import { Input } from './components/ui/input.jsx';
 import { Card, CardContent } from './components/ui/card.jsx';
+import { Modal } from './components/Shared/Modal.jsx';
+import { TransactionForm } from './components/Shared/TransactionForm.jsx';
+import { BrandMark, ThemeToggle } from './components/Layout/Brand.jsx';
 
 // ─── First-launch setup screen ────────────────────────────────────────────────
 
@@ -44,24 +47,25 @@ function SyncSetup() {
   }
 
   return (
-    <div className="min-h-screen bg-background flex flex-col items-center justify-center p-5">
+    <div className="min-h-screen flex flex-col items-center justify-center p-5 relative">
+      <ThemeToggle className="absolute right-4" style={{ top: 'calc(1rem + env(safe-area-inset-top, 0px))' }} />
       <div className="w-full max-w-sm space-y-6">
         {/* Brand mark */}
-        <div className="text-center space-y-3">
-          <div className="mx-auto w-16 h-16 rounded-2xl bg-primary flex items-center justify-center shadow-lg">
-            <span className="text-primary-foreground text-2xl font-bold">F</span>
-          </div>
+        <div className="text-center space-y-4">
+          <BrandMark className="mx-auto w-14 h-14" />
           <div>
-            <h1 className="text-2xl font-bold text-foreground">FinanceOS</h1>
-            <p className="text-sm text-muted-foreground mt-1">
-              Personal finance, privately managed.
+            <h1 className="font-display text-4xl tracking-tight text-foreground">
+              Finance<span className="font-hand text-[44px] text-peach-500 ml-0.5">OS</span>
+            </h1>
+            <p className="text-sm text-muted-foreground mt-2">
+              Your money, <em className="font-display italic text-primary">quietly</em> in order.
             </p>
           </div>
         </div>
 
         {/* Privacy pill */}
         <div className="flex items-center justify-center gap-4 text-xs text-muted-foreground">
-          <span className="flex items-center gap-1.5"><ShieldCheck className="w-3.5 h-3.5 text-emerald-500" /> No account needed</span>
+          <span className="flex items-center gap-1.5"><ShieldCheck className="w-3.5 h-3.5 text-income" /> No account needed</span>
           <span className="flex items-center gap-1.5"><Smartphone className="w-3.5 h-3.5 text-primary" /> Syncs across devices</span>
         </div>
 
@@ -108,7 +112,7 @@ function SyncSetup() {
           </CardContent>
         </Card>
 
-        <p className="text-center text-[11px] text-muted-foreground">
+        <p className="text-center eyebrow !normal-case !tracking-normal !text-[11px]">
           Your data stays private. No tracking, no ads, no account required.
         </p>
       </div>
@@ -120,9 +124,11 @@ function SyncSetup() {
 
 function AppShell() {
   const [page, setPage] = useState('dashboard');
+  const [quickAdd, setQuickAdd] = useState(false);
+  const { dispatch } = useFinance();
 
   const views = {
-    dashboard:     <Dashboard onNavigate={setPage} />,
+    dashboard:     <Dashboard onNavigate={setPage} onQuickAdd={() => setQuickAdd(true)} />,
     transactions:  <TransactionsView />,
     budget:        <BudgetView />,
     savings:       <SavingsView />,
@@ -130,14 +136,32 @@ function AppShell() {
     debt:          <DebtView />,
   };
 
+  function navigate(id) {
+    setPage(id);
+    window.scrollTo({ top: 0 });
+  }
+
   return (
-    <div className="flex min-h-screen bg-background">
-      <Sidebar current={page} onChange={setPage} />
-      <main className="flex-1 min-w-0 pb-24 lg:pb-0">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-5 lg:py-6">
-          {views[page] ?? views.dashboard}
+    <div className="flex min-h-screen">
+      <Sidebar current={page} onChange={navigate} onQuickAdd={() => setQuickAdd(true)} />
+      <main
+        className="flex-1 min-w-0 pb-28 lg:pb-0 pt-[calc(3.5rem+env(safe-area-inset-top,0px))] lg:pt-0"
+      >
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 lg:py-10">
+          <div key={page} className="animate-fade-in">
+            {views[page] ?? views.dashboard}
+          </div>
         </div>
       </main>
+
+      {quickAdd && (
+        <Modal title="Add transaction" onClose={() => setQuickAdd(false)}>
+          <TransactionForm
+            onSave={(data) => { dispatch({ type: 'ADD_TRANSACTION', payload: data }); setQuickAdd(false); }}
+            onCancel={() => setQuickAdd(false)}
+          />
+        </Modal>
+      )}
     </div>
   );
 }

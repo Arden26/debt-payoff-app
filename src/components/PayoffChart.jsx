@@ -11,6 +11,8 @@ import {
   Legend,
 } from 'chart.js';
 import { DEBT_COLORS, formatCurrency } from '../utils/debtCalc.js';
+import { useTheme } from '../hooks/useTheme.js';
+import { chartTheme, withAlpha } from '../lib/chartTheme.js';
 
 Chart.register(
   LineController,
@@ -26,10 +28,12 @@ Chart.register(
 export function PayoffChart({ results, debts }) {
   const canvasRef = useRef(null);
   const chartRef = useRef(null);
+  const { theme } = useTheme();
 
   useEffect(() => {
     if (!canvasRef.current || !results) return;
 
+    const ct = chartTheme();
     const { months } = results;
     // Sample up to 60 data points for performance (more than enough visual detail)
     const step = Math.max(1, Math.floor(months.length / 60));
@@ -54,8 +58,8 @@ export function PayoffChart({ results, debts }) {
     const totalDataset = {
       label: 'Total Balance',
       data: sampled.map((m) => m.totalBalance),
-      borderColor: '#1e293b',
-      backgroundColor: '#1e293b10',
+      borderColor: ct.foreground,
+      backgroundColor: withAlpha(ct.foreground, 0.06),
       borderWidth: 2.5,
       pointRadius: 0,
       pointHoverRadius: 5,
@@ -82,21 +86,9 @@ export function PayoffChart({ results, debts }) {
           intersect: false,
         },
         plugins: {
-          legend: {
-            position: 'bottom',
-            labels: {
-              boxWidth: 12,
-              boxHeight: 12,
-              padding: 12,
-              font: { size: 11 },
-              color: '#64748b',
-            },
-          },
+          legend: ct.legend,
           tooltip: {
-            backgroundColor: '#1e293b',
-            titleFont: { size: 12 },
-            bodyFont: { size: 11 },
-            padding: 10,
+            ...ct.tooltip,
             callbacks: {
               label: (ctx) => {
                 const val = ctx.raw ?? 0;
@@ -109,17 +101,16 @@ export function PayoffChart({ results, debts }) {
           x: {
             grid: { display: false },
             ticks: {
+              ...ct.tick,
               maxTicksLimit: 10,
-              font: { size: 11 },
-              color: '#94a3b8',
               maxRotation: 30,
             },
           },
           y: {
-            grid: { color: '#f1f5f9' },
+            grid: { color: ct.grid },
+            border: { display: false },
             ticks: {
-              font: { size: 11 },
-              color: '#94a3b8',
+              ...ct.tick,
               callback: (v) => formatCurrency(v),
             },
             beginAtZero: true,
@@ -134,14 +125,14 @@ export function PayoffChart({ results, debts }) {
         chartRef.current = null;
       }
     };
-  }, [results, debts]);
+  }, [results, debts, theme]);
 
   return (
     <div className="animate-fade-in">
       <div className="h-72 sm:h-80">
         <canvas ref={canvasRef} />
       </div>
-      <p className="text-xs text-slate-400 text-center mt-3">
+      <p className="eyebrow text-center mt-3">
         Balance over time · Hover for details
       </p>
     </div>

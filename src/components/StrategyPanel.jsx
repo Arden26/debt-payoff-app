@@ -36,7 +36,7 @@ export function StrategyPanel({ strategy, onChange, debts, monthlyBudget }) {
             className={`w-full text-left p-3 rounded-xl border-2 transition-all duration-150 ${
               isSelected
                 ? 'border-blue-500 bg-blue-50'
-                : 'border-slate-100 bg-white hover:border-slate-200'
+                : 'border-slate-100 bg-card hover:border-slate-200'
             }`}
           >
             <div className="flex items-start gap-2">

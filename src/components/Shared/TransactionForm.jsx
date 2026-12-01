@@ -86,7 +86,7 @@ export function TransactionForm({ initialValues, onSave, onCancel }) {
                 className={`flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-medium border transition-all ${
                   values.category === c.name
                     ? 'border-transparent text-white'
-                    : 'border-slate-200 text-slate-600 hover:border-slate-300 bg-white'
+                    : 'border-slate-200 text-slate-600 hover:border-slate-300 bg-card'
                 }`}
                 style={values.category === c.name ? { backgroundColor: c.color } : {}}
               >

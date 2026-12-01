@@ -34,7 +34,7 @@ export function BudgetView() {
     <div className="space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-slate-900">Budget</h1>
+        <h1 className="font-display text-3xl font-normal tracking-tight text-foreground">Budget</h1>
         <div className="flex items-center gap-2">
           <button onClick={() => changeMonth(-1)} className="btn-ghost p-1.5">←</button>
           <span className="text-sm font-semibold text-slate-700">
@@ -125,7 +125,7 @@ export function BudgetView() {
                       className={`h-full rounded-full transition-all duration-500 ${isOver ? 'bg-red-500' : ''}`}
                       style={{
                         width: limit > 0 ? `${pct}%` : hasSpending ? '100%' : '0%',
-                        backgroundColor: isOver ? '#ef4444' : cat.color,
+                        backgroundColor: isOver ? 'rgb(var(--destructive))' : cat.color,
                         opacity: !hasSpending && !limit ? 0.3 : 1,
                       }}
                     />

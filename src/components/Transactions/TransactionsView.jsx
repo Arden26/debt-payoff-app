@@ -64,7 +64,7 @@ export function TransactionsView() {
     <div className="space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-slate-900">Transactions</h1>
+        <h1 className="font-display text-3xl font-normal tracking-tight text-foreground">Transactions</h1>
         <div className="flex gap-2">
           <button onClick={() => setShowImport(true)} className="btn-secondary text-xs">⬆ Import CSV</button>
           <button onClick={() => setShowForm(true)} className="btn-primary text-xs">+ Add</button>

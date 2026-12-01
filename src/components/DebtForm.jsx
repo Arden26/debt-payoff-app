@@ -75,7 +75,7 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false })
               key={p.label}
               type="button"
               onClick={() => applyPreset(p)}
-              className="text-xs px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 hover:border-blue-300 hover:text-blue-600 transition-colors"
+              className="text-xs px-2 py-1 rounded-lg bg-card border border-slate-200 text-slate-600 hover:border-blue-300 hover:text-blue-600 transition-colors"
             >
               {p.label}
             </button>

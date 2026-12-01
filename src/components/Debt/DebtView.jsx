@@ -54,7 +54,7 @@ export function DebtView() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold text-slate-900">Debt Payoff Planner</h1>
+      <h1 className="font-display text-3xl font-normal tracking-tight text-foreground">Debt Payoff Planner</h1>
 
       <div className="grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-5">
         {/* Left: inputs */}
