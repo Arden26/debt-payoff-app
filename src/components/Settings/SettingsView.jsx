@@ -9,6 +9,7 @@ import { cn } from '../../lib/utils.js';
 import { PageHeader } from '../ui/layout.jsx';
 import { BankConnections } from '../Bank/BankConnections.jsx';
 import { AccountSection } from './AccountSection.jsx';
+import { WhatsNewButton } from '../WhatsNew/WhatsNew.jsx';
 
 const MODES = [
   { id: 'light', label: 'Light', Icon: Sun },
@@ -26,6 +27,8 @@ export function SettingsView() {
       <PageHeader title="Settings" />
 
       <AccountSection />
+
+      <WhatsNewButton />
 
       <BankConnections />
 

@@ -1,0 +1,112 @@
+/**
+ * "What's new" — every update to the app, newest first.
+ *
+ * To announce an update, add an entry at the top with a new unique `id`. Everyone sees it once,
+ * the next time they open the app (the last one seen is stored with their synced data).
+ * Keep it in plain words: what changed for the person using the app, not how it was built.
+ */
+export const CHANGELOG = [
+  {
+    id: '2026-12-01-logo',
+    date: '2026-12-01',
+    title: 'A new look for the logo, and this page',
+    items: [
+      'A new FinanceOS logo: a neat little stack of coins in the app’s own colours. It’s on your home screen icon too.',
+      'What’s new: after each update you’ll see what changed, right here. Find past updates any time in Settings.',
+    ],
+  },
+  {
+    id: '2026-12-01-signin',
+    date: '2026-12-01',
+    title: 'Sign in with your email',
+    items: [
+      'Your data is now protected by an account with email and password, instead of a sync code.',
+      'Sign in with the same email on your phone, iPad and laptop to see the same data everywhere.',
+      'Invite-only: the admin can invite people from Settings, and each person gets their own private data.',
+      'Signing out clears the data saved on that device.',
+    ],
+  },
+  {
+    id: '2026-12-01-banks',
+    date: '2026-12-01',
+    title: 'Connect your banks, and track Klarna',
+    items: [
+      'Connect a bank or card in Settings → Banks. Transactions and balances come in automatically (read-only through Plaid).',
+      'Cards and loans can be tracked as debts that update their balance, interest rate and minimum payment on their own.',
+      'Klarna pay-in-4 plans are spotted in your transactions, show what’s left to pay, and pay down as each instalment goes out.',
+      'Transfers between your own accounts and card payments aren’t counted as spending twice.',
+    ],
+  },
+  {
+    id: '2026-12-01-devices',
+    date: '2026-12-01',
+    title: 'Made to fit every screen',
+    items: [
+      'iPad gets its own layout with a slim sidebar; laptops use the full width, with no empty margins.',
+      'All pages use the same clean cards for numbers and lists.',
+      'Edit and delete buttons now always show on touch screens.',
+      'Each page has its own address, so refreshing keeps your place and Back works.',
+    ],
+  },
+  {
+    id: '2026-12-01-strategy',
+    date: '2026-12-01',
+    title: 'A smarter debt strategy',
+    items: [
+      'Compare Avalanche, Snowball and your own order side by side: time to debt-free, total interest and your first win.',
+      'Set your own payoff order with up and down buttons.',
+      '"What if" cards show how much sooner you’d finish by paying a little extra.',
+      'Warnings when a minimum payment doesn’t even cover the interest.',
+    ],
+  },
+  {
+    id: '2026-12-01-styles',
+    date: '2026-12-01',
+    title: 'Pick your style',
+    items: [
+      'Five styles to choose from in Settings: Evening, Calm, Ledger, Block and Aurora.',
+      'Light, dark or automatic mode, all working offline.',
+    ],
+  },
+  {
+    id: '2026-12-01-ai',
+    date: '2026-12-01',
+    title: 'An AI money coach',
+    items: [
+      'Turn on the AI coach in Settings for personal tips on cutting costs and paying off debt faster.',
+      'Imported transactions can be sorted into categories automatically.',
+      'Repeating charges you aren’t tracking yet (often forgotten subscriptions) are spotted for you.',
+      'The debt planner now uses your actual debt budget, not your whole income.',
+    ],
+  },
+  {
+    id: '2026-12-01-redesign',
+    date: '2026-12-01',
+    title: 'A warm new design',
+    items: [
+      'A calmer, warmer look with a dark mode first.',
+      'Today page that shows what needs you and what’s coming up.',
+      'Updates now reach your phone right away, without reinstalling.',
+      'Fixes for dates in some time zones and for edits occasionally not syncing.',
+    ],
+  },
+  {
+    id: '2026-03-19-launch',
+    date: '2026-03-19',
+    title: 'FinanceOS launched',
+    items: [
+      'Budget, transactions, savings goals, recurring bills and debt payoff in one place.',
+      'Import transactions from your bank’s CSV file, and export your data any time.',
+      'Works offline and installs on your phone like an app.',
+    ],
+  },
+];
+
+export const LATEST_RELEASE = CHANGELOG[0].id;
+
+/** Updates the person hasn't seen yet (newest first). */
+export function unseenReleases(lastSeenId) {
+  if (!lastSeenId) return [];
+  const idx = CHANGELOG.findIndex((r) => r.id === lastSeenId);
+  return idx === -1 ? [CHANGELOG[0]] : CHANGELOG.slice(0, idx);
+}
