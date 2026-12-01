@@ -15,6 +15,7 @@ export function SubscriptionsView() {
   const [justPaid, setJustPaid] = useState({}); // tracks brief ✓ flash per item
 
   function handlePay(item) {
+    if (justPaid[item.id]) return; // a quick second tap would record the payment twice
     dispatch({ type: 'MARK_RECURRING_PAID', id: item.id });
     setJustPaid((p) => ({ ...p, [item.id]: true }));
     setTimeout(() => setJustPaid((p) => ({ ...p, [item.id]: false })), 1500);

@@ -7,6 +7,16 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-01-review',
+    date: '2026-12-01',
+    title: 'Tidier data, and you decide what counts as income',
+    items: [
+      'Activity → To review finds transactions recorded twice. Remove the extra with one tap, or keep both.',
+      'Paid mostly in cash? Turn on “Check bank deposits” in Settings → Banks, and money coming into your bank waits for you to choose: income, or skip.',
+      'Tapping “paid” twice on a bill no longer records it twice.',
+    ],
+  },
+  {
     id: '2026-12-01-usernames',
     date: '2026-12-01',
     title: 'Sign in with a username',

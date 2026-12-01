@@ -116,6 +116,8 @@ export function BankConnections() {
         </div>
       </div>
 
+      <IncomeReviewSwitch />
+
       {error && (
         <div role="alert" className="flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs text-foreground">
           <AlertTriangle className="w-4 h-4 text-destructive shrink-0" />
@@ -124,6 +126,34 @@ export function BankConnections() {
         </div>
       )}
     </section>
+  );
+}
+
+/** For people paid mostly in cash: bank deposits wait in Activity → To review instead of counting as income. */
+function IncomeReviewSwitch() {
+  const { state, dispatch } = useFinance();
+  const on = Boolean(state.settings.reviewBankIncome);
+  const waiting = state.bankInbox?.length || 0;
+  return (
+    <div className="card p-4 flex items-start gap-4">
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-semibold text-foreground">Check bank deposits before counting them as income</p>
+        <p className="text-xs text-muted-foreground mt-1">
+          Useful if you’re mostly paid in cash and record it yourself. Money coming into your bank waits in
+          Activity → To review, where you choose what counts as income.
+          {on && waiting > 0 ? ` ${waiting} waiting now.` : ''}
+        </p>
+      </div>
+      <button
+        role="switch"
+        aria-checked={on}
+        aria-label="Check bank deposits before counting them as income"
+        onClick={() => dispatch({ type: 'SET_INCOME_REVIEW', on: !on })}
+        className={cn('relative w-11 h-6 rounded-full shrink-0 transition-colors border', on ? 'bg-primary border-primary' : 'bg-muted border-border')}
+      >
+        <span className={cn('absolute top-1/2 -translate-y-1/2 w-4 h-4 rounded-full transition-all', on ? 'left-[calc(100%-1.25rem)] bg-primary-foreground' : 'left-1 bg-muted-foreground')} />
+      </button>
+    </div>
   );
 }
 
