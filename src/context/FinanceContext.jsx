@@ -115,6 +115,15 @@ function reducer(state, action) {
       const bal = parseFloat(action.payload.balance) || 0;
       return { ...state, debts: [...state.debts, { ...action.payload, id: generateId(), originalBalance: bal }] };
     }
+    // Move a debt up or down the list (the list order is the "Your order" strategy).
+    case 'MOVE_DEBT': {
+      const from = state.debts.findIndex((d) => d.id === action.id);
+      const to = from + (action.dir === 'up' ? -1 : 1);
+      if (from < 0 || to < 0 || to >= state.debts.length) return state;
+      const debts = [...state.debts];
+      [debts[from], debts[to]] = [debts[to], debts[from]];
+      return { ...state, debts };
+    }
     case 'UPDATE_DEBT':
       return { ...state, debts: state.debts.map((d) => d.id === action.payload.id ? action.payload : d) };
     case 'DELETE_DEBT':
