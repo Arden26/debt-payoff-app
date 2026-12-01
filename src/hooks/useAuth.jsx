@@ -10,7 +10,9 @@ const LS_ACCOUNT = 'financeos_account';
 const LS_CLEAR_ON_SIGNOUT = ['financeos_v1', 'financeos_cache_owner', 'financeos_session_id', 'financeos_plaid_pending', LS_ACCOUNT];
 
 const ERRORS = {
-  wrong: 'That email and password don’t match.',
+  wrong: 'That email or username and password don’t match.',
+  bad_username: 'Usernames are 3–20 letters, numbers, dots or underscores.',
+  username_taken: 'That username is taken. Try another one.',
   locked: 'Too many attempts. Wait 15 minutes and try again.',
   not_invited: 'This email hasn’t been invited. Ask the admin for an invite.',
   exists: 'There’s already an account for this email. Sign in instead.',
@@ -62,13 +64,13 @@ export function AuthProvider({ children }) {
     return () => { cancelled = true; };
   }, [signedIn, signedOut]);
 
-  const submit = useCallback(async (action, email, password) => {
+  const submit = useCallback(async (action, fields) => {
     let res;
     try {
       res = await fetch(`/api/auth/${action}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify(fields),
       });
     } catch {
       return ERRORS.offline;
@@ -79,8 +81,9 @@ export function AuthProvider({ children }) {
     return null;
   }, [signedIn]);
 
-  const login = useCallback((email, password) => submit('login', email, password), [submit]);
-  const signup = useCallback((email, password) => submit('signup', email, password), [submit]);
+  /** `login` is an email or a username. */
+  const login = useCallback((login, password) => submit('login', { login, password }), [submit]);
+  const signup = useCallback((email, username, password) => submit('signup', { email, username, password }), [submit]);
 
   const logout = useCallback(async () => {
     try { await fetch('/api/auth/logout', { method: 'POST' }); } catch { /* signed out locally anyway */ }

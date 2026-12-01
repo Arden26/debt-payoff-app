@@ -24,6 +24,21 @@ export const normalizeEmail = (email) => String(email || '').trim().toLowerCase(
 export const validEmail = (email) => email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 export const validPassword = (pw) => typeof pw === 'string' && pw.length >= 10 && pw.length <= 200;
 
+/** Usernames: 3–20 characters, letters, numbers, dots and underscores; stored lowercase. */
+export const normalizeUsername = (name) => String(name || '').trim().replace(/^@/, '').toLowerCase();
+export const validUsername = (name) => /^[a-z0-9](?:[a-z0-9._]{1,18})[a-z0-9]$/.test(name) && !/[._]{2}/.test(name);
+
+/** "Email or username" on the sign-in form: anything with an @ is an email. */
+export function parseLogin(identifier) {
+  const raw = String(identifier || '').trim();
+  if (raw.includes('@') && !raw.startsWith('@')) {
+    const email = normalizeEmail(raw);
+    return validEmail(email) ? { field: 'email', value: email } : null;
+  }
+  const username = normalizeUsername(raw);
+  return validUsername(username) ? { field: 'username', value: username } : null;
+}
+
 // ── Passwords ─────────────────────────────────────────────────────────────────
 
 async function pbkdf2(password, salt, iterations) {
@@ -118,6 +133,12 @@ const schemaReady = new WeakSet(); // per database binding
 export async function ensureAuthSchema(db) {
   if (schemaReady.has(db)) return;
   await db.batch(SCHEMA.map((sql) => db.prepare(sql)));
+  // Usernames were added after the first accounts table; add the column if it's missing.
+  const cols = await db.prepare('PRAGMA table_info(users)').all();
+  if (!cols.results.some((c) => c.name === 'username')) {
+    await db.prepare('ALTER TABLE users ADD COLUMN username TEXT').run();
+  }
+  await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS users_username ON users (username)').run();
   schemaReady.add(db);
 }
 
@@ -156,7 +177,7 @@ export async function accountFromRequest(db, request, now = Date.now()) {
   if (!token || !/^[0-9a-f]{64}$/.test(token)) return null;
   const tokenHash = await hashToken(token);
   const row = await db
-    .prepare(`SELECT s.expires_at, u.id, u.email, u.role, u.session_id
+    .prepare(`SELECT s.expires_at, u.id, u.email, u.username, u.role, u.session_id
               FROM auth_sessions s JOIN users u ON u.id = s.user_id
               WHERE s.token_hash = ?1`)
     .bind(tokenHash)
@@ -170,7 +191,7 @@ export async function accountFromRequest(db, request, now = Date.now()) {
     await db.prepare('UPDATE auth_sessions SET expires_at = ?2 WHERE token_hash = ?1')
       .bind(tokenHash, now + SESSION_DAYS * 86400000).run();
   }
-  return { userId: row.id, email: row.email, role: row.role, sessionId: row.session_id };
+  return { userId: row.id, email: row.email, username: row.username, role: row.role, sessionId: row.session_id };
 }
 
 export async function endSession(db, request) {
@@ -186,4 +207,4 @@ export async function canSignUp(db, env, email) {
   return Boolean(row);
 }
 
-export const publicAccount = (a) => ({ email: a.email, role: a.role, sessionId: a.sessionId });
+export const publicAccount = (a) => ({ email: a.email, username: a.username ?? null, role: a.role, sessionId: a.sessionId });
