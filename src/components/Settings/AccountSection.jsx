@@ -16,9 +16,12 @@ export function AccountSection() {
             {account?.email?.[0] ?? '?'}
           </div>
           <div className="flex-1 min-w-0">
-            <div className="text-sm font-semibold text-foreground truncate">{account?.email}</div>
+            <div className="text-sm font-semibold text-foreground truncate">
+              {account?.username ? `@${account.username}` : account?.email}
+            </div>
+            {account?.username && <div className="text-xs text-muted-foreground truncate">{account.email}</div>}
             <div className="text-xs text-muted-foreground">
-              {isAdmin ? 'Admin' : 'Member'}{offline ? ' · offline' : ''} · sign in with this email on your other devices
+              {isAdmin ? 'Admin' : 'Member'}{offline ? ' · offline' : ''} · sign in with your email or username on other devices
             </div>
           </div>
           <button onClick={logout} className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 shrink-0">
@@ -104,7 +107,10 @@ function Invites() {
           ))}
           {data.accounts.map((a) => (
             <li key={`a-${a.email}`} className="flex items-center gap-2 rounded-lg bg-muted/50 px-3 py-2">
-              <span className="text-sm text-foreground truncate flex-1">{a.email}</span>
+              <span className="text-sm text-foreground truncate flex-1">
+                {a.username && <b className="font-semibold">@{a.username} </b>}
+                <span className="text-muted-foreground">{a.email}</span>
+              </span>
               <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{a.role === 'admin' ? 'Admin' : 'Member'}</span>
             </li>
           ))}

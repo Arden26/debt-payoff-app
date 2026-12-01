@@ -25,21 +25,27 @@ import { BrandMark, ThemeToggle } from './components/Layout/Brand.jsx';
 function LoginPage() {
   const { login, signup } = useAuth();
   const [mode, setMode] = useState('login'); // 'login' | 'signup'
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState(''); // email or username (sign in) / email (sign up)
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const ready = identifier.trim() && password && (mode === 'login' || username.trim());
+
   async function handleSubmit(e) {
     e.preventDefault();
-    if (!email.trim() || !password) return;
+    if (!ready) return;
     setLoading(true);
     setError('');
-    const err = await (mode === 'login' ? login : signup)(email.trim(), password);
+    const err = mode === 'login'
+      ? await login(identifier.trim(), password)
+      : await signup(identifier.trim(), username.trim(), password);
     if (err) { setError(err); setLoading(false); }
   }
 
   const switchMode = () => { setMode(mode === 'login' ? 'signup' : 'login'); setError(''); };
+  const typing = (set) => (e) => { set(e.target.value); setError(''); };
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center p-5 relative">
@@ -64,16 +70,38 @@ function LoginPage() {
                 {mode === 'login' ? 'Sign in' : 'Create your account'}
               </h2>
               <div className="space-y-1.5">
-                <label htmlFor="email" className="text-sm font-medium text-foreground">Email</label>
+                <label htmlFor="identifier" className="text-sm font-medium text-foreground">
+                  {mode === 'login' ? 'Email or username' : 'Email'}
+                </label>
                 <Input
-                  id="email"
-                  type="email"
-                  autoComplete="email"
+                  id="identifier"
+                  type={mode === 'login' ? 'text' : 'email'}
+                  autoComplete={mode === 'login' ? 'username' : 'email'}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   autoFocus
-                  value={email}
-                  onChange={(e) => { setEmail(e.target.value); setError(''); }}
+                  value={identifier}
+                  onChange={typing(setIdentifier)}
                 />
               </div>
+              {mode === 'signup' && (
+                <div className="space-y-1.5">
+                  <label htmlFor="username" className="text-sm font-medium text-foreground">Username</label>
+                  <Input
+                    id="username"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    maxLength={20}
+                    placeholder="e.g. arden"
+                    value={username}
+                    onChange={typing(setUsername)}
+                  />
+                  <p className="text-xs text-muted-foreground">3–20 letters, numbers, dots or underscores. You can sign in with it.</p>
+                </div>
+              )}
               <div className="space-y-1.5">
                 <label htmlFor="password" className="text-sm font-medium text-foreground">Password</label>
                 <Input
@@ -82,12 +110,12 @@ function LoginPage() {
                   autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                   minLength={mode === 'signup' ? 10 : undefined}
                   value={password}
-                  onChange={(e) => { setPassword(e.target.value); setError(''); }}
+                  onChange={typing(setPassword)}
                 />
                 {mode === 'signup' && <p className="text-xs text-muted-foreground">At least 10 characters.</p>}
               </div>
               {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
-              <Button type="submit" className="w-full" size="lg" disabled={loading || !email.trim() || !password}>
+              <Button type="submit" className="w-full" size="lg" disabled={loading || !ready}>
                 {loading ? <><Loader2 className="w-4 h-4 animate-spin" /> One moment…</> : (
                   <>{mode === 'login' ? 'Sign in' : 'Create account'} <ArrowRight className="w-4 h-4" /></>
                 )}
