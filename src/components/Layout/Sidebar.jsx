@@ -104,7 +104,7 @@ export function DataPanel({ onClose }) {
       <div className="px-4 py-3.5 flex items-center justify-between gap-3">
         <span className="min-w-0">
           <span className="block text-xs text-muted-foreground">Signed in as</span>
-          <span className="block text-sm text-foreground truncate">{account?.email}</span>
+          <span className="block text-sm text-foreground truncate">{account?.username ? `@${account.username}` : account?.email}</span>
         </span>
         <button
           onClick={() => { onClose(); logout(); }}
