@@ -9,7 +9,9 @@ export function IncomeSettings({ income, onChange, debts, strategy }) {
     income.paySchedule === 'biweekly' ? biweeklyToMonthly(rawAmount) : rawAmount;
 
   const extraPayment = parseFloat(income.extraDebtPayment) || 0;
-  const totalBudget = monthlyIncome + extraPayment;
+  // simulatePayoff takes what goes to debts each month: all minimums plus the extra payment.
+  const totalMins = (debts || []).filter((d) => parseFloat(d.balance) > 0).reduce((s, d) => s + (parseFloat(d.minPayment) || 0), 0);
+  const totalBudget = totalMins + extraPayment;
 
   // Live effect of just the extra-payment slider: compare the current
   // budget (with extra) against the same base budget with extra = 0,
@@ -17,7 +19,7 @@ export function IncomeSettings({ income, onChange, debts, strategy }) {
   const sliderImpact = (() => {
     if (!debts || debts.length === 0 || monthlyIncome <= 0 || extraPayment <= 0) return null;
     const withExtra = simulatePayoff(debts, totalBudget, strategy);
-    const withoutExtra = simulatePayoff(debts, monthlyIncome, strategy);
+    const withoutExtra = simulatePayoff(debts, totalMins, strategy);
     if (!withExtra || !withoutExtra) return null;
     return {
       monthsSaved: Math.max(0, withoutExtra.payoffMonths - withExtra.payoffMonths),

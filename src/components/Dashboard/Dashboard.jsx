@@ -11,6 +11,7 @@ import { cn } from '../../lib/utils.js';
 import { useTheme } from '../../hooks/useTheme.js';
 import { chartTheme, withAlpha } from '../../lib/chartTheme.js';
 import { getUpcomingReminders, REMINDER_KIND_ICON } from '../../utils/reminders.js';
+import { CoachCard } from '../AI/CoachCard.jsx';
 
 Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip, Legend);
 
@@ -205,6 +206,9 @@ export function Dashboard({ onNavigate, onQuickAdd }) {
           />
         </div>
       </Section>
+
+      {/* AI coach */}
+      {hasAnyData && <CoachCard onNavigate={onNavigate} />}
 
       {/* Cash flow chart */}
       <Card>

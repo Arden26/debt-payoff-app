@@ -1,0 +1,46 @@
+import { useCallback, useState } from 'react';
+import { useFinance } from '../context/FinanceContext.jsx';
+
+const MESSAGES = {
+  daily_budget: 'The AI has used today’s free allowance. It resets at midnight UTC.',
+  session_limit: 'You’ve reached today’s AI limit for this device. Try again tomorrow.',
+  not_enough_data: 'Add some income, spending or debts first so there’s something to analyse.',
+  not_configured: 'AI isn’t set up on this server yet.',
+  busy: 'The AI is busy right now. Try again in a minute.',
+  offline: 'You’re offline. AI features need a connection.',
+};
+
+export function aiErrorMessage(code) {
+  return MESSAGES[code] ?? 'Something went wrong with the AI. Try again later.';
+}
+
+/** Calls /api/ai. Returns { run, loading, error }; run resolves to the JSON body or null. */
+export function useAI() {
+  const { sessionId } = useFinance();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+
+  const run = useCallback(async (action, payload) => {
+    if (!navigator.onLine) { setError('offline'); return null; }
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/ai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId, action, ...payload }),
+        signal: AbortSignal.timeout(45000),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) { setError(body.error || 'ai_error'); return null; }
+      return body;
+    } catch {
+      setError('ai_error');
+      return null;
+    } finally {
+      setLoading(false);
+    }
+  }, [sessionId]);
+
+  return { run, loading, error, clearError: () => setError(null) };
+}

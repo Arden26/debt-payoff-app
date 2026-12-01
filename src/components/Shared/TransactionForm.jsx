@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { useFinance } from '../../context/FinanceContext.jsx';
+import { buildMerchantMemory, recallCategory } from '../../utils/insights.js';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../../utils/categoryConfig.js';
 import { todayISO } from '../../utils/formatters.js';
 
@@ -7,6 +9,10 @@ const defaults = () => ({ type: 'expense', name: '', amount: '', date: todayISO(
 export function TransactionForm({ initialValues, onSave, onCancel }) {
   const [values, setValues] = useState(() => ({ ...defaults(), ...initialValues }));
   const [errors, setErrors] = useState({});
+  const { state } = useFinance();
+  const memory = useMemo(() => buildMerchantMemory(state.transactions), [state.transactions]);
+  // Once the user picks a category themselves, stop suggesting one.
+  const categoryTouched = useRef(Boolean(initialValues?.category));
 
   const set = (field) => (e) => {
     const val = e.target.value;
@@ -15,6 +21,13 @@ export function TransactionForm({ initialValues, onSave, onCancel }) {
       // Auto-switch category when type changes
       if (field === 'type') {
         next.category = val === 'income' ? 'Salary' : 'Food';
+        categoryTouched.current = false;
+      }
+      if (field === 'category') categoryTouched.current = true;
+      // Known merchant → the category you used last time (instant, no AI).
+      if ((field === 'name' || field === 'type') && !categoryTouched.current) {
+        const remembered = recallCategory(memory, next.name, next.type);
+        if (remembered) next.category = remembered;
       }
       return next;
     });
@@ -82,7 +95,7 @@ export function TransactionForm({ initialValues, onSave, onCancel }) {
               <button
                 key={c.name}
                 type="button"
-                onClick={() => setValues((v) => ({ ...v, category: c.name }))}
+                onClick={() => { categoryTouched.current = true; setValues((v) => ({ ...v, category: c.name })); }}
                 className={`flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-medium border transition-all ${
                   values.category === c.name
                     ? 'border-transparent text-white'

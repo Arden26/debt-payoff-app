@@ -3,6 +3,11 @@ import { useFinance } from '../../context/FinanceContext.jsx';
 import { parseCSV, detectMapping, rowsToPreview } from '../../utils/csvParser.js';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../../utils/categoryConfig.js';
 import { fmt } from '../../utils/formatters.js';
+import { buildMerchantMemory, recallCategory, normalizeMerchant } from '../../utils/insights.js';
+import { useAI, aiErrorMessage } from '../../hooks/useAI.js';
+
+const AI_BATCH = 40;      // names per AI call
+const AI_MAX_NAMES = 80;  // per click — keeps imports inside the daily AI budget
 
 const ALL_CATEGORIES = [
   ...EXPENSE_CATEGORIES.map((c) => c.name),
@@ -19,7 +24,9 @@ const FIELD_LABELS = {
 };
 
 export function CSVImport({ onClose }) {
-  const { dispatch } = useFinance();
+  const { state, dispatch } = useFinance();
+  const { run: runAI, loading: aiLoading, error: aiError } = useAI();
+  const [aiDone, setAiDone] = useState(0);
   const [step, setStep] = useState(1); // 1=upload, 2=map, 3=preview
   const [parsed, setParsed] = useState(null);   // { headers, rows }
   const [mapping, setMapping] = useState(null);
@@ -78,7 +85,12 @@ export function CSVImport({ onClose }) {
   };
 
   const buildPreview = () => {
-    const rows = rowsToPreview(parsed.rows, mapping, defaultType);
+    // Fill blanks from your own history first: same merchant → the category you used before.
+    const memory = buildMerchantMemory(state.transactions);
+    const rows = rowsToPreview(parsed.rows, mapping, defaultType).map((r) => {
+      if (r.category && ALL_CATEGORIES.includes(r.category)) return r;
+      return { ...r, category: recallCategory(memory, r.name, r.type) ?? '' };
+    });
     if (rows.length === 0) {
       setError('No valid transactions could be parsed. Check your column mapping.');
       return;
@@ -117,6 +129,31 @@ export function CSVImport({ onClose }) {
   };
 
   const selectedCount = Object.values(selected).filter(Boolean).length;
+  const uncategorized = preview.filter((r, i) => selected[i] && !r.category);
+
+  // Ask the AI only for distinct merchants still missing a category, in small batches.
+  const categorizeWithAI = async () => {
+    const unique = new Map();
+    for (const r of uncategorized) {
+      const key = `${r.type}:${normalizeMerchant(r.name) || r.name.toLowerCase()}`;
+      if (!unique.has(key)) unique.set(key, { name: r.name, type: r.type });
+    }
+    const entries = [...unique.entries()].slice(0, AI_MAX_NAMES);
+    const found = new Map();
+    for (let start = 0; start < entries.length; start += AI_BATCH) {
+      const batch = entries.slice(start, start + AI_BATCH);
+      const res = await runAI('categorize', { items: batch.map(([, v]) => v) });
+      if (!res) break;
+      Object.entries(res.categories || {}).forEach(([i, cat]) => found.set(batch[Number(i)][0], cat));
+    }
+    if (!found.size) return;
+    setPreview((rows) => rows.map((r) => {
+      if (r.category) return r;
+      const cat = found.get(`${r.type}:${normalizeMerchant(r.name) || r.name.toLowerCase()}`);
+      return cat ? { ...r, category: cat } : r;
+    }));
+    setAiDone(found.size);
+  };
 
   // ── Render ───────────────────────────────────────────────────────────────────
 
@@ -318,6 +355,21 @@ export function CSVImport({ onClose }) {
               {Object.values(selected).every(Boolean) ? 'Deselect all' : 'Select all'}
             </button>
           </div>
+
+          {(uncategorized.length > 0 || aiDone > 0 || aiError) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-3 py-2.5">
+              <p className="text-xs text-muted-foreground">
+                {aiError ? <span className="text-attention">{aiErrorMessage(aiError)}</span>
+                  : uncategorized.length > 0 ? <>{uncategorized.length} without a category{state.settings.aiEnabled ? '' : ' (AI is off: turn on the coach to use it)'}.</>
+                  : <>AI filled in {aiDone} merchant{aiDone !== 1 ? 's' : ''}. Check them before importing.</>}
+              </p>
+              {uncategorized.length > 0 && state.settings.aiEnabled && (
+                <button onClick={categorizeWithAI} disabled={aiLoading} className="btn-secondary !py-1 !px-3 text-xs">
+                  {aiLoading ? 'Categorizing…' : '✨ Categorize with AI'}
+                </button>
+              )}
+            </div>
+          )}
 
           <div className="max-h-80 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100">
             {preview.map((tx, i) => (
