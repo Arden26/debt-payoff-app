@@ -7,6 +7,15 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-01-usernames',
+    date: '2026-12-01',
+    title: 'Sign in with a username',
+    items: [
+      'Choose a username in Settings → Account, then sign in with it or with your email.',
+      'Usernames are unique, so nobody else can take yours.',
+    ],
+  },
+  {
     id: '2026-12-01-logo',
     date: '2026-12-01',
     title: 'A new look for the logo, and this page',

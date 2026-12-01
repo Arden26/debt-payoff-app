@@ -85,6 +85,25 @@ export function AuthProvider({ children }) {
   const login = useCallback((login, password) => submit('login', { login, password }), [submit]);
   const signup = useCallback((email, username, password) => submit('signup', { email, username, password }), [submit]);
 
+  /** Choose or change the username. Resolves to an error message, or null when saved. */
+  const setUsername = useCallback(async (username) => {
+    let res;
+    try {
+      res = await fetch('/api/auth/username', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username }),
+      });
+    } catch {
+      return ERRORS.offline;
+    }
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) { signedOut(); return null; }
+    if (!res.ok) return ERRORS[data.error] || 'Couldn’t save. Try again.';
+    signedIn(data.account);
+    return null;
+  }, [signedIn, signedOut]);
+
   const logout = useCallback(async () => {
     try { await fetch('/api/auth/logout', { method: 'POST' }); } catch { /* signed out locally anyway */ }
     signedOut();
@@ -94,7 +113,7 @@ export function AuthProvider({ children }) {
   const expired = useCallback(() => signedOut(), [signedOut]);
 
   return (
-    <AuthContext.Provider value={{ status, account, offline, login, signup, logout, expired }}>
+    <AuthContext.Provider value={{ status, account, offline, login, signup, logout, expired, setUsername }}>
       {children}
     </AuthContext.Provider>
   );

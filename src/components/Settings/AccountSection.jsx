@@ -28,9 +28,70 @@ export function AccountSection() {
             <LogOut className="w-3.5 h-3.5" /> Sign out
           </button>
         </div>
+        {!offline && <UsernameRow />}
         {isAdmin && !offline && <Invites />}
       </div>
     </section>
+  );
+}
+
+/** Choose a username (accounts made before usernames existed) or change it. */
+function UsernameRow() {
+  const { account, setUsername } = useAuth();
+  const [editing, setEditing] = useState(!account?.username);
+  const [value, setValue] = useState(account?.username ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  if (!editing) {
+    return (
+      <div className="px-4 py-3 flex items-center justify-between gap-3">
+        <span className="text-xs text-muted-foreground">
+          Username <b className="text-foreground font-semibold">@{account.username}</b>
+        </span>
+        <button onClick={() => setEditing(true)} className="text-xs font-semibold text-primary hover:underline">Change</button>
+      </div>
+    );
+  }
+
+  async function save(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    const err = await setUsername(value.trim());
+    setBusy(false);
+    if (err) setError(err); else setEditing(false);
+  }
+
+  return (
+    <form onSubmit={save} className="p-4 space-y-2">
+      <label htmlFor="new-username" className="block text-sm font-semibold text-foreground">
+        {account?.username ? 'Change your username' : 'Choose a username'}
+      </label>
+      <p className="text-xs text-muted-foreground">Sign in with it instead of your email. 3–20 letters, numbers, dots or underscores.</p>
+      <div className="flex gap-2">
+        <input
+          id="new-username"
+          className="input flex-1 min-w-0 text-sm"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          maxLength={21}
+          placeholder="e.g. arden"
+          value={value}
+          onChange={(e) => { setValue(e.target.value); setError(''); }}
+        />
+        <button type="submit" disabled={busy || !value.trim()} className="btn-primary text-sm shrink-0 flex items-center gap-1.5">
+          {busy && <Loader2 className="w-4 h-4 animate-spin" />} Save
+        </button>
+        {account?.username && (
+          <button type="button" onClick={() => { setEditing(false); setValue(account.username); setError(''); }} className="text-xs text-muted-foreground px-2">
+            Cancel
+          </button>
+        )}
+      </div>
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+    </form>
   );
 }
 

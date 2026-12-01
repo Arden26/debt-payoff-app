@@ -2,6 +2,7 @@
  * /api/auth/me      GET  → { account } or 401
  * /api/auth/login   POST { login, password }             (login = email or username)
  * /api/auth/signup  POST { email, username, password }   (admin email or invited emails only)
+ * /api/auth/username POST { username }                 (signed in: choose or change it)
  * /api/auth/logout  POST
  */
 import {
@@ -35,6 +36,25 @@ export async function onRequest({ request, env, params }) {
   }
 
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+
+  // Choose or change the username of the signed-in account.
+  if (action === 'username') {
+    const account = await accountFromRequest(db, request);
+    if (!account) return json({ error: 'auth' }, 401);
+    const body = await readBody(request);
+    const username = normalizeUsername(body?.username);
+    if (!validUsername(username)) return json({ error: 'bad_username' }, 400);
+    if (username !== account.username) {
+      const taken = await db.prepare('SELECT 1 AS x FROM users WHERE username = ?1').bind(username).first();
+      if (taken) return json({ error: 'username_taken' }, 409);
+      try {
+        await db.prepare('UPDATE users SET username = ?2 WHERE id = ?1').bind(account.userId, username).run();
+      } catch {
+        return json({ error: 'username_taken' }, 409);
+      }
+    }
+    return json({ account: publicAccount({ ...account, username }) });
+  }
 
   if (action === 'logout') {
     await endSession(db, request);

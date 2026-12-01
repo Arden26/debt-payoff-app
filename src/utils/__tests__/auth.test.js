@@ -110,6 +110,24 @@ withDb('sign-up and sign-in', () => {
     expect((await call('signup', { email: 'friend@example.com', username: 'friend_1', password: 'longenough2' })).status).toBe(200);
   });
 
+  it('lets an account choose or change its username later', async () => {
+    const admin = await call('signup', { email: 'owner@example.com', username: 'owner', password: 'longenough1' });
+    // An account created before usernames existed
+    await env.USAGE_DB.prepare('UPDATE users SET username = NULL').run();
+    expect((await call('me', null, admin.cookie)).body.account.username).toBeNull();
+
+    expect((await call('username', { username: 'new.name' })).status).toBe(401);
+    expect((await call('username', { username: 'x' }, admin.cookie)).body.error).toBe('bad_username');
+    const set = await call('username', { username: 'New.Name' }, admin.cookie);
+    expect(set).toMatchObject({ status: 200, body: { account: { username: 'new.name' } } });
+    expect((await call('login', { login: 'new.name', password: 'longenough1' })).status).toBe(200);
+
+    await api('/api/admin', admin.cookie, { method: 'POST', body: JSON.stringify({ action: 'invite', email: 'friend@example.com' }) });
+    const friend = await call('signup', { email: 'friend@example.com', username: 'friend', password: 'longenough2' });
+    expect((await call('username', { username: 'new.name' }, friend.cookie)).body.error).toBe('username_taken');
+    expect((await call('username', { username: 'new.name' }, admin.cookie)).status).toBe(200); // keeping your own is fine
+  });
+
   it('does not reveal taken usernames to people who were not invited', async () => {
     await call('signup', { email: 'owner@example.com', username: 'owner', password: 'longenough1' });
     const probe = await call('signup', { email: 'stranger@example.com', username: 'owner', password: 'longenough1' });
