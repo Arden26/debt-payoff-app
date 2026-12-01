@@ -1,5 +1,5 @@
 import { createContext, useContext, useReducer, useEffect, useCallback, useRef } from 'react';
-import { generateId, todayISO } from '../utils/formatters.js';
+import { generateId, todayISO, advanceNextDate } from '../utils/formatters.js';
 import { DEFAULT_BUDGET_CATEGORIES } from '../utils/categoryConfig.js';
 import { useStorage } from '../hooks/useStorage.js';
 import { STRATEGIES } from '../utils/debtCalc.js';
@@ -96,6 +96,32 @@ function reducer(state, action) {
       };
     }
 
+    // Mark a recurring item as paid: logs a transaction + advances nextDate
+    case 'PAY_RECURRING': {
+      const item = state.recurringItems.find((r) => r.id === action.id);
+      if (!item) return state;
+      return {
+        ...state,
+        recurringItems: state.recurringItems.map((r) =>
+          r.id === action.id
+            ? { ...r, nextDate: advanceNextDate(r.nextDate, r.frequency) }
+            : r
+        ),
+        transactions: [
+          {
+            id: generateId(),
+            type: item.type === 'income' ? 'income' : 'expense',
+            name: item.name,
+            amount: item.amount,
+            date: todayISO(),
+            category: item.category,
+            notes: `Recurring ${item.type === 'income' ? 'income' : 'payment'}`,
+          },
+          ...state.transactions,
+        ],
+      };
+    }
+
     // Budget Categories
     case 'UPDATE_BUDGET_CATEGORY':
       return {
@@ -144,23 +170,40 @@ const FinanceContext = createContext(null);
 
 export function FinanceProvider({ children }) {
   const [state, dispatch] = useReducer(reducer, INITIAL_STATE);
-  const { save, load, syncFromDB, clear, dbStatus, sessionId } = useStorage();
+  const { save, load, syncFromDB, clear, dbStatus, sessionId, createSession, switchSession } = useStorage();
   const loaded = useRef(false);
   const saveTimer = useRef(null);
+  const activeSessionId = useRef(sessionId);
 
-  // 1. Load localStorage immediately (synchronous — no flash of empty state)
-  // 2. Then sync from D1 in background and re-hydrate if data found
+  /**
+   * Whenever sessionId changes (initial mount OR user switches/creates session):
+   * 1. Show cached localStorage data immediately (fast render on same device)
+   * 2. Fetch from Supabase in background — authoritative source
+   * 3. Once Supabase responds, enable auto-saving
+   */
   useEffect(() => {
-    const saved = load();
-    if (saved) dispatch({ type: 'HYDRATE', payload: saved });
-    loaded.current = true;
+    if (!sessionId) return; // No session yet — setup screen handles this
+
+    loaded.current = false;
+    activeSessionId.current = sessionId;
+
+    // If this is a session switch (not initial mount), reset state first
+    // so we don't flash stale data from the old session
+    if (activeSessionId.current !== sessionId) {
+      dispatch({ type: 'RESET' });
+    }
+
+    // Show cached data immediately (only on same device; cleared on session switch)
+    const cached = load();
+    if (cached) dispatch({ type: 'HYDRATE', payload: cached });
 
     syncFromDB((dbData) => {
-      dispatch({ type: 'HYDRATE', payload: dbData });
+      if (dbData) dispatch({ type: 'HYDRATE', payload: dbData });
+      loaded.current = true;
     });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Debounced auto-save whenever state changes
+  // Debounced auto-save whenever state changes (only after initial load completes)
   useEffect(() => {
     if (!loaded.current) return;
     clearTimeout(saveTimer.current);
@@ -217,7 +260,6 @@ export function FinanceProvider({ children }) {
       reader.onload = (ev) => {
         try {
           const parsed = JSON.parse(ev.target.result);
-          // Strip metadata fields before hydrating
           const { exportedAt, version, ...data } = parsed; // eslint-disable-line no-unused-vars
           dispatch({ type: 'HYDRATE', payload: data });
         } catch {
@@ -236,7 +278,11 @@ export function FinanceProvider({ children }) {
   }, [clear]);
 
   return (
-    <FinanceContext.Provider value={{ state, dispatch, exportData, exportTransactionsCSV, importData, resetAll, dbStatus, sessionId }}>
+    <FinanceContext.Provider value={{
+      state, dispatch,
+      exportData, exportTransactionsCSV, importData, resetAll,
+      dbStatus, sessionId, createSession, switchSession,
+    }}>
       {children}
     </FinanceContext.Provider>
   );

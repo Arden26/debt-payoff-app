@@ -1,10 +1,13 @@
 /**
  * POST /api/save
- * Saves user data to Cloudflare D1 keyed by anonymous session ID.
+ * Saves user data to Supabase keyed by anonymous session ID.
  * Body: { sessionId: string, data: object | null }
  */
 export async function onRequestPost({ request, env }) {
-  if (!env.FINANCE_DB) {
+  const SUPABASE_URL = env.SUPABASE_URL;
+  const SUPABASE_KEY = env.SUPABASE_KEY;
+
+  if (!SUPABASE_URL || !SUPABASE_KEY) {
     return new Response(JSON.stringify({ ok: false, error: 'DB not configured' }), {
       status: 503,
       headers: corsHeaders('application/json'),
@@ -30,15 +33,44 @@ export async function onRequestPost({ request, env }) {
     });
   }
 
+  let res;
   if (data === null) {
-    await env.FINANCE_DB.prepare('DELETE FROM sessions WHERE session_id = ?')
-      .bind(sessionId)
-      .run();
+    res = await fetch(
+      `${SUPABASE_URL}/rest/v1/sessions?session_id=eq.${encodeURIComponent(sessionId)}`,
+      {
+        method: 'DELETE',
+        headers: {
+          'apikey': SUPABASE_KEY,
+          'Authorization': `Bearer ${SUPABASE_KEY}`,
+        },
+      }
+    );
   } else {
-    await env.FINANCE_DB
-      .prepare('INSERT OR REPLACE INTO sessions (session_id, data, updated_at) VALUES (?, ?, unixepoch())')
-      .bind(sessionId, JSON.stringify(data))
-      .run();
+    res = await fetch(
+      `${SUPABASE_URL}/rest/v1/sessions`,
+      {
+        method: 'POST',
+        headers: {
+          'apikey': SUPABASE_KEY,
+          'Authorization': `Bearer ${SUPABASE_KEY}`,
+          'Content-Type': 'application/json',
+          // upsert: insert or update on primary key conflict
+          'Prefer': 'resolution=merge-duplicates',
+        },
+        body: JSON.stringify({
+          session_id: sessionId,
+          data: data,
+          updated_at: Math.floor(Date.now() / 1000),
+        }),
+      }
+    );
+  }
+
+  if (!res.ok) {
+    return new Response(JSON.stringify({ ok: false, error: 'DB error' }), {
+      status: 503,
+      headers: corsHeaders('application/json'),
+    });
   }
 
   return new Response(JSON.stringify({ ok: true }), {

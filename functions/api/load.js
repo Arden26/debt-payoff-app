@@ -1,10 +1,13 @@
 /**
  * GET /api/load?sessionId=<id>
- * Loads user data from Cloudflare D1.
+ * Loads user data from Supabase.
  * Returns: { data: object | null }
  */
 export async function onRequestGet({ request, env }) {
-  if (!env.FINANCE_DB) {
+  const SUPABASE_URL = env.SUPABASE_URL;
+  const SUPABASE_KEY = env.SUPABASE_KEY;
+
+  if (!SUPABASE_URL || !SUPABASE_KEY) {
     return new Response(JSON.stringify({ data: null, error: 'DB not configured' }), {
       status: 503,
       headers: corsHeaders('application/json'),
@@ -21,12 +24,26 @@ export async function onRequestGet({ request, env }) {
     });
   }
 
-  const row = await env.FINANCE_DB
-    .prepare('SELECT data FROM sessions WHERE session_id = ?')
-    .bind(sessionId)
-    .first();
+  const res = await fetch(
+    `${SUPABASE_URL}/rest/v1/sessions?session_id=eq.${encodeURIComponent(sessionId)}&select=data`,
+    {
+      headers: {
+        'apikey': SUPABASE_KEY,
+        'Authorization': `Bearer ${SUPABASE_KEY}`,
+      },
+    }
+  );
 
-  const data = row ? JSON.parse(row.data) : null;
+  if (!res.ok) {
+    return new Response(JSON.stringify({ data: null, error: 'DB error' }), {
+      status: 503,
+      headers: corsHeaders('application/json'),
+    });
+  }
+
+  const rows = await res.json();
+  // data is JSONB in Supabase — already a parsed object, no JSON.parse needed
+  const data = rows.length > 0 ? rows[0].data : null;
 
   return new Response(JSON.stringify({ data }), {
     headers: corsHeaders('application/json'),

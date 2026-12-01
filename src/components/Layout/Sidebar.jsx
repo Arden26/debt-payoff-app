@@ -1,42 +1,76 @@
 import { useState } from 'react';
+import {
+  LayoutDashboard, ArrowUpDown, PieChart, PiggyBank,
+  CreditCard, CalendarDays, RefreshCw, Settings2,
+  Download, Upload, Trash2, Wifi, WifiOff, Loader2,
+  Smartphone, Copy, Check, ChevronRight, X
+} from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '../ui/sheet.jsx';
+import { Button } from '../ui/button.jsx';
+import { cn } from '../../lib/utils.js';
 
-const NAV_ITEMS = [
-  { id: 'dashboard',      label: 'Dashboard',     icon: '⚡' },
-  { id: 'transactions',   label: 'Transactions',  icon: '↕️' },
-  { id: 'budget',         label: 'Budget',        icon: '📊' },
-  { id: 'savings',        label: 'Savings',       icon: '🏦' },
-  { id: 'subscriptions',  label: 'Recurring',     icon: '🔄' },
-  { id: 'calendar',       label: 'Calendar',      icon: '📅' },
-  { id: 'debt',           label: 'Debt Payoff',   icon: '💳' },
+// ── Primary nav (always visible in bottom bar) ────────────────────────────────
+const PRIMARY_NAV = [
+  { id: 'dashboard',     label: 'Home',         Icon: LayoutDashboard },
+  { id: 'transactions',  label: 'Transactions', Icon: ArrowUpDown },
+  { id: 'budget',        label: 'Budget',       Icon: PieChart },
+  { id: 'debt',          label: 'Debt',         Icon: CreditCard },
 ];
 
-const DB_STATUS = {
-  connected:  { dot: 'bg-emerald-400', text: 'Cloud synced',   pulse: false },
-  connecting: { dot: 'bg-amber-400 animate-pulse', text: 'Connecting…', pulse: true },
-  offline:    { dot: 'bg-slate-300',   text: 'Saved locally',  pulse: false },
-};
+// ── Secondary nav (in "More" sheet) ──────────────────────────────────────────
+const SECONDARY_NAV = [
+  { id: 'savings',       label: 'Savings Goals', Icon: PiggyBank,    desc: 'Track savings targets' },
+  { id: 'subscriptions', label: 'Recurring',     Icon: RefreshCw,    desc: 'Bills & subscriptions' },
+  { id: 'calendar',      label: 'Calendar',      Icon: CalendarDays, desc: 'Monthly view' },
+];
 
-function DbIndicator() {
-  const { dbStatus } = useFinance();
-  const cfg = DB_STATUS[dbStatus] ?? DB_STATUS.connecting;
+// ── Desktop sidebar nav (all items) ──────────────────────────────────────────
+const ALL_NAV = [
+  { id: 'dashboard',     label: 'Dashboard',    Icon: LayoutDashboard },
+  { id: 'transactions',  label: 'Transactions', Icon: ArrowUpDown },
+  { id: 'budget',        label: 'Budget',       Icon: PieChart },
+  { id: 'debt',          label: 'Debt Payoff',  Icon: CreditCard },
+  { id: 'savings',       label: 'Savings',      Icon: PiggyBank },
+  { id: 'subscriptions', label: 'Recurring',    Icon: RefreshCw },
+  { id: 'calendar',      label: 'Calendar',     Icon: CalendarDays },
+];
+
+// ── Sync status indicator ─────────────────────────────────────────────────────
+function SyncBadge({ status, compact = false }) {
+  if (status === 'connected') {
+    return (
+      <span className={cn('flex items-center gap-1.5 text-emerald-600', compact ? 'text-[10px]' : 'text-xs')}>
+        <Wifi className="w-3 h-3" />
+        {!compact && 'Synced'}
+      </span>
+    );
+  }
+  if (status === 'connecting') {
+    return (
+      <span className={cn('flex items-center gap-1.5 text-amber-500', compact ? 'text-[10px]' : 'text-xs')}>
+        <Loader2 className="w-3 h-3 animate-spin" />
+        {!compact && 'Syncing…'}
+      </span>
+    );
+  }
   return (
-    <div className="flex items-center gap-1.5 px-3 py-1.5">
-      <span className={`w-2 h-2 rounded-full flex-shrink-0 ${cfg.dot}`} />
-      <span className="text-[10px] text-slate-400">{cfg.text}</span>
-    </div>
+    <span className={cn('flex items-center gap-1.5 text-muted-foreground', compact ? 'text-[10px]' : 'text-xs')}>
+      <WifiOff className="w-3 h-3" />
+      {!compact && 'Offline'}
+    </span>
   );
 }
 
-function DataMenu({ onClose }) {
-  const { exportData, exportTransactionsCSV, importData, resetAll, dispatch, sessionId } = useFinance();
-  const [confirming, setConfirming] = useState(false);
-  const [syncing, setSyncing] = useState(false);
-  const [syncId, setSyncId] = useState('');
-  const [syncStatus, setSyncStatus] = useState('');
+// ── Data & Sync panel (used in both sidebar and More sheet) ───────────────────
+function DataPanel({ onClose }) {
+  const { exportData, exportTransactionsCSV, importData, resetAll, sessionId, switchSession, dbStatus } = useFinance();
+  const [view, setView] = useState('menu'); // 'menu' | 'sync' | 'erase'
+  const [newCode, setNewCode] = useState('');
+  const [syncStatus, setSyncStatus] = useState(''); // '' | 'loading' | 'ok' | 'notfound' | 'error'
   const [copied, setCopied] = useState(false);
 
-  function handleCopyId() {
+  function handleCopy() {
     if (!sessionId) return;
     navigator.clipboard?.writeText(sessionId).then(() => {
       setCopied(true);
@@ -44,18 +78,18 @@ function DataMenu({ onClose }) {
     });
   }
 
-  async function handleSync() {
-    const sid = syncId.trim();
-    if (!sid) return;
+  async function handleSwitch() {
+    const code = newCode.trim().toLowerCase();
+    if (!code) return;
     setSyncStatus('loading');
     try {
-      const res = await fetch(`/api/load?sessionId=${encodeURIComponent(sid)}`);
+      const res = await fetch(`/api/load?sessionId=${encodeURIComponent(code)}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const { data } = await res.json();
-      if (data && (data.transactions?.length || data.debts?.length || data.recurringItems?.length)) {
-        localStorage.setItem('financeos_session_id', sid);
-        dispatch({ type: 'HYDRATE', payload: data });
+      if (data && Object.keys(data).length > 0) {
+        switchSession(code);
         setSyncStatus('ok');
-        setTimeout(() => { onClose(); }, 800);
+        setTimeout(onClose, 600);
       } else {
         setSyncStatus('notfound');
       }
@@ -64,208 +98,272 @@ function DataMenu({ onClose }) {
     }
   }
 
+  if (view === 'sync') {
+    return (
+      <div className="p-5 space-y-5">
+        <div className="flex items-center justify-between">
+          <h3 className="font-semibold text-foreground">Sync Across Devices</h3>
+          <SyncBadge status={dbStatus} />
+        </div>
+
+        {/* Your code */}
+        <div className="space-y-2">
+          <p className="text-sm font-medium text-foreground">Your sync code</p>
+          <p className="text-xs text-muted-foreground">Enter this code on another device to access your data.</p>
+          <div className="flex gap-2">
+            <code className="flex-1 text-sm bg-muted border border-border rounded-xl px-3 py-2.5 font-mono text-foreground tracking-wider truncate">
+              {sessionId ?? '—'}
+            </code>
+            <Button variant="outline" size="icon" onClick={handleCopy} className="shrink-0">
+              {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+            </Button>
+          </div>
+        </div>
+
+        {/* Switch session */}
+        <div className="space-y-2">
+          <p className="text-sm font-medium text-foreground">Load from another device</p>
+          <input
+            className="input font-mono text-sm"
+            placeholder="e.g. pqr-048271"
+            value={newCode}
+            onChange={e => { setNewCode(e.target.value); setSyncStatus(''); }}
+            onKeyDown={e => e.key === 'Enter' && handleSwitch()}
+          />
+          {syncStatus === 'notfound' && <p className="text-xs text-amber-600">No data found for that code.</p>}
+          {syncStatus === 'error' && <p className="text-xs text-destructive">Connection error. Try again.</p>}
+          {syncStatus === 'ok' && <p className="text-xs text-emerald-600">✓ Switching…</p>}
+          <Button
+            className="w-full"
+            onClick={handleSwitch}
+            disabled={syncStatus === 'loading' || !newCode.trim()}
+          >
+            {syncStatus === 'loading' ? <><Loader2 className="w-4 h-4 animate-spin" /> Loading…</> : 'Load data'}
+          </Button>
+        </div>
+
+        <Button variant="ghost" className="w-full" onClick={() => setView('menu')}>
+          ← Back
+        </Button>
+      </div>
+    );
+  }
+
+  if (view === 'erase') {
+    return (
+      <div className="p-5 space-y-4">
+        <div className="text-center space-y-2">
+          <div className="mx-auto w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center">
+            <Trash2 className="w-5 h-5 text-destructive" />
+          </div>
+          <h3 className="font-semibold text-foreground">Erase all data?</h3>
+          <p className="text-sm text-muted-foreground">This permanently deletes all your transactions, debts, and settings. This cannot be undone.</p>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="outline" onClick={() => setView('menu')}>Cancel</Button>
+          <Button variant="destructive" onClick={() => { resetAll(); onClose(); }}>Yes, erase</Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="absolute bottom-12 left-3 right-3 bg-white border border-slate-200 rounded-xl shadow-lg z-50 overflow-hidden">
-      <div className="px-3 py-2 text-xs font-semibold text-slate-400 uppercase tracking-wide border-b border-slate-100">
-        Data
+    <div className="divide-y divide-border">
+      <div className="px-4 py-3 flex items-center justify-between">
+        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Data & Backup</span>
+        <SyncBadge status={dbStatus} />
       </div>
+      {[
+        { Icon: Download, label: 'Export transactions (.csv)', action: () => { exportTransactionsCSV(); onClose(); } },
+        { Icon: Download, label: 'Export backup (.json)', action: () => { exportData(); onClose(); } },
+        { Icon: Upload, label: 'Import backup (.json)', action: () => { importData(); onClose(); } },
+      ].map(({ Icon, label, action }) => (
+        <button
+          key={label}
+          onClick={action}
+          className="w-full flex items-center gap-3 px-4 py-3.5 text-sm text-foreground hover:bg-muted transition-colors text-left"
+        >
+          <Icon className="w-4 h-4 text-muted-foreground shrink-0" />
+          {label}
+        </button>
+      ))}
       <button
-        onClick={() => { exportTransactionsCSV(); onClose(); }}
-        className="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
+        onClick={() => setView('sync')}
+        className="w-full flex items-center justify-between gap-3 px-4 py-3.5 text-sm text-primary hover:bg-primary/5 transition-colors"
       >
-        <span>📊</span> Export transactions (.csv)
+        <span className="flex items-center gap-3">
+          <Smartphone className="w-4 h-4 shrink-0" />
+          Sync code / link device
+        </span>
+        <ChevronRight className="w-4 h-4 opacity-50" />
       </button>
       <button
-        onClick={() => { exportData(); onClose(); }}
-        className="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
+        onClick={() => setView('erase')}
+        className="w-full flex items-center gap-3 px-4 py-3.5 text-sm text-destructive hover:bg-destructive/5 transition-colors"
       >
-        <span>⬇️</span> Export backup (.json)
+        <Trash2 className="w-4 h-4 shrink-0" />
+        Erase all data
       </button>
-      <button
-        onClick={() => { importData(); onClose(); }}
-        className="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
-      >
-        <span>⬆️</span> Import backup (.json)
-      </button>
-
-      {/* Sync between devices */}
-      <div className="border-t border-slate-100">
-        {syncing ? (
-          <div className="px-3 py-2.5">
-            {/* Show current ID for copying */}
-            <p className="text-xs text-slate-600 font-medium mb-1">Your sync ID (this device)</p>
-            <div className="flex gap-1.5 mb-3">
-              <code className="flex-1 text-[10px] bg-slate-50 border border-slate-200 rounded px-2 py-1 font-mono truncate text-slate-500">
-                {sessionId ?? '—'}
-              </code>
-              <button
-                onClick={handleCopyId}
-                className="px-2 py-1 text-[10px] bg-slate-100 hover:bg-slate-200 text-slate-600 rounded font-medium whitespace-nowrap"
-              >
-                {copied ? '✓ Copied' : 'Copy'}
-              </button>
-            </div>
-            {/* Accept ID from other device */}
-            <p className="text-xs text-slate-600 font-medium mb-1">Load from another device</p>
-            <p className="text-[10px] text-slate-400 mb-1.5">Paste the sync ID from your other device to pull its data here.</p>
-            <input
-              className="w-full text-xs px-2 py-1.5 border border-slate-200 rounded-lg mb-2 font-mono"
-              placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-              value={syncId}
-              onChange={e => { setSyncId(e.target.value); setSyncStatus(''); }}
-            />
-            {syncStatus === 'notfound' && <p className="text-[10px] text-amber-600 mb-1">No data found for that ID.</p>}
-            {syncStatus === 'error' && <p className="text-[10px] text-red-500 mb-1">Connection error. Try again.</p>}
-            {syncStatus === 'ok' && <p className="text-[10px] text-emerald-600 mb-1">✓ Synced!</p>}
-            <div className="flex gap-2">
-              <button
-                onClick={handleSync}
-                disabled={syncStatus === 'loading' || !syncId.trim()}
-                className="flex-1 py-1.5 text-xs bg-blue-600 text-white rounded-lg font-medium disabled:opacity-50"
-              >
-                {syncStatus === 'loading' ? 'Loading…' : 'Load data'}
-              </button>
-              <button onClick={() => setSyncing(false)} className="flex-1 py-1.5 text-xs bg-slate-100 text-slate-600 rounded-lg font-medium">
-                Cancel
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button
-            onClick={() => setSyncing(true)}
-            className="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm text-blue-600 hover:bg-blue-50 transition-colors"
-          >
-            <span>📱</span> Sync between devices
-          </button>
-        )}
-      </div>
-
-      <div className="border-t border-slate-100">
-        {confirming ? (
-          <div className="px-3 py-2.5">
-            <p className="text-xs text-rose-600 font-medium mb-2">Erase all data? This cannot be undone.</p>
-            <div className="flex gap-2">
-              <button
-                onClick={() => { resetAll(); onClose(); }}
-                className="flex-1 py-1.5 text-xs bg-rose-600 text-white rounded-lg font-medium"
-              >
-                Yes, erase
-              </button>
-              <button
-                onClick={() => setConfirming(false)}
-                className="flex-1 py-1.5 text-xs bg-slate-100 text-slate-600 rounded-lg font-medium"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button
-            onClick={() => setConfirming(true)}
-            className="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm text-rose-500 hover:bg-rose-50 transition-colors"
-          >
-            <span>🗑️</span> Erase all data
-          </button>
-        )}
-      </div>
     </div>
   );
 }
 
+// ── Main Sidebar export ───────────────────────────────────────────────────────
 export function Sidebar({ current, onChange }) {
-  const [showMenu, setShowMenu] = useState(false);
-  const [showMobileMenu, setShowMobileMenu] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [dataOpen, setDataOpen] = useState(false);
+  const { dbStatus } = useFinance();
+
+  const isMoreActive = SECONDARY_NAV.some(n => n.id === current);
+
+  function handleNavChange(id) {
+    onChange(id);
+    setMoreOpen(false);
+  }
 
   return (
     <>
-      {/* Desktop sidebar */}
-      <aside className="hidden lg:flex flex-col w-56 bg-white border-r border-slate-100 shrink-0 h-screen sticky top-0">
+      {/* ── Desktop sidebar ─────────────────────────────────────── */}
+      <aside className="hidden lg:flex flex-col w-60 bg-card border-r border-border shrink-0 h-screen sticky top-0">
         {/* Logo */}
-        <div className="flex items-center gap-2 px-5 py-5 border-b border-slate-100">
-          <span className="text-2xl">💸</span>
+        <div className="flex items-center gap-3 px-5 py-5 border-b border-border">
+          <div className="w-8 h-8 rounded-xl bg-primary flex items-center justify-center shrink-0">
+            <span className="text-primary-foreground text-sm font-bold">F</span>
+          </div>
           <div>
-            <div className="font-bold text-slate-900 text-base leading-none">FinanceOS</div>
-            <div className="text-xs text-slate-400 mt-0.5">No tracking · No ads</div>
+            <div className="font-bold text-foreground leading-none">FinanceOS</div>
+            <div className="text-[10px] text-muted-foreground mt-0.5">No tracking · No ads</div>
           </div>
         </div>
 
-        {/* Nav */}
+        {/* Nav items */}
         <nav className="flex-1 p-3 space-y-0.5 overflow-y-auto">
-          {NAV_ITEMS.map((item) => (
+          {ALL_NAV.map(({ id, label, Icon }) => (
             <button
-              key={item.id}
-              onClick={() => onChange(item.id)}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                current === item.id
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-              }`}
+              key={id}
+              onClick={() => onChange(id)}
+              className={cn(
+                'w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all',
+                current === id
+                  ? 'bg-primary text-primary-foreground shadow-sm'
+                  : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+              )}
             >
-              <span className="text-base leading-none">{item.icon}</span>
-              {item.label}
+              <Icon className="w-4 h-4 shrink-0" />
+              {label}
             </button>
           ))}
         </nav>
 
-        {/* Footer with backup */}
-        <div className="p-3 border-t border-slate-100 relative">
-          {showMenu && <DataMenu onClose={() => setShowMenu(false)} />}
+        {/* Footer / Data */}
+        <div className="p-3 border-t border-border space-y-0.5">
           <button
-            onClick={() => setShowMenu((v) => !v)}
-            className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs text-slate-500 hover:bg-slate-50 hover:text-slate-700 transition-colors"
+            onClick={() => setDataOpen(true)}
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
           >
-            <span className="flex items-center gap-1.5">
-              <span>💾</span> Backup / Restore
-            </span>
-            <span className="text-slate-300">{showMenu ? '▼' : '▲'}</span>
+            <Settings2 className="w-4 h-4 shrink-0" />
+            Backup & Sync
           </button>
-          <DbIndicator />
+          <div className="px-3 py-1">
+            <SyncBadge status={dbStatus} />
+          </div>
         </div>
       </aside>
 
-      {/* Mobile bottom nav */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-100 safe-area-inset-bottom">
-        <div className="flex">
-          {NAV_ITEMS.map((item) => (
+      {/* ── Mobile bottom nav ────────────────────────────────────── */}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-card/95 backdrop-blur border-t border-border">
+        <div className="flex items-stretch" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+          {PRIMARY_NAV.map(({ id, label, Icon }) => (
             <button
-              key={item.id}
-              onClick={() => { onChange(item.id); setShowMobileMenu(false); }}
-              className={`flex-1 flex flex-col items-center gap-0.5 py-2 text-xs font-medium transition-colors ${
-                current === item.id ? 'text-blue-600' : 'text-slate-400'
-              }`}
+              key={id}
+              onClick={() => onChange(id)}
+              className={cn(
+                'flex-1 flex flex-col items-center gap-1 py-2.5 px-1 transition-colors min-h-[56px] justify-center',
+                current === id ? 'text-primary' : 'text-muted-foreground'
+              )}
             >
-              <span className="text-lg leading-none">{item.icon}</span>
-              <span className="truncate max-w-[48px] text-[10px]">{item.label}</span>
+              <div className={cn(
+                'w-9 h-7 rounded-lg flex items-center justify-center transition-colors',
+                current === id ? 'bg-primary/10' : ''
+              )}>
+                <Icon className="w-5 h-5" />
+              </div>
+              <span className="text-[10px] font-medium leading-none">{label}</span>
             </button>
           ))}
+
+          {/* More button */}
           <button
-            onClick={() => setShowMobileMenu((v) => !v)}
-            className={`flex-1 flex flex-col items-center gap-0.5 py-2 text-xs font-medium transition-colors ${
-              showMobileMenu ? 'text-blue-600' : 'text-slate-400'
-            }`}
+            onClick={() => setMoreOpen(true)}
+            className={cn(
+              'flex-1 flex flex-col items-center gap-1 py-2.5 px-1 transition-colors min-h-[56px] justify-center',
+              isMoreActive ? 'text-primary' : 'text-muted-foreground'
+            )}
           >
-            <span className="text-lg leading-none">⚙️</span>
-            <span className="text-[10px]">More</span>
+            <div className={cn(
+              'w-9 h-7 rounded-lg flex items-center justify-center transition-colors',
+              isMoreActive ? 'bg-primary/10' : ''
+            )}>
+              <Settings2 className="w-5 h-5" />
+            </div>
+            <span className="text-[10px] font-medium leading-none">More</span>
           </button>
         </div>
       </nav>
 
-      {/* Mobile data menu overlay */}
-      {showMobileMenu && (
-        <>
-          <div
-            className="lg:hidden fixed inset-0 z-40 bg-black/20"
-            onClick={() => setShowMobileMenu(false)}
-          />
-          <div className="lg:hidden fixed bottom-14 left-3 right-3 z-50 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden">
-            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
-              <span className="text-sm font-semibold text-slate-700">Data & Backup</span>
-              <DbIndicator />
-            </div>
-            <DataMenu onClose={() => setShowMobileMenu(false)} />
+      {/* ── "More" bottom sheet (mobile) ─────────────────────────── */}
+      <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
+        <SheetContent side="bottom" title="More options">
+          <SheetHeader>
+            <SheetTitle>More</SheetTitle>
+          </SheetHeader>
+
+          {/* Secondary nav items */}
+          <div className="px-5 pb-4 space-y-2">
+            {SECONDARY_NAV.map(({ id, label, Icon, desc }) => (
+              <button
+                key={id}
+                onClick={() => handleNavChange(id)}
+                className={cn(
+                  'w-full flex items-center gap-4 px-4 py-3.5 rounded-2xl border transition-all text-left',
+                  current === id
+                    ? 'border-primary/30 bg-primary/5 text-primary'
+                    : 'border-border bg-background text-foreground hover:bg-muted'
+                )}
+              >
+                <div className={cn(
+                  'w-10 h-10 rounded-xl flex items-center justify-center shrink-0',
+                  current === id ? 'bg-primary/10' : 'bg-muted'
+                )}>
+                  <Icon className={cn('w-5 h-5', current === id ? 'text-primary' : 'text-muted-foreground')} />
+                </div>
+                <div>
+                  <div className="font-medium text-sm">{label}</div>
+                  <div className="text-xs text-muted-foreground">{desc}</div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-muted-foreground ml-auto opacity-50" />
+              </button>
+            ))}
           </div>
-        </>
-      )}
+
+          {/* Data section */}
+          <div className="mx-5 mb-5 rounded-2xl border border-border overflow-hidden">
+            <DataPanel onClose={() => setMoreOpen(false)} />
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* ── Data sheet (desktop) ──────────────────────────────────── */}
+      <Sheet open={dataOpen} onOpenChange={setDataOpen}>
+        <SheetContent side="right" title="Backup & Sync">
+          <SheetHeader>
+            <SheetTitle>Backup & Sync</SheetTitle>
+          </SheetHeader>
+          <div className="rounded-2xl border border-border mx-5 mb-5 overflow-hidden">
+            <DataPanel onClose={() => setDataOpen(false)} />
+          </div>
+        </SheetContent>
+      </Sheet>
     </>
   );
 }

@@ -3,13 +3,20 @@ import { useFinance } from '../../context/FinanceContext.jsx';
 import { Modal } from '../Shared/Modal.jsx';
 import { RecurringForm } from '../Shared/RecurringForm.jsx';
 import { EmptyState } from '../Shared/EmptyState.jsx';
-import { fmt, daysUntil, monthlyEquivalent, FREQ_LABELS } from '../../utils/formatters.js';
+import { fmt, daysUntil, monthlyEquivalent, FREQ_LABELS, advanceNextDate } from '../../utils/formatters.js';
 
 export function SubscriptionsView() {
   const { state, dispatch } = useFinance();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
   const [typeFilter, setTypeFilter] = useState('all');
+  const [justPaid, setJustPaid] = useState({}); // tracks brief ✓ flash per item
+
+  function handlePay(item) {
+    dispatch({ type: 'PAY_RECURRING', id: item.id });
+    setJustPaid((p) => ({ ...p, [item.id]: true }));
+    setTimeout(() => setJustPaid((p) => ({ ...p, [item.id]: false })), 1500);
+  }
 
   const handleSave = (data) => {
     if (data.id) {
@@ -112,6 +119,21 @@ export function SubscriptionsView() {
                     const urgent = days <= 3 && type !== 'income';
                     return (
                       <div key={item.id} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50/60 group transition-colors">
+                        {/* Pay / Receive checkbox */}
+                        <button
+                          onClick={() => handlePay(item)}
+                          title={type === 'income' ? 'Mark received' : 'Mark paid'}
+                          className={`w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-all ${
+                            justPaid[item.id]
+                              ? 'bg-emerald-500 border-emerald-500 text-white scale-110'
+                              : 'border-slate-300 hover:border-emerald-400 hover:bg-emerald-50 text-transparent hover:text-emerald-400'
+                          }`}
+                        >
+                          <svg viewBox="0 0 12 10" className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <polyline points="1,5 4.5,9 11,1" />
+                          </svg>
+                        </button>
+
                         <div className="w-9 h-9 rounded-xl flex items-center justify-center text-sm font-bold flex-shrink-0 text-white" style={{ backgroundColor: item.color }}>
                           {item.name.slice(0, 2).toUpperCase()}
                         </div>

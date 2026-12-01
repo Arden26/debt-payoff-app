@@ -80,6 +80,17 @@ export const FREQ_LABELS = {
   yearly: 'Yearly',
 };
 
+/** Advance a recurring item's nextDate by one period */
+export function advanceNextDate(isoDate, frequency) {
+  switch (frequency) {
+    case 'weekly':    return addDays(isoDate, 7);
+    case 'biweekly':  return addDays(isoDate, 14);
+    case 'quarterly': return addMonths(isoDate, 3);
+    case 'yearly':    return addMonths(isoDate, 12);
+    default:          return addMonths(isoDate, 1); // monthly
+  }
+}
+
 /** Monthly cost of a recurring item */
 export function monthlyEquivalent(amount, frequency) {
   const map = { weekly: 52 / 12, biweekly: 26 / 12, monthly: 1, quarterly: 1 / 3, yearly: 1 / 12 };
