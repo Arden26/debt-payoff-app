@@ -10,6 +10,7 @@ import { SavingsView } from './components/Savings/SavingsView.jsx';
 import { SubscriptionsView } from './components/Subscriptions/SubscriptionsView.jsx';
 import { DebtView } from './components/Debt/DebtView.jsx';
 import { SettingsView } from './components/Settings/SettingsView.jsx';
+import { BankProvider } from './hooks/useBank.jsx';
 import { Button } from './components/ui/button.jsx';
 import { Input } from './components/ui/input.jsx';
 import { Card, CardContent } from './components/ui/card.jsx';
@@ -185,7 +186,7 @@ function AppShell() {
 function AppRouter() {
   const { sessionId } = useFinance();
   if (!sessionId) return <SyncSetup />;
-  return <AppShell />;
+  return <BankProvider><AppShell /></BankProvider>;
 }
 
 export default function App() {

@@ -127,7 +127,7 @@ export function TransactionsView() {
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-medium text-slate-800 truncate">{t.name}</div>
-                        <div className="text-xs text-slate-400">{t.category}{t.notes ? ` · ${t.notes}` : ''}</div>
+                        <div className="text-xs text-slate-400">{t.category}{t.bankTxnId ? ' · from bank' : ''}{t.notes ? ` · ${t.notes}` : ''}</div>
                       </div>
                       <span className={`text-sm font-semibold ${t.type === 'income' ? 'text-emerald-600' : 'text-slate-700'}`}>
                         {t.type === 'income' ? '+' : '−'}{fmt.currency(t.amount)}

@@ -4,6 +4,8 @@ import { DEFAULT_BUDGET_CATEGORIES } from '../utils/categoryConfig.js';
 import { useStorage } from '../hooks/useStorage.js';
 import { useReminders } from '../hooks/useReminders.js';
 import { STRATEGIES } from '../utils/debtCalc.js';
+import { applyBankSync } from '../utils/bankSync.js';
+import { klarnaBalance } from '../utils/klarna.js';
 
 // ─── Initial State ────────────────────────────────────────────────────────────
 
@@ -11,7 +13,8 @@ const INITIAL_STATE = {
   transactions: [],       // { id, type, name, amount, date, category, notes }
   recurringItems: [],     // { id, name, amount, frequency, nextDate, category, type, color, isActive }
   savingsGoals: [],       // { id, name, targetAmount, currentAmount, deadline, color, icon }
-  debts: [],              // { id, name, balance, apr, minPayment, dueDay }
+  debts: [],              // { id, name, balance, apr, minPayment, dueDay, bankAccountId?, klarnaKey? }
+  bankLinks: [],          // { itemId, institution, accounts, cursor, lastSync, status } — Plaid connections (no tokens)
   budgetCategories: DEFAULT_BUDGET_CATEGORIES,
   aiCoach: null,          // { key, at, data } — last AI coach result, synced so every device shares it
   settings: {
@@ -28,7 +31,7 @@ const INITIAL_STATE = {
 
 // ─── Reducer ──────────────────────────────────────────────────────────────────
 
-const ARRAY_KEYS = ['transactions', 'recurringItems', 'savingsGoals', 'debts', 'budgetCategories'];
+const ARRAY_KEYS = ['transactions', 'recurringItems', 'savingsGoals', 'debts', 'budgetCategories', 'bankLinks'];
 const toCents = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 // Imported backups and cloud rows are untrusted: a non-array here would crash every view.
@@ -48,7 +51,16 @@ function reducer(state, action) {
     case 'ADD_TRANSACTION':
       return { ...state, transactions: [{ ...action.payload, id: generateId() }, ...state.transactions] };
     case 'UPDATE_TRANSACTION':
-      return { ...state, transactions: state.transactions.map((t) => t.id === action.payload.id ? action.payload : t) };
+      return {
+        ...state,
+        transactions: state.transactions.map((t) => {
+          if (t.id !== action.payload.id) return t;
+          // Remember that the person re-categorised a bank transaction, so syncs and
+          // future bank imports of the same merchant use their choice.
+          const edited = t.source === 'bank' && action.payload.category !== t.category;
+          return edited ? { ...action.payload, categoryEdited: true } : action.payload;
+        }),
+      };
     case 'DELETE_TRANSACTION':
       return { ...state, transactions: state.transactions.filter((t) => t.id !== action.id) };
 
@@ -159,6 +171,53 @@ function reducer(state, action) {
         budgetCategories: state.budgetCategories.map((c) =>
           c.name === action.payload.name ? { ...c, limit: action.payload.limit } : c
         ),
+      };
+
+    // Bank connections (Plaid)
+    case 'BANK_LINK_ADDED': {
+      if (state.bankLinks.some((l) => l.itemId === action.itemId)) return state;
+      return {
+        ...state,
+        bankLinks: [...state.bankLinks, {
+          itemId: action.itemId, institution: action.institution || 'Bank', accounts: [],
+          cursor: '', lastSync: null, status: 'ok', error: null, ignoredAccounts: [],
+        }],
+      };
+    }
+    case 'BANK_SYNC_APPLIED': {
+      const next = applyBankSync(state, action, generateId);
+      if (next === state) return state;
+      // Pay-in-4 Klarna debts shrink as their instalments show up in the bank feed.
+      const debts = next.debts.map((d) => {
+        if (!d.klarnaKey) return d;
+        const left = klarnaBalance(d, next.transactions, todayISO());
+        return left == null || left === d.balance ? d : { ...d, balance: left };
+      });
+      return { ...next, debts };
+    }
+    case 'BANK_LINK_STATUS':
+      return {
+        ...state,
+        bankLinks: state.bankLinks.map((l) => l.itemId === action.itemId
+          ? { ...l, status: action.status, error: action.error ?? null, ...(action.status === 'ok' ? { lastSync: null } : {}) }
+          : l),
+      };
+    case 'BANK_LINK_REMOVED': {
+      const link = state.bankLinks.find((l) => l.itemId === action.itemId);
+      const ids = new Set((link?.accounts || []).map((a) => a.id));
+      return {
+        ...state,
+        bankLinks: state.bankLinks.filter((l) => l.itemId !== action.itemId),
+        // Keep the debts and past transactions; they just stop updating.
+        debts: state.debts.map((d) => (ids.has(d.bankAccountId) ? { ...d, bankAccountId: undefined } : d)),
+      };
+    }
+    case 'IGNORE_BANK_ACCOUNT':
+      return {
+        ...state,
+        bankLinks: state.bankLinks.map((l) => l.itemId === action.itemId
+          ? { ...l, ignoredAccounts: [...(l.ignoredAccounts || []), action.accountId] }
+          : l),
       };
 
     // AI coach result (cached so it isn't re-requested on every visit)
@@ -354,7 +413,7 @@ export function FinanceProvider({ children }) {
     <FinanceContext.Provider value={{
       state, dispatch,
       exportData, exportTransactionsCSV, importData, resetAll,
-      dbStatus, sessionId, createSession, switchSession,
+      dbStatus, sessionId, createSession, switchSession, synced,
     }}>
       {children}
     </FinanceContext.Provider>
