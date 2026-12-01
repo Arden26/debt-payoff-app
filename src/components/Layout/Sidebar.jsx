@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import {
   LayoutDashboard, ArrowUpDown, PieChart, PiggyBank,
-  CreditCard, CalendarDays, RefreshCw, Settings2,
+  CreditCard, RefreshCw, Bell, Settings2,
   Download, Upload, Trash2, Wifi, WifiOff, Loader2,
   Smartphone, Copy, Check, ChevronRight, X
 } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '../ui/sheet.jsx';
 import { Button } from '../ui/button.jsx';
+import { ReminderSettings } from '../Shared/ReminderSettings.jsx';
 import { cn } from '../../lib/utils.js';
 
 // ── Primary nav (always visible in bottom bar) ────────────────────────────────
@@ -22,7 +23,6 @@ const PRIMARY_NAV = [
 const SECONDARY_NAV = [
   { id: 'savings',       label: 'Savings Goals', Icon: PiggyBank,    desc: 'Track savings targets' },
   { id: 'subscriptions', label: 'Recurring',     Icon: RefreshCw,    desc: 'Bills & subscriptions' },
-  { id: 'calendar',      label: 'Calendar',      Icon: CalendarDays, desc: 'Monthly view' },
 ];
 
 // ── Desktop sidebar nav (all items) ──────────────────────────────────────────
@@ -33,7 +33,6 @@ const ALL_NAV = [
   { id: 'debt',          label: 'Debt Payoff',  Icon: CreditCard },
   { id: 'savings',       label: 'Savings',      Icon: PiggyBank },
   { id: 'subscriptions', label: 'Recurring',    Icon: RefreshCw },
-  { id: 'calendar',      label: 'Calendar',     Icon: CalendarDays },
 ];
 
 // ── Sync status indicator ─────────────────────────────────────────────────────
@@ -87,6 +86,10 @@ function DataPanel({ onClose }) {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const { data } = await res.json();
       if (data && Object.keys(data).length > 0) {
+        if (!window.confirm('Replace the data on this device with the data from the other device?')) {
+          setSyncStatus('');
+          return;
+        }
         switchSession(code);
         setSyncStatus('ok');
         setTimeout(onClose, 600);
@@ -212,6 +215,7 @@ function DataPanel({ onClose }) {
 export function Sidebar({ current, onChange }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [dataOpen, setDataOpen] = useState(false);
+  const [remindersOpen, setRemindersOpen] = useState(false);
   const { dbStatus } = useFinance();
 
   const isMoreActive = SECONDARY_NAV.some(n => n.id === current);
@@ -257,6 +261,13 @@ export function Sidebar({ current, onChange }) {
 
         {/* Footer / Data */}
         <div className="p-3 border-t border-border space-y-0.5">
+          <button
+            onClick={() => setRemindersOpen(true)}
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+          >
+            <Bell className="w-4 h-4 shrink-0" />
+            Reminders
+          </button>
           <button
             onClick={() => setDataOpen(true)}
             className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
@@ -346,9 +357,25 @@ export function Sidebar({ current, onChange }) {
             ))}
           </div>
 
+          <div className="mx-5 mb-4 rounded-2xl border border-border p-4">
+            <ReminderSettings inline />
+          </div>
+
           {/* Data section */}
           <div className="mx-5 mb-5 rounded-2xl border border-border overflow-hidden">
             <DataPanel onClose={() => setMoreOpen(false)} />
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* ── Reminders sheet (desktop) ─────────────────────────────── */}
+      <Sheet open={remindersOpen} onOpenChange={setRemindersOpen}>
+        <SheetContent side="right" title="Reminders">
+          <SheetHeader>
+            <SheetTitle>Reminders</SheetTitle>
+          </SheetHeader>
+          <div className="rounded-2xl border border-border mx-5 mb-5 p-4">
+            <ReminderSettings inline />
           </div>
         </SheetContent>
       </Sheet>

@@ -188,4 +188,22 @@
   .pt-safe {
     padding-top: env(safe-area-inset-top, 0px);
   }
+
+  /* Debt payoff celebration confetti */
+  .confetti-piece {
+    animation-name: confettiFall;
+    animation-timing-function: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    animation-fill-mode: forwards;
+  }
+
+  @keyframes confettiFall {
+    0% {
+      transform: translateY(-10px) rotate(0deg);
+      opacity: 1;
+    }
+    100% {
+      transform: translateY(70vh) rotate(540deg);
+      opacity: 0;
+    }
+  }
 }

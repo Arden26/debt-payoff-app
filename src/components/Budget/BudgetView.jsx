@@ -38,7 +38,7 @@ export function BudgetView() {
         <div className="flex items-center gap-2">
           <button onClick={() => changeMonth(-1)} className="btn-ghost p-1.5">←</button>
           <span className="text-sm font-semibold text-slate-700">
-            {new Date(month + '-01').toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
+            {new Date(month + '-01T00:00:00').toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
           </span>
           <button onClick={() => changeMonth(1)} className="btn-ghost p-1.5">→</button>
         </div>
@@ -100,7 +100,7 @@ export function BudgetView() {
                     }}
                     onBlur={(e) => saveLimit(cat.name, e.target.value)}
                   />
-                  <button onClick={() => setEditingLimit(null)} className="text-xs text-slate-400 hover:text-slate-600">✕</button>
+                  <button onMouseDown={(e) => e.preventDefault()} onClick={() => setEditingLimit(null)} aria-label="Cancel" className="text-xs text-slate-400 hover:text-slate-600">✕</button>
                 </div>
               ) : (
                 <>

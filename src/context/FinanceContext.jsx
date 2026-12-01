@@ -1,7 +1,8 @@
-import { createContext, useContext, useReducer, useEffect, useCallback, useRef } from 'react';
-import { generateId, todayISO, advanceNextDate } from '../utils/formatters.js';
+import { createContext, useContext, useReducer, useEffect, useCallback, useRef, useState } from 'react';
+import { generateId, todayISO, nextOccurrence } from '../utils/formatters.js';
 import { DEFAULT_BUDGET_CATEGORIES } from '../utils/categoryConfig.js';
 import { useStorage } from '../hooks/useStorage.js';
+import { useReminders } from '../hooks/useReminders.js';
 import { STRATEGIES } from '../utils/debtCalc.js';
 
 // ─── Initial State ────────────────────────────────────────────────────────────
@@ -10,7 +11,7 @@ const INITIAL_STATE = {
   transactions: [],       // { id, type, name, amount, date, category, notes }
   recurringItems: [],     // { id, name, amount, frequency, nextDate, category, type, color, isActive }
   savingsGoals: [],       // { id, name, targetAmount, currentAmount, deadline, color, icon }
-  debts: [],              // { id, name, balance, apr, minPayment }
+  debts: [],              // { id, name, balance, apr, minPayment, dueDay }
   budgetCategories: DEFAULT_BUDGET_CATEGORIES,
   settings: {
     monthlyIncome: '',
@@ -18,10 +19,26 @@ const INITIAL_STATE = {
     extraDebtPayment: 0,
     debtStrategy: STRATEGIES.AVALANCHE,
     currency: 'USD',
+    notificationsEnabled: false,
+    reminderDaysBefore: 3,
   },
 };
 
 // ─── Reducer ──────────────────────────────────────────────────────────────────
+
+const ARRAY_KEYS = ['transactions', 'recurringItems', 'savingsGoals', 'debts', 'budgetCategories'];
+const toCents = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+// Imported backups and cloud rows are untrusted: a non-array here would crash every view.
+function sanitize(payload) {
+  const src = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
+  const out = { ...src };
+  for (const key of ARRAY_KEYS) {
+    out[key] = Array.isArray(src[key]) ? src[key].filter((x) => x && typeof x === 'object') : INITIAL_STATE[key];
+  }
+  out.settings = src.settings && typeof src.settings === 'object' ? src.settings : {};
+  return out;
+}
 
 function reducer(state, action) {
   switch (action.type) {
@@ -40,6 +57,31 @@ function reducer(state, action) {
       return { ...state, recurringItems: state.recurringItems.map((r) => r.id === action.payload.id ? action.payload : r) };
     case 'DELETE_RECURRING':
       return { ...state, recurringItems: state.recurringItems.filter((r) => r.id !== action.id) };
+    // Checking a recurring item as paid logs it as a transaction for that
+    // due date and rolls nextDate forward to the following occurrence —
+    // so it behaves like the payment actually happened, not just a tick.
+    case 'MARK_RECURRING_PAID': {
+      const item = state.recurringItems.find((r) => r.id === action.id);
+      if (!item) return state;
+      return {
+        ...state,
+        recurringItems: state.recurringItems.map((r) =>
+          r.id === action.id ? { ...r, nextDate: nextOccurrence(r) } : r
+        ),
+        transactions: [
+          {
+            id: generateId(),
+            type: item.type === 'income' ? 'income' : 'expense',
+            name: item.name,
+            amount: item.amount,
+            date: item.nextDate,
+            category: item.category,
+            notes: '',
+          },
+          ...state.transactions,
+        ],
+      };
+    }
 
     // Savings Goals
     case 'ADD_SAVINGS_GOAL':
@@ -49,15 +91,18 @@ function reducer(state, action) {
     case 'DELETE_SAVINGS_GOAL':
       return { ...state, savingsGoals: state.savingsGoals.filter((g) => g.id !== action.id) };
     case 'CONTRIBUTE_SAVINGS': {
+      const goal = state.savingsGoals.find((g) => g.id === action.goalId);
+      if (!goal) return state;
+      const current = goal.currentAmount || 0;
+      const amount = toCents(Math.min(action.amount, Math.max(0, goal.targetAmount - current)));
+      if (amount <= 0) return state;
       return {
         ...state,
         savingsGoals: state.savingsGoals.map((g) =>
-          g.id === action.goalId
-            ? { ...g, currentAmount: Math.min(g.targetAmount, (g.currentAmount || 0) + action.amount) }
-            : g
+          g.id === action.goalId ? { ...g, currentAmount: toCents(current + amount) } : g
         ),
         transactions: [
-          { id: generateId(), type: 'expense', name: `Savings: ${action.goalName}`, amount: action.amount, date: todayISO(), category: 'Savings', notes: '' },
+          { id: generateId(), type: 'expense', name: `Savings: ${action.goalName}`, amount, date: todayISO(), category: 'Savings', notes: '' },
           ...state.transactions,
         ],
       };
@@ -78,7 +123,7 @@ function reducer(state, action) {
         ...state,
         debts: state.debts.map((d) =>
           d.id === debtId
-            ? { ...d, balance: Math.max(0, parseFloat(d.balance) - amount) }
+            ? { ...d, balance: Math.max(0, toCents(parseFloat(d.balance) - amount)) }
             : d
         ),
         transactions: [
@@ -90,32 +135,6 @@ function reducer(state, action) {
             date: date || todayISO(),
             category: 'Debt Payment',
             notes: notes || '',
-          },
-          ...state.transactions,
-        ],
-      };
-    }
-
-    // Mark a recurring item as paid: logs a transaction + advances nextDate
-    case 'PAY_RECURRING': {
-      const item = state.recurringItems.find((r) => r.id === action.id);
-      if (!item) return state;
-      return {
-        ...state,
-        recurringItems: state.recurringItems.map((r) =>
-          r.id === action.id
-            ? { ...r, nextDate: advanceNextDate(r.nextDate, r.frequency) }
-            : r
-        ),
-        transactions: [
-          {
-            id: generateId(),
-            type: item.type === 'income' ? 'income' : 'expense',
-            name: item.name,
-            amount: item.amount,
-            date: todayISO(),
-            category: item.category,
-            notes: `Recurring ${item.type === 'income' ? 'income' : 'payment'}`,
           },
           ...state.transactions,
         ],
@@ -136,15 +155,15 @@ function reducer(state, action) {
       return { ...state, settings: { ...state.settings, ...action.payload } };
 
     // Hydrate from storage
-    case 'HYDRATE':
+    case 'HYDRATE': {
+      const data = sanitize(action.payload);
       return {
         ...INITIAL_STATE,
-        ...action.payload,
-        settings: { ...INITIAL_STATE.settings, ...(action.payload.settings || {}) },
-        budgetCategories: action.payload.budgetCategories?.length
-          ? action.payload.budgetCategories
-          : INITIAL_STATE.budgetCategories,
+        ...data,
+        settings: { ...INITIAL_STATE.settings, ...data.settings },
+        budgetCategories: data.budgetCategories.length ? data.budgetCategories : INITIAL_STATE.budgetCategories,
       };
+    }
 
     case 'IMPORT_TRANSACTIONS': {
       const imported = action.payload.map((t) => ({
@@ -164,52 +183,91 @@ function reducer(state, action) {
   }
 }
 
+// Every user change gets a timestamp so local and cloud copies can be reconciled (newest wins).
+function stampedReducer(state, action) {
+  const next = reducer(state, action);
+  if (next === state || action.type === 'HYDRATE') return next;
+  return { ...next, updatedAt: Date.now() };
+}
+
 // ─── Context ──────────────────────────────────────────────────────────────────
 
 const FinanceContext = createContext(null);
 
 export function FinanceProvider({ children }) {
-  const [state, dispatch] = useReducer(reducer, INITIAL_STATE);
-  const { save, load, syncFromDB, clear, dbStatus, sessionId, createSession, switchSession } = useStorage();
-  const loaded = useRef(false);
+  const [state, dispatch] = useReducer(stampedReducer, INITIAL_STATE);
+  const { saveLocal, saveRemote, load, fetchFromDB, clear, dbStatus, sessionId, createSession, switchSession } = useStorage();
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const saveTimer = useRef(null);
-  const activeSessionId = useRef(sessionId);
+  const remotePending = useRef(false);
+  // updatedAt of a snapshot that must not be pushed (cloud was unreachable, so it may be stale).
+  const skipRemoteAt = useRef(null);
+  const [ready, setReady] = useState(false);
+  const [synced, setSynced] = useState(false);
 
-  /**
-   * Whenever sessionId changes (initial mount OR user switches/creates session):
-   * 1. Show cached localStorage data immediately (fast render on same device)
-   * 2. Fetch from Supabase in background — authoritative source
-   * 3. Once Supabase responds, enable auto-saving
-   */
+  // Runs on launch and whenever the sync code changes (created, or linked to another device):
+  // 1. Show the local cache immediately (switchSession clears it, so a linked device starts empty)
+  // 2. Fetch the cloud copy and keep whichever is newer. Remote saves wait until this settles,
+  //    otherwise a stale local copy could overwrite newer cloud data.
   useEffect(() => {
-    if (!sessionId) return; // No session yet — setup screen handles this
+    if (!sessionId) return; // No sync code yet — setup screen handles this
+    let cancelled = false;
+    clearTimeout(saveTimer.current);
+    remotePending.current = false;
+    skipRemoteAt.current = null;
+    setSynced(false);
 
-    loaded.current = false;
-    activeSessionId.current = sessionId;
+    // HYDRATE (not RESET) so the empty state isn't stamped as a newer edit than the cloud copy.
+    dispatch({ type: 'HYDRATE', payload: load() || {} });
+    setReady(true);
 
-    // If this is a session switch (not initial mount), reset state first
-    // so we don't flash stale data from the old session
-    if (activeSessionId.current !== sessionId) {
-      dispatch({ type: 'RESET' });
-    }
-
-    // Show cached data immediately (only on same device; cleared on session switch)
-    const cached = load();
-    if (cached) dispatch({ type: 'HYDRATE', payload: cached });
-
-    syncFromDB((dbData) => {
-      if (dbData) dispatch({ type: 'HYDRATE', payload: dbData });
-      loaded.current = true;
+    fetchFromDB(sessionId).then(({ ok, data }) => {
+      if (cancelled) return;
+      const localAt = stateRef.current.updatedAt || 0;
+      if (data && (data.updatedAt || 0) >= localAt) {
+        dispatch({ type: 'HYDRATE', payload: data });
+      } else if (!ok) {
+        skipRemoteAt.current = stateRef.current.updatedAt;
+      }
+      setSynced(true);
     });
+    return () => { cancelled = true; };
   }, [sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Debounced auto-save whenever state changes (only after initial load completes)
+  // Fire local/OS reminder notifications for due bills, debts, and savings
+  // deadlines once data has loaded (and again on focus — see the hook).
+  useReminders(state, ready);
+
+  // localStorage is written immediately; the cloud push is debounced.
   useEffect(() => {
-    if (!loaded.current) return;
+    if (!ready) return;
+    saveLocal(state);
+    if (!synced || state.updatedAt === skipRemoteAt.current) return;
+    remotePending.current = true;
     clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => save(state), 400);
-    return () => clearTimeout(saveTimer.current);
-  }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
+    saveTimer.current = setTimeout(() => {
+      remotePending.current = false;
+      saveRemote(stateRef.current);
+    }, 400);
+  }, [state, ready, synced]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Installed PWAs are often closed or backgrounded within the debounce window — flush then.
+  useEffect(() => {
+    const flush = () => {
+      if (!remotePending.current) return;
+      clearTimeout(saveTimer.current);
+      remotePending.current = false;
+      saveRemote(stateRef.current, { keepalive: true });
+    };
+    const onVisibility = () => { if (document.visibilityState === 'hidden') flush(); };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [saveRemote]);
 
   /** Download all data as a JSON backup file */
   const exportData = useCallback(() => {
@@ -220,7 +278,7 @@ export function FinanceProvider({ children }) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `financeos-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `financeos-backup-${todayISO()}.json`;
     a.click();
     URL.revokeObjectURL(url);
   }, [state]);
@@ -243,7 +301,7 @@ export function FinanceProvider({ children }) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `financeos-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `financeos-transactions-${todayISO()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }, [state.transactions]);
@@ -261,7 +319,7 @@ export function FinanceProvider({ children }) {
         try {
           const parsed = JSON.parse(ev.target.result);
           const { exportedAt, version, ...data } = parsed; // eslint-disable-line no-unused-vars
-          dispatch({ type: 'HYDRATE', payload: data });
+          dispatch({ type: 'HYDRATE', payload: { ...data, updatedAt: Date.now() } });
         } catch {
           alert('Invalid backup file. Please select a valid FinanceOS .json backup.');
         }

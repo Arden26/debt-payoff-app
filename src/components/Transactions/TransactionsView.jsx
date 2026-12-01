@@ -76,7 +76,7 @@ export function TransactionsView() {
         <div className="flex items-center gap-3 mb-3">
           <button onClick={() => changeMonth(-1)} className="btn-ghost p-1.5">←</button>
           <span className="font-semibold text-slate-800 flex-1 text-center">
-            {new Date(filter.month + '-01').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+            {fmt.monthYear(filter.month + '-01')}
           </span>
           <button onClick={() => changeMonth(1)} className="btn-ghost p-1.5">→</button>
         </div>
@@ -144,9 +144,9 @@ export function TransactionsView() {
                       <span className={`text-sm font-semibold ${t.type === 'income' ? 'text-emerald-600' : 'text-slate-700'}`}>
                         {t.type === 'income' ? '+' : '−'}{fmt.currency(t.amount)}
                       </span>
-                      <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity ml-1">
-                        <button onClick={() => setEditing(t)} className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">✏️</button>
-                        <button onClick={() => handleDelete(t.id)} className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors">🗑️</button>
+                      <div className="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity ml-1">
+                        <button onClick={() => setEditing(t)} aria-label="Edit transaction" title="Edit transaction" className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">✏️</button>
+                        <button onClick={() => handleDelete(t.id)} aria-label="Delete transaction" title="Delete transaction" className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors">🗑️</button>
                       </div>
                     </div>
                   );

@@ -1,8 +1,10 @@
 /**
  * POST /api/save
  * Saves user data to Supabase keyed by anonymous session ID.
- * Body: { sessionId: string, data: object | null }
+ * Body: { sessionId: string, data: object }
  */
+const MAX_BODY_BYTES = 1024 * 1024;
+
 export async function onRequestPost({ request, env }) {
   const SUPABASE_URL = env.SUPABASE_URL;
   const SUPABASE_KEY = env.SUPABASE_KEY;
@@ -14,9 +16,14 @@ export async function onRequestPost({ request, env }) {
     });
   }
 
+  const declaredLength = Number(request.headers.get('Content-Length'));
+  if (declaredLength > MAX_BODY_BYTES) return tooLarge();
+
   let body;
   try {
-    body = await request.json();
+    const text = await request.text();
+    if (text.length > MAX_BODY_BYTES) return tooLarge();
+    body = JSON.parse(text);
   } catch {
     return new Response(JSON.stringify({ ok: false, error: 'Invalid JSON' }), {
       status: 400,
@@ -24,7 +31,7 @@ export async function onRequestPost({ request, env }) {
     });
   }
 
-  const { sessionId, data } = body;
+  const { sessionId, data } = body || {};
 
   if (!sessionId || typeof sessionId !== 'string' || sessionId.length > 128) {
     return new Response(JSON.stringify({ ok: false, error: 'Invalid sessionId' }), {
@@ -33,40 +40,35 @@ export async function onRequestPost({ request, env }) {
     });
   }
 
-  let res;
-  if (data === null) {
-    res = await fetch(
-      `${SUPABASE_URL}/rest/v1/sessions?session_id=eq.${encodeURIComponent(sessionId)}`,
-      {
-        method: 'DELETE',
-        headers: {
-          'apikey': SUPABASE_KEY,
-          'Authorization': `Bearer ${SUPABASE_KEY}`,
-        },
-      }
-    );
-  } else {
-    res = await fetch(
-      `${SUPABASE_URL}/rest/v1/sessions`,
-      {
-        method: 'POST',
-        headers: {
-          'apikey': SUPABASE_KEY,
-          'Authorization': `Bearer ${SUPABASE_KEY}`,
-          'Content-Type': 'application/json',
-          // upsert: insert or update on primary key conflict
-          'Prefer': 'resolution=merge-duplicates',
-        },
-        body: JSON.stringify({
-          session_id: sessionId,
-          data: data,
-          updated_at: Math.floor(Date.now() / 1000),
-        }),
-      }
-    );
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    return new Response(JSON.stringify({ ok: false, error: 'Invalid data' }), {
+      status: 400,
+      headers: corsHeaders('application/json'),
+    });
   }
 
-  if (!res.ok) {
+  let res;
+  try {
+    res = await fetch(`${SUPABASE_URL}/rest/v1/sessions`, {
+      method: 'POST',
+      headers: {
+        'apikey': SUPABASE_KEY,
+        'Authorization': `Bearer ${SUPABASE_KEY}`,
+        'Content-Type': 'application/json',
+        // upsert: insert or update on primary key conflict
+        'Prefer': 'resolution=merge-duplicates',
+      },
+      body: JSON.stringify({
+        session_id: sessionId,
+        data,
+        updated_at: Math.floor(Date.now() / 1000),
+      }),
+    });
+  } catch {
+    res = null;
+  }
+
+  if (!res?.ok) {
     return new Response(JSON.stringify({ ok: false, error: 'DB error' }), {
       status: 503,
       headers: corsHeaders('application/json'),
@@ -80,6 +82,13 @@ export async function onRequestPost({ request, env }) {
 
 export async function onRequestOptions() {
   return new Response(null, { headers: corsHeaders() });
+}
+
+function tooLarge() {
+  return new Response(JSON.stringify({ ok: false, error: 'Payload too large' }), {
+    status: 413,
+    headers: corsHeaders('application/json'),
+  });
 }
 
 function corsHeaders(contentType) {

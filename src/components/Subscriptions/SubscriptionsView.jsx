@@ -3,7 +3,7 @@ import { useFinance } from '../../context/FinanceContext.jsx';
 import { Modal } from '../Shared/Modal.jsx';
 import { RecurringForm } from '../Shared/RecurringForm.jsx';
 import { EmptyState } from '../Shared/EmptyState.jsx';
-import { fmt, daysUntil, monthlyEquivalent, FREQ_LABELS, advanceNextDate } from '../../utils/formatters.js';
+import { fmt, daysUntil, monthlyEquivalent, FREQ_LABELS } from '../../utils/formatters.js';
 
 export function SubscriptionsView() {
   const { state, dispatch } = useFinance();
@@ -13,7 +13,7 @@ export function SubscriptionsView() {
   const [justPaid, setJustPaid] = useState({}); // tracks brief ✓ flash per item
 
   function handlePay(item) {
-    dispatch({ type: 'PAY_RECURRING', id: item.id });
+    dispatch({ type: 'MARK_RECURRING_PAID', id: item.id });
     setJustPaid((p) => ({ ...p, [item.id]: true }));
     setTimeout(() => setJustPaid((p) => ({ ...p, [item.id]: false })), 1500);
   }
@@ -87,7 +87,7 @@ export function SubscriptionsView() {
               typeFilter === t ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500'
             }`}
           >
-            {t === 'all' ? 'All' : t}s
+            {t === 'all' ? 'All' : `${t}s`}
           </button>
         ))}
       </div>
@@ -123,6 +123,7 @@ export function SubscriptionsView() {
                         <button
                           onClick={() => handlePay(item)}
                           title={type === 'income' ? 'Mark received' : 'Mark paid'}
+                          aria-label={type === 'income' ? `Mark ${item.name} as received` : `Mark ${item.name} as paid`}
                           className={`w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-all ${
                             justPaid[item.id]
                               ? 'bg-emerald-500 border-emerald-500 text-white scale-110'
@@ -153,9 +154,9 @@ export function SubscriptionsView() {
                           </div>
                           <div className="text-xs text-slate-400">{fmt.currency(monthlyEquivalent(item.amount, item.frequency))}/mo</div>
                         </div>
-                        <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity ml-1">
-                          <button onClick={() => setEditing(item)} className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg">✏️</button>
-                          <button onClick={() => { if (window.confirm('Delete?')) dispatch({ type: 'DELETE_RECURRING', id: item.id }); }} className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg">🗑️</button>
+                        <div className="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity ml-1">
+                          <button onClick={() => setEditing(item)} aria-label="Edit subscription" title="Edit subscription" className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg">✏️</button>
+                          <button onClick={() => { if (window.confirm('Delete?')) dispatch({ type: 'DELETE_RECURRING', id: item.id }); }} aria-label="Delete subscription" title="Delete subscription" className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg">🗑️</button>
                         </div>
                       </div>
                     );

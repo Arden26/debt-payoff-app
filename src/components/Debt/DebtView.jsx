@@ -11,6 +11,7 @@ import { ExportButtons } from '../ExportButtons.jsx';
 import { simulatePayoff, STRATEGIES, generateId, biweeklyToMonthly } from '../../utils/debtCalc.js';
 import { Modal } from '../Shared/Modal.jsx';
 import { SmartAdvice } from './SmartAdvice.jsx';
+import { todayISO } from '../../utils/formatters.js';
 
 const TABS = [
   { id: 'chart', label: 'Chart' },
@@ -80,7 +81,7 @@ export function DebtView() {
           {/* Budget */}
           <div className="card p-4">
             <h2 className="font-semibold text-slate-800 mb-3">Budget</h2>
-            <IncomeSettings income={income} onChange={setIncome} />
+            <IncomeSettings income={income} onChange={setIncome} debts={debts} strategy={strategy} />
           </div>
 
           {/* Strategy */}
@@ -155,7 +156,7 @@ export function DebtView() {
 function DebtPaymentForm({ debt, onSave, onCancel }) {
   const balance = parseFloat(debt.balance || 0);
   const [amount, setAmount] = useState(String(debt.minPayment || ''));
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(todayISO());
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
 

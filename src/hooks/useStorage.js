@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 
 const LS_DATA_KEY    = 'financeos_v1';
 const LS_SESSION_KEY = 'financeos_session_id';
@@ -6,10 +6,10 @@ const LS_SESSION_KEY = 'financeos_session_id';
 /** Short, typeable sync code: e.g. "pqr-048271" */
 function generateSyncCode() {
   const chars = 'abcdefghjkmnpqrstuvwxyz'; // no i/l/o to avoid confusion with 1/0
-  const letters = Array.from({ length: 3 }, () =>
-    chars[Math.floor(Math.random() * chars.length)]
-  ).join('');
-  const digits = Math.floor(Math.random() * 1_000_000).toString().padStart(6, '0');
+  // The code is the only thing protecting a user's data, so use a CSPRNG, not Math.random.
+  const rand = crypto.getRandomValues(new Uint32Array(4));
+  const letters = Array.from({ length: 3 }, (_, i) => chars[rand[i] % chars.length]).join('');
+  const digits = (rand[3] % 1_000_000).toString().padStart(6, '0');
   return `${letters}-${digits}`;
 }
 
@@ -31,12 +31,15 @@ function getStoredSessionId() {
  * sessionId: null  = no sync code yet → show setup screen
  *            string = active sync code (same code on all devices = same data)
  *
- * Cross-device sync: all devices using the same sync code share the same
- * Supabase row. On first launch, the user creates or enters a sync code.
+ * The caller reconciles the local and cloud copies (fetchFromDB) and decides when
+ * remote saves are safe. Remote saves are serialized so an older snapshot can never
+ * land after a newer one.
  */
 export function useStorage() {
   const [dbStatus, setDbStatus] = useState('connecting');
   const [sessionId, setSessionIdState] = useState(() => getStoredSessionId());
+  const saveSeq = useRef(0);
+  const saveChain = useRef(Promise.resolve());
 
   /** Synchronous load from localStorage (instant, for initial render) */
   const load = useCallback(() => {
@@ -55,69 +58,63 @@ export function useStorage() {
     return null;
   }, []);
 
-  /**
-   * Async sync from Supabase.
-   * Always calls onData(data | null) when complete — callers use this to
-   * know when it's safe to start auto-saving.
-   */
-  const syncFromDB = useCallback(async (onData) => {
-    if (!sessionId) {
+  /** Fetch the cloud copy. Resolves to { ok, data }; ok=false means unreachable. Never throws. */
+  const fetchFromDB = useCallback(async (id = sessionId) => {
+    if (!id) {
       setDbStatus('offline');
-      onData(null);
-      return;
+      return { ok: false, data: null };
     }
     try {
-      const res = await fetch(`/api/load?sessionId=${encodeURIComponent(sessionId)}`, {
+      const res = await fetch(`/api/load?sessionId=${encodeURIComponent(id)}`, {
         signal: AbortSignal.timeout(8000),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const { data } = await res.json();
       setDbStatus('connected');
-      if (data) {
-        localStorage.setItem(LS_DATA_KEY, JSON.stringify(data));
-      }
-      onData(data ?? null);
+      return { ok: true, data: data ?? null };
     } catch {
       setDbStatus('offline');
-      onData(null);
+      return { ok: false, data: null };
     }
   }, [sessionId]);
 
-  /** Save to localStorage immediately, then async-sync to Supabase */
-  const save = useCallback((data) => {
+  const saveLocal = useCallback((data) => {
     try {
       localStorage.setItem(LS_DATA_KEY, JSON.stringify(data));
     } catch {}
+  }, []);
 
+  const saveRemote = useCallback((data, { keepalive = false } = {}) => {
     if (!sessionId) return;
-
-    fetch('/api/save', {
+    const seq = ++saveSeq.current;
+    const body = JSON.stringify({ sessionId, data });
+    const send = () => fetch('/api/save', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sessionId, data }),
+      body,
+      // keepalive bodies are capped at 64KB by browsers
+      keepalive: keepalive && body.length < 60000,
     })
-      .then(r => setDbStatus(r.ok ? 'connected' : 'offline'))
-      .catch(() => setDbStatus('offline'));
+      .then((res) => { if (seq === saveSeq.current) setDbStatus(res.ok ? 'connected' : 'offline'); })
+      .catch(() => { if (seq === saveSeq.current) setDbStatus('offline'); });
+    // A page being hidden may never get another tick, so don't wait behind the queue.
+    if (keepalive) { send(); return; }
+    saveChain.current = saveChain.current.then(send);
   }, [sessionId]);
 
   /** Create a new sync code (first-time setup on a new device) */
   const createSession = useCallback(() => {
     const code = generateSyncCode();
     try { localStorage.setItem(LS_SESSION_KEY, code); } catch {}
-    setDbStatus('connected');
     setSessionIdState(code);
     return code;
   }, []);
 
-  /**
-   * Switch to an existing sync code (link to another device).
-   * Caller is responsible for clearing state before calling this so the UI
-   * doesn't flash stale data while the new session loads.
-   */
+  /** Switch to an existing sync code (link to another device). Its cloud data replaces local data. */
   const switchSession = useCallback((code) => {
     try {
       localStorage.setItem(LS_SESSION_KEY, code);
-      localStorage.removeItem(LS_DATA_KEY); // Clear stale local cache
+      localStorage.removeItem(LS_DATA_KEY);
     } catch {}
     setDbStatus('connecting');
     setSessionIdState(code);
@@ -127,5 +124,5 @@ export function useStorage() {
     try { localStorage.removeItem(LS_DATA_KEY); } catch {}
   }, []);
 
-  return { save, load, syncFromDB, clear, dbStatus, sessionId, createSession, switchSession };
+  return { saveLocal, saveRemote, load, fetchFromDB, clear, dbStatus, sessionId, createSession, switchSession };
 }

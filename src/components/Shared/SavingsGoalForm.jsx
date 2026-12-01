@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { SAVINGS_ICONS, SAVINGS_COLORS } from '../../utils/categoryConfig.js';
 import { todayISO, addMonths } from '../../utils/formatters.js';
 
-const DEFAULTS = {
+const defaults = () => ({
   name: '', targetAmount: '', currentAmount: '0',
   deadline: addMonths(todayISO(), 12),
   color: SAVINGS_COLORS[0], icon: '🎯',
-};
+});
 
 export function SavingsGoalForm({ initialValues, onSave, onCancel }) {
-  const [values, setValues] = useState({ ...DEFAULTS, ...initialValues });
+  const [values, setValues] = useState(() => ({ ...defaults(), ...initialValues }));
   const [errors, setErrors] = useState({});
 
   const set = (field) => (e) => setValues((v) => ({ ...v, [field]: e.target.value }));

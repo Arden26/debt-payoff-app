@@ -24,17 +24,22 @@ export async function onRequestGet({ request, env }) {
     });
   }
 
-  const res = await fetch(
-    `${SUPABASE_URL}/rest/v1/sessions?session_id=eq.${encodeURIComponent(sessionId)}&select=data`,
-    {
-      headers: {
-        'apikey': SUPABASE_KEY,
-        'Authorization': `Bearer ${SUPABASE_KEY}`,
-      },
-    }
-  );
+  let res;
+  try {
+    res = await fetch(
+      `${SUPABASE_URL}/rest/v1/sessions?session_id=eq.${encodeURIComponent(sessionId)}&select=data`,
+      {
+        headers: {
+          'apikey': SUPABASE_KEY,
+          'Authorization': `Bearer ${SUPABASE_KEY}`,
+        },
+      }
+    );
+  } catch {
+    res = null;
+  }
 
-  if (!res.ok) {
+  if (!res?.ok) {
     return new Response(JSON.stringify({ data: null, error: 'DB error' }), {
       status: 503,
       headers: corsHeaders('application/json'),
@@ -43,7 +48,7 @@ export async function onRequestGet({ request, env }) {
 
   const rows = await res.json();
   // data is JSONB in Supabase — already a parsed object, no JSON.parse needed
-  const data = rows.length > 0 ? rows[0].data : null;
+  const data = Array.isArray(rows) && rows.length > 0 ? rows[0].data : null;
 
   return new Response(JSON.stringify({ data }), {
     headers: corsHeaders('application/json'),
