@@ -2,6 +2,7 @@ import { createContext, useContext, useReducer, useEffect, useCallback, useRef, 
 import { generateId, todayISO, nextOccurrence } from '../utils/formatters.js';
 import { DEFAULT_BUDGET_CATEGORIES } from '../utils/categoryConfig.js';
 import { useStorage } from '../hooks/useStorage.js';
+import { useAuth } from '../hooks/useAuth.jsx';
 import { useReminders } from '../hooks/useReminders.js';
 import { STRATEGIES } from '../utils/debtCalc.js';
 import { applyBankSync } from '../utils/bankSync.js';
@@ -270,7 +271,8 @@ const FinanceContext = createContext(null);
 
 export function FinanceProvider({ children }) {
   const [state, dispatch] = useReducer(stampedReducer, INITIAL_STATE);
-  const { saveLocal, saveRemote, load, fetchFromDB, clear, dbStatus, sessionId, createSession, switchSession } = useStorage();
+  const { account, expired } = useAuth();
+  const { saveLocal, saveRemote, load, fetchFromDB, clear, dbStatus, sessionId } = useStorage(account?.sessionId, expired);
   const stateRef = useRef(state);
   stateRef.current = state;
   const saveTimer = useRef(null);
@@ -281,11 +283,11 @@ export function FinanceProvider({ children }) {
   const [synced, setSynced] = useState(false);
 
   // Runs on launch and whenever the sync code changes (created, or linked to another device):
-  // 1. Show the local cache immediately (switchSession clears it, so a linked device starts empty)
+  // 1. Show the local cache immediately (only if it belongs to this account)
   // 2. Fetch the cloud copy and keep whichever is newer. Remote saves wait until this settles,
   //    otherwise a stale local copy could overwrite newer cloud data.
   useEffect(() => {
-    if (!sessionId) return; // No sync code yet — setup screen handles this
+    if (!sessionId) return; // not signed in — the sign-in screen handles this
     let cancelled = false;
     clearTimeout(saveTimer.current);
     remotePending.current = false;
@@ -296,7 +298,7 @@ export function FinanceProvider({ children }) {
     dispatch({ type: 'HYDRATE', payload: load() || {} });
     setReady(true);
 
-    fetchFromDB(sessionId).then(({ ok, data }) => {
+    fetchFromDB().then(({ ok, data }) => {
       if (cancelled) return;
       const localAt = stateRef.current.updatedAt || 0;
       if (data && (data.updatedAt || 0) >= localAt) {
@@ -413,7 +415,7 @@ export function FinanceProvider({ children }) {
     <FinanceContext.Provider value={{
       state, dispatch,
       exportData, exportTransactionsCSV, importData, resetAll,
-      dbStatus, sessionId, createSession, switchSession, synced,
+      dbStatus, sessionId, synced,
     }}>
       {children}
     </FinanceContext.Provider>

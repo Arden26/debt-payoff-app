@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useFinance } from '../context/FinanceContext.jsx';
+import { useAuth } from './useAuth.jsx';
 import { linkNeedsSync, LIABILITIES_EVERY_MS } from '../utils/bankSync.js';
 
 /**
@@ -33,13 +34,13 @@ const MESSAGES = {
   item_limit: 'You’ve reached the 10-bank limit of the free Plaid plan.',
   offline: 'Can’t reach Plaid. Check your connection and try again.',
   busy: 'Plaid is busy. Try again in a minute.',
-  bad_session: 'Your sync code looks invalid. Reload the app and try again.',
 };
 
 const BankContext = createContext(null);
 
 export function BankProvider({ children }) {
-  const { state, dispatch, sessionId, synced } = useFinance();
+  const { state, dispatch, synced } = useFinance();
+  const { expired } = useAuth();
   const stateRef = useRef(state);
   stateRef.current = state;
   const running = useRef(new Set());
@@ -58,15 +59,16 @@ export function BankProvider({ children }) {
       res = await fetch('/api/plaid', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId, action, ...extra }),
+        body: JSON.stringify({ action, ...extra }),
       });
     } catch {
       return { ok: false, status: 0, data: { error: 'offline' } };
     }
+    if (res.status === 401) expired();
     let data = {};
     try { data = await res.json(); } catch { /* empty */ }
     return { ok: res.ok, status: res.status, data };
-  }, [sessionId]);
+  }, [expired]);
 
   /** Pull new transactions for one bank, page by page, applying each page as it arrives. */
   const syncOne = useCallback(async (itemId) => {

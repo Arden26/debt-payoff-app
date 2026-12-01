@@ -1,11 +1,11 @@
 /**
  * POST /api/save
- * Saves user data to Supabase keyed by anonymous session ID.
- * Body: { sessionId: string, data: object }
+ * Saves the signed-in account's data to Supabase (see _middleware.js).
+ * Body: { data: object }
  */
 const MAX_BODY_BYTES = 1024 * 1024;
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost({ request, env, data: ctx }) {
   const SUPABASE_URL = env.SUPABASE_URL;
   const SUPABASE_KEY = env.SUPABASE_KEY;
 
@@ -31,7 +31,8 @@ export async function onRequestPost({ request, env }) {
     });
   }
 
-  const { sessionId, data } = body || {};
+  const { data } = body || {};
+  const sessionId = ctx.account.sessionId;
 
   if (!sessionId || typeof sessionId !== 'string' || sessionId.length > 128) {
     return new Response(JSON.stringify({ ok: false, error: 'Invalid sessionId' }), {
