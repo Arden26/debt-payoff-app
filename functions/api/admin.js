@@ -15,7 +15,7 @@ export async function onRequest({ request, env, data }) {
   const db = env.USAGE_DB;
 
   if (request.method === 'GET') {
-    const accounts = await db.prepare('SELECT email, role, created_at FROM users ORDER BY created_at').all();
+    const accounts = await db.prepare('SELECT email, username, role, created_at FROM users ORDER BY created_at').all();
     const invites = await db.prepare('SELECT email, created_at FROM invites ORDER BY created_at').all();
     return json({ accounts: accounts.results, invites: invites.results });
   }

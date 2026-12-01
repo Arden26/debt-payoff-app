@@ -78,25 +78,70 @@ describe('passwords and helpers', () => {
 
 withDb('sign-up and sign-in', () => {
   it('lets only the admin email (or invited emails) sign up', async () => {
-    const stranger = await call('signup', { email: 'someone@else.com', password: 'longenough1' });
+    const stranger = await call('signup', { email: 'someone@else.com', username: 'someone', password: 'longenough1' });
     expect(stranger.status).toBe(403);
 
-    const admin = await call('signup', { email: 'owner@example.com', password: 'longenough1' });
+    const admin = await call('signup', { email: 'owner@example.com', username: 'owner', password: 'longenough1' });
     expect(admin.status).toBe(200);
-    expect(admin.body.account).toEqual({ email: 'owner@example.com', role: 'admin', sessionId: 'abc-123456' });
+    expect(admin.body.account).toEqual({ email: 'owner@example.com', username: 'owner', role: 'admin', sessionId: 'abc-123456' });
     expect(admin.setCookie).toMatch(/HttpOnly; Secure; SameSite=Lax/);
 
-    expect((await call('signup', { email: 'owner@example.com', password: 'longenough1' })).status).toBe(409);
+    expect((await call('signup', { email: 'owner@example.com', username: 'owner2', password: 'longenough1' })).status).toBe(409);
+  });
+
+  it('signs in with a username too, in any letter case', async () => {
+    await call('signup', { email: 'owner@example.com', username: 'Ben.Owner', password: 'longenough1' });
+    const byName = await call('login', { login: '@BEN.owner', password: 'longenough1' });
+    expect(byName.status).toBe(200);
+    expect(byName.body.account).toMatchObject({ email: 'owner@example.com', username: 'ben.owner' });
+    expect((await call('login', { login: 'ben.owner', password: 'not-the-password' })).status).toBe(401);
+    expect((await call('me', null, byName.cookie)).body.account.username).toBe('ben.owner');
+  });
+
+  it('keeps usernames unique and well-formed', async () => {
+    const admin = await call('signup', { email: 'owner@example.com', username: 'owner', password: 'longenough1' });
+    await api('/api/admin', admin.cookie, { method: 'POST', body: JSON.stringify({ action: 'invite', email: 'friend@example.com' }) });
+    const taken = await call('signup', { email: 'friend@example.com', username: 'OWNER', password: 'longenough2' });
+    expect(taken).toMatchObject({ status: 409, body: { error: 'username_taken' } });
+    for (const bad of ['ab', 'has space', 'a@b', '-dash', 'dots..twice', 'x'.repeat(21), '']) {
+      const res = await call('signup', { email: 'friend@example.com', username: bad, password: 'longenough2' });
+      expect(res.body.error, bad).toBe('bad_username');
+    }
+    expect((await call('signup', { email: 'friend@example.com', username: 'friend_1', password: 'longenough2' })).status).toBe(200);
+  });
+
+  it('lets an account choose or change its username later', async () => {
+    const admin = await call('signup', { email: 'owner@example.com', username: 'owner', password: 'longenough1' });
+    // An account created before usernames existed
+    await env.USAGE_DB.prepare('UPDATE users SET username = NULL').run();
+    expect((await call('me', null, admin.cookie)).body.account.username).toBeNull();
+
+    expect((await call('username', { username: 'new.name' })).status).toBe(401);
+    expect((await call('username', { username: 'x' }, admin.cookie)).body.error).toBe('bad_username');
+    const set = await call('username', { username: 'New.Name' }, admin.cookie);
+    expect(set).toMatchObject({ status: 200, body: { account: { username: 'new.name' } } });
+    expect((await call('login', { login: 'new.name', password: 'longenough1' })).status).toBe(200);
+
+    await api('/api/admin', admin.cookie, { method: 'POST', body: JSON.stringify({ action: 'invite', email: 'friend@example.com' }) });
+    const friend = await call('signup', { email: 'friend@example.com', username: 'friend', password: 'longenough2' });
+    expect((await call('username', { username: 'new.name' }, friend.cookie)).body.error).toBe('username_taken');
+    expect((await call('username', { username: 'new.name' }, admin.cookie)).status).toBe(200); // keeping your own is fine
+  });
+
+  it('does not reveal taken usernames to people who were not invited', async () => {
+    await call('signup', { email: 'owner@example.com', username: 'owner', password: 'longenough1' });
+    const probe = await call('signup', { email: 'stranger@example.com', username: 'owner', password: 'longenough1' });
+    expect(probe.body.error).toBe('not_invited');
   });
 
   it('rejects short passwords on sign-up', async () => {
-    expect((await call('signup', { email: 'owner@example.com', password: 'short' })).status).toBe(400);
+    expect((await call('signup', { email: 'owner@example.com', username: 'owner', password: 'short' })).status).toBe(400);
   });
 
   it('signs in, reports who you are, and signs out', async () => {
-    await call('signup', { email: 'owner@example.com', password: 'longenough1' });
-    expect((await call('login', { email: 'owner@example.com', password: 'wrong-password' })).status).toBe(401);
-    const ok = await call('login', { email: 'OWNER@example.com', password: 'longenough1' });
+    await call('signup', { email: 'owner@example.com', username: 'owner', password: 'longenough1' });
+    expect((await call('login', { email: 'owner@example.com', username: 'owner', password: 'wrong-password' })).status).toBe(401);
+    const ok = await call('login', { login: 'OWNER@example.com', password: 'longenough1' });
     expect(ok.status).toBe(200);
     expect((await call('me', null, ok.cookie)).body.account.email).toBe('owner@example.com');
     await call('logout', {}, ok.cookie);
@@ -104,9 +149,9 @@ withDb('sign-up and sign-in', () => {
   });
 
   it('locks out after repeated wrong passwords', async () => {
-    await call('signup', { email: 'owner@example.com', password: 'longenough1' });
-    for (let i = 0; i < MAX_FAILED_ATTEMPTS; i++) await call('login', { email: 'owner@example.com', password: 'bad-password' });
-    const res = await call('login', { email: 'owner@example.com', password: 'longenough1' });
+    await call('signup', { email: 'owner@example.com', username: 'owner', password: 'longenough1' });
+    for (let i = 0; i < MAX_FAILED_ATTEMPTS; i++) await call('login', { email: 'owner@example.com', username: 'owner', password: 'bad-password' });
+    const res = await call('login', { email: 'owner@example.com', username: 'owner', password: 'longenough1' });
     expect(res.status).toBe(429);
   });
 });
@@ -115,30 +160,30 @@ withDb('protected API', () => {
   it('needs a session and uses the account’s own data space', async () => {
     expect((await api('/api/load')).status).toBe(401);
     expect((await api('/api/load', 'fos_session=' + 'a'.repeat(64))).status).toBe(401);
-    const { cookie } = await call('signup', { email: 'owner@example.com', password: 'longenough1' });
+    const { cookie } = await call('signup', { email: 'owner@example.com', username: 'owner', password: 'longenough1' });
     const res = await api('/api/load', cookie);
     expect(res).toEqual({ status: 200, body: { space: 'abc-123456' } });
   });
 
   it('blocks cross-site writes', async () => {
-    const { cookie } = await call('signup', { email: 'owner@example.com', password: 'longenough1' });
+    const { cookie } = await call('signup', { email: 'owner@example.com', username: 'owner', password: 'longenough1' });
     const res = await api('/api/save', cookie, { method: 'POST', origin: 'https://evil.test', body: '{}' });
     expect(res.status).toBe(403);
   });
 
   it('admin invites a member, who gets a separate data space', async () => {
-    const admin = await call('signup', { email: 'owner@example.com', password: 'longenough1' });
+    const admin = await call('signup', { email: 'owner@example.com', username: 'owner', password: 'longenough1' });
     const invite = await api('/api/admin', admin.cookie, { method: 'POST', body: JSON.stringify({ action: 'invite', email: 'friend@example.com' }) });
     expect(invite.status).toBe(200);
 
-    const friend = await call('signup', { email: 'friend@example.com', password: 'longenough2' });
+    const friend = await call('signup', { email: 'friend@example.com', username: 'friend', password: 'longenough2' });
     expect(friend.status).toBe(200);
     expect(friend.body.account.role).toBe('user');
     expect(friend.body.account.sessionId).not.toBe('abc-123456');
 
     expect((await api('/api/admin', friend.cookie)).status).toBe(403);
     const list = await api('/api/admin', admin.cookie);
-    expect(list.body.accounts.map((a) => a.email)).toEqual(['owner@example.com', 'friend@example.com']);
+    expect(list.body.accounts.map((a) => `${a.username} ${a.email}`)).toEqual(['owner owner@example.com', 'friend friend@example.com']);
     expect(list.body.invites).toEqual([]);
   });
 });

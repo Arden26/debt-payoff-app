@@ -1,11 +1,13 @@
 /**
  * /api/auth/me      GET  → { account } or 401
- * /api/auth/login   POST { email, password }
- * /api/auth/signup  POST { email, password }   (admin email or invited emails only)
+ * /api/auth/login   POST { login, password }             (login = email or username)
+ * /api/auth/signup  POST { email, username, password }   (admin email or invited emails only)
+ * /api/auth/username POST { username }                 (signed in: choose or change it)
  * /api/auth/logout  POST
  */
 import {
   ensureAuthSchema, accountFromRequest, normalizeEmail, validEmail, validPassword,
+  normalizeUsername, validUsername, parseLogin,
   hashPassword, verifyPassword, burnTime, isLockedOut, recordFailure, createSession, endSession,
   sessionCookie, clearCookie, canSignUp, isAdminEmail, newSpaceId, publicAccount,
 } from '../../../server/auth.js';
@@ -35,55 +37,87 @@ export async function onRequest({ request, env, params }) {
 
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
+  // Choose or change the username of the signed-in account.
+  if (action === 'username') {
+    const account = await accountFromRequest(db, request);
+    if (!account) return json({ error: 'auth' }, 401);
+    const body = await readBody(request);
+    const username = normalizeUsername(body?.username);
+    if (!validUsername(username)) return json({ error: 'bad_username' }, 400);
+    if (username !== account.username) {
+      const taken = await db.prepare('SELECT 1 AS x FROM users WHERE username = ?1').bind(username).first();
+      if (taken) return json({ error: 'username_taken' }, 409);
+      try {
+        await db.prepare('UPDATE users SET username = ?2 WHERE id = ?1').bind(account.userId, username).run();
+      } catch {
+        return json({ error: 'username_taken' }, 409);
+      }
+    }
+    return json({ account: publicAccount({ ...account, username }) });
+  }
+
   if (action === 'logout') {
     await endSession(db, request);
     return json({ ok: true }, 200, clearCookie());
   }
 
   const body = await readBody(request);
-  const email = normalizeEmail(body?.email);
   const password = body?.password;
-  if (!validEmail(email)) return json({ error: 'bad_email' }, 400);
   if (typeof password !== 'string' || password.length > 200) return json({ error: 'bad_password' }, 400);
   const ip = request.headers.get('CF-Connecting-IP') || 'local';
-  const keys = [`email:${email}`, `ip:${ip}`];
-
-  if (await isLockedOut(db, keys)) return json({ error: 'locked' }, 429);
 
   if (action === 'login') {
-    const user = await db.prepare('SELECT id, pw, email, role, session_id FROM users WHERE email = ?1').bind(email).first();
+    // One box for "email or username".
+    const who = parseLogin(body?.login ?? body?.email);
+    if (!who) return json({ error: 'wrong' }, 401);
+    const keys = [`${who.field}:${who.value}`, `ip:${ip}`];
+    if (await isLockedOut(db, keys)) return json({ error: 'locked' }, 429);
+    const user = await db
+      .prepare(`SELECT id, pw, email, username, role, session_id FROM users WHERE ${who.field === 'email' ? 'email' : 'username'} = ?1`)
+      .bind(who.value)
+      .first();
     const ok = user ? await verifyPassword(password, user.pw) : (await burnTime(password), false);
     if (!ok) {
       await recordFailure(db, keys);
       return json({ error: 'wrong' }, 401);
     }
     const token = await createSession(db, user.id);
-    return json({ account: publicAccount({ email: user.email, role: user.role, sessionId: user.session_id }) }, 200, sessionCookie(token));
+    return json({
+      account: publicAccount({ email: user.email, username: user.username, role: user.role, sessionId: user.session_id }),
+    }, 200, sessionCookie(token));
   }
 
   if (action === 'signup') {
+    const email = normalizeEmail(body?.email);
+    const username = normalizeUsername(body?.username);
+    if (!validEmail(email)) return json({ error: 'bad_email' }, 400);
+    const keys = [`email:${email}`, `ip:${ip}`];
+    if (await isLockedOut(db, keys)) return json({ error: 'locked' }, 429);
+    if (!validUsername(username)) return json({ error: 'bad_username' }, 400);
     if (!validPassword(password)) return json({ error: 'weak_password' }, 400);
+    // Invite check first, so people who weren't invited can't probe which usernames exist.
     if (!(await canSignUp(db, env, email))) {
-      await recordFailure(db, keys); // stops using sign-up to probe for invited emails
+      await recordFailure(db, keys);
       return json({ error: 'not_invited' }, 403);
     }
-    const exists = await db.prepare('SELECT 1 AS x FROM users WHERE email = ?1').bind(email).first();
-    if (exists) return json({ error: 'exists' }, 409);
+    if (await db.prepare('SELECT 1 AS x FROM users WHERE email = ?1').bind(email).first()) return json({ error: 'exists' }, 409);
+    if (await db.prepare('SELECT 1 AS x FROM users WHERE username = ?1').bind(username).first()) return json({ error: 'username_taken' }, 409);
 
     const admin = isAdminEmail(env, email);
     // The admin's account takes over their existing data (ADMIN_SYNC_CODE); others start fresh.
     const spaceId = admin && env.ADMIN_SYNC_CODE ? String(env.ADMIN_SYNC_CODE).trim().toLowerCase() : newSpaceId();
     const id = crypto.randomUUID();
     try {
-      await db.prepare('INSERT INTO users (id, email, pw, role, session_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)')
-        .bind(id, email, await hashPassword(password), admin ? 'admin' : 'user', spaceId, Date.now())
+      await db.prepare('INSERT INTO users (id, email, username, pw, role, session_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
+        .bind(id, email, username, await hashPassword(password), admin ? 'admin' : 'user', spaceId, Date.now())
         .run();
     } catch {
-      return json({ error: 'exists' }, 409);
+      // Lost a race for the same email or username.
+      return json({ error: 'username_taken' }, 409);
     }
     await db.prepare('DELETE FROM invites WHERE email = ?1').bind(email).run();
     const token = await createSession(db, id);
-    return json({ account: { email, role: admin ? 'admin' : 'user', sessionId: spaceId } }, 200, sessionCookie(token));
+    return json({ account: { email, username, role: admin ? 'admin' : 'user', sessionId: spaceId } }, 200, sessionCookie(token));
   }
 
   return json({ error: 'not_found' }, 404);

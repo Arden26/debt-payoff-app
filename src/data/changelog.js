@@ -7,6 +7,15 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-01-usernames',
+    date: '2026-12-01',
+    title: 'Sign in with a username',
+    items: [
+      'Choose a username in Settings → Account, then sign in with it or with your email.',
+      'Usernames are unique, so nobody else can take yours.',
+    ],
+  },
+  {
     id: '2026-12-01-logo',
     date: '2026-12-01',
     title: 'A new look for the logo, and this page',
@@ -18,10 +27,11 @@ export const CHANGELOG = [
   {
     id: '2026-12-01-signin',
     date: '2026-12-01',
-    title: 'Sign in with your email',
+    title: 'Your own account',
     items: [
-      'Your data is now protected by an account with email and password, instead of a sync code.',
-      'Sign in with the same email on your phone, iPad and laptop to see the same data everywhere.',
+      'Your data is now protected by an account with a password, instead of a sync code.',
+      'Pick a unique username when you sign up, and sign in with either your username or your email.',
+      'Sign in on your phone, iPad and laptop to see the same data everywhere.',
       'Invite-only: the admin can invite people from Settings, and each person gets their own private data.',
       'Signing out clears the data saved on that device.',
     ],
