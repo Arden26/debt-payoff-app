@@ -95,3 +95,24 @@ export function mergeDuplicate(transactions, group) {
 export function isReviewableIncome(t) {
   return t.source === 'bank' && t.type === 'income' && !t.approved && !t.categoryEdited;
 }
+
+export const DEPOSIT_SORTS = {
+  newest: { label: 'Newest first', cmp: (a, b) => String(b.date).localeCompare(String(a.date)) || b.amount - a.amount },
+  oldest: { label: 'Oldest first', cmp: (a, b) => String(a.date).localeCompare(String(b.date)) || b.amount - a.amount },
+  largest: { label: 'Largest first', cmp: (a, b) => b.amount - a.amount || String(b.date).localeCompare(String(a.date)) },
+  smallest: { label: 'Smallest first', cmp: (a, b) => a.amount - b.amount || String(b.date).localeCompare(String(a.date)) },
+};
+
+/** The deposits list as shown: optional amount range (min/max may be '' for "any"), then sorted. */
+export function viewDeposits(inbox, { sort = 'newest', min = '', max = '' } = {}) {
+  const lo = min === '' || min == null ? -Infinity : Number(min);
+  const hi = max === '' || max == null ? Infinity : Number(max);
+  return (inbox || [])
+    .filter((t) => t.amount >= lo && t.amount <= hi)
+    .sort((DEPOSIT_SORTS[sort] || DEPOSIT_SORTS.newest).cmp);
+}
+
+/** Deposits dated on or before `date` (YYYY-MM-DD), for "skip everything up to…". */
+export function depositsUpTo(inbox, date) {
+  return date ? (inbox || []).filter((t) => String(t.date) <= date) : [];
+}

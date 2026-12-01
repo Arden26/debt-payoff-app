@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Landmark, Copy, Check, X } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { INCOME_CATEGORIES } from '../../utils/categoryConfig.js';
 import { fmt } from '../../utils/formatters.js';
 import { CardHead } from '../ui/layout.jsx';
+import { viewDeposits, depositsUpTo, DEPOSIT_SORTS } from '../../utils/cleanup.js';
 
 /**
  * Activity → To review: bank deposits waiting to be confirmed as income, and transactions
@@ -32,6 +33,40 @@ export function ReviewPanel({ duplicates }) {
 }
 
 function Deposits({ inbox }) {
+  const { dispatch } = useFinance();
+  const [sort, setSort] = useState('newest');
+  const [min, setMin] = useState('');
+  const [max, setMax] = useState('');
+  const [selected, setSelected] = useState(() => new Set());
+  const [bulkCategory, setBulkCategory] = useState('Salary');
+  const [upTo, setUpTo] = useState('');
+  const [confirmAll, setConfirmAll] = useState(false);
+
+  const shown = useMemo(() => viewDeposits(inbox, { sort, min, max }), [inbox, sort, min, max]);
+  // Selection only ever covers deposits still waiting.
+  const live = new Set(inbox.map((t) => t.id));
+  const picked = [...selected].filter((id) => live.has(id));
+  const pickedTotal = inbox.filter((t) => selected.has(t.id)).reduce((sum, t) => sum + t.amount, 0);
+  const allShownPicked = shown.length > 0 && shown.every((t) => selected.has(t.id));
+  const beforeDate = depositsUpTo(inbox, upTo);
+  const filtered = min !== '' || max !== '';
+
+  const toggle = (id) => setSelected((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  const toggleAllShown = () => setSelected((prev) => {
+    const next = new Set(prev);
+    if (allShownPicked) shown.forEach((t) => next.delete(t.id)); else shown.forEach((t) => next.add(t.id));
+    return next;
+  });
+  const bulk = (ids, decision) => {
+    dispatch({ type: 'REVIEW_INCOME_BULK', ids, decision, category: bulkCategory });
+    setSelected(new Set());
+    setConfirmAll(false);
+  };
+
   return (
     <section className="card p-4 md:p-5 space-y-3">
       <CardHead eyebrow={`${inbox.length} waiting`} title="Bank deposits" />
@@ -39,20 +74,95 @@ function Deposits({ inbox }) {
         Money that came into your bank accounts. Count it as income, or skip it if it’s a transfer, refund or
         cash you already recorded.
       </p>
-      <ul className="divide-y divide-border">
-        {inbox.map((t) => <DepositRow key={t.id} item={t} />)}
-      </ul>
+
+      {/* Quick clear-outs */}
+      <div className="flex flex-wrap items-center gap-2 rounded-xl bg-muted/40 p-2.5">
+        <label htmlFor="skip-up-to" className="text-xs text-muted-foreground">Skip everything up to</label>
+        <input
+          id="skip-up-to"
+          type="date"
+          className="input !py-1 text-xs w-auto"
+          value={upTo}
+          onChange={(e) => setUpTo(e.target.value)}
+        />
+        <button
+          onClick={() => { bulk(beforeDate.map((t) => t.id), 'skip'); setUpTo(''); }}
+          disabled={!beforeDate.length}
+          className="btn-secondary !py-1 !px-3 text-xs disabled:opacity-50"
+        >
+          Skip {beforeDate.length || ''}
+        </button>
+        <span className="flex-1" />
+        {confirmAll ? (
+          <span className="flex items-center gap-1.5 text-xs">
+            Skip all {inbox.length}?
+            <button onClick={() => bulk(inbox.map((t) => t.id), 'skip')} className="font-semibold text-destructive px-2 py-1 rounded-lg hover:bg-destructive/10">Yes, skip all</button>
+            <button onClick={() => setConfirmAll(false)} className="text-muted-foreground px-2 py-1">No</button>
+          </span>
+        ) : (
+          <button onClick={() => setConfirmAll(true)} className="btn-secondary !py-1 !px-3 text-xs">Skip all</button>
+        )}
+      </div>
+
+      {/* Sort, amount range, select all */}
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex items-center gap-2 text-xs font-semibold text-foreground cursor-pointer select-none">
+          <input type="checkbox" aria-label={filtered ? `Select all ${shown.length} shown` : 'Select all'} className="w-4 h-4 accent-[rgb(var(--primary))]" checked={allShownPicked} onChange={toggleAllShown} />
+          Select all{filtered ? ` ${shown.length} shown` : ''}
+        </label>
+        <span className="flex-1" />
+        <select aria-label="Sort deposits" className="input !py-1 text-xs w-auto" value={sort} onChange={(e) => setSort(e.target.value)}>
+          {Object.entries(DEPOSIT_SORTS).map(([id, s]) => <option key={id} value={id}>{s.label}</option>)}
+        </select>
+        <span className="flex items-center gap-1 text-xs text-muted-foreground">
+          $
+          <input aria-label="Minimum amount" inputMode="decimal" placeholder="min" className="input !py-1 text-xs w-16" value={min} onChange={(e) => setMin(e.target.value.replace(/[^\d.]/g, ''))} />
+          –
+          <input aria-label="Maximum amount" inputMode="decimal" placeholder="max" className="input !py-1 text-xs w-16" value={max} onChange={(e) => setMax(e.target.value.replace(/[^\d.]/g, ''))} />
+        </span>
+      </div>
+
+      {/* What to do with the selection */}
+      {picked.length > 0 && (
+        <div className="sticky top-[calc(4rem+env(safe-area-inset-top,0px))] md:top-3 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-primary/40 bg-card p-2.5 shadow-lg">
+          <span className="text-xs font-semibold text-foreground">
+            {picked.length} selected · <span className="text-income tabular-nums">+{fmt.currencyExact(pickedTotal)}</span>
+          </span>
+          <span className="flex-1" />
+          <select aria-label="Category for selected" className="input !py-1 text-xs w-auto" value={bulkCategory} onChange={(e) => setBulkCategory(e.target.value)}>
+            {INCOME_CATEGORIES.map((c) => <option key={c.name} value={c.name}>{c.icon} {c.name}</option>)}
+          </select>
+          <button onClick={() => bulk(picked, 'income')} className="btn-primary !py-1 !px-3 text-xs">Income</button>
+          <button onClick={() => bulk(picked, 'skip')} className="btn-secondary !py-1 !px-3 text-xs">Skip</button>
+          <button onClick={() => setSelected(new Set())} className="text-xs text-muted-foreground px-1">Clear</button>
+        </div>
+      )}
+
+      {shown.length === 0 ? (
+        <p className="text-xs text-muted-foreground py-3 text-center">No deposits in that amount range.</p>
+      ) : (
+        <ul className="divide-y divide-border">
+          {shown.map((t) => <DepositRow key={t.id} item={t} checked={selected.has(t.id)} onToggle={() => toggle(t.id)} />)}
+        </ul>
+      )}
     </section>
   );
 }
 
-function DepositRow({ item }) {
+function DepositRow({ item, checked, onToggle }) {
   const { dispatch } = useFinance();
   const [category, setCategory] = useState(INCOME_CATEGORIES.some((c) => c.name === item.category) ? item.category : 'Other');
   return (
     <li className="py-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+      <input
+        type="checkbox"
+        aria-label={`Select ${item.name}`}
+        className="w-4 h-4 shrink-0 accent-[rgb(var(--primary))]"
+        checked={checked}
+        onChange={onToggle}
+      />
       <Landmark className="w-4 h-4 text-muted-foreground shrink-0" />
-      <div className="flex-1 min-w-[140px]">
+      <div className="flex-1 min-w-[120px]">
         <div className="text-sm font-semibold text-foreground break-words">{item.name}</div>
         <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{fmt.dateShort(item.date)}</div>
       </div>

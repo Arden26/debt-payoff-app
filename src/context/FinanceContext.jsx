@@ -261,6 +261,20 @@ function reducer(state, action) {
       };
     }
 
+    // Many deposits at once: action.decision is 'income' (with action.category) or 'skip'.
+    case 'REVIEW_INCOME_BULK': {
+      const ids = new Set(action.ids);
+      const chosen = state.bankInbox.filter((t) => ids.has(t.id));
+      if (!chosen.length) return state;
+      const bankInbox = state.bankInbox.filter((t) => !ids.has(t.id));
+      if (action.decision === 'income') {
+        const approved = chosen.map((t) => ({ ...t, category: action.category || t.category, approved: true }));
+        return { ...state, bankInbox, transactions: [...approved, ...state.transactions] };
+      }
+      const ignored = [...chosen.map((t) => t.bankTxnId), ...(state.settings.ignoredBankTxns || [])].slice(0, 1000);
+      return { ...state, bankInbox, settings: { ...state.settings, ignoredBankTxns: ignored } };
+    }
+
     // Duplicates (see utils/cleanup.js)
     case 'MERGE_DUPLICATE':
       return { ...state, transactions: mergeDuplicate(state.transactions, action.group) };

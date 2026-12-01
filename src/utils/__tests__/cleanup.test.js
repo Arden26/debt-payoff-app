@@ -89,3 +89,30 @@ describe('bank deposits waiting for review', () => {
     expect(isReviewableIncome({ type: 'income' })).toBe(false);
   });
 });
+
+describe('reviewing many deposits', () => {
+  const d = (id, amount, date) => ({ id, amount, date, type: 'income', bankTxnId: `b-${id}` });
+  const inbox = [d('a', 50, '2026-10-02'), d('b', 900, '2026-11-15'), d('c', 50, '2026-11-20'), d('e', 12.5, '2026-09-30')];
+
+  it('sorts by date or amount', async () => {
+    const { viewDeposits } = await import('../cleanup.js');
+    expect(viewDeposits(inbox, { sort: 'newest' }).map((x) => x.id)).toEqual(['c', 'b', 'a', 'e']);
+    expect(viewDeposits(inbox, { sort: 'oldest' }).map((x) => x.id)).toEqual(['e', 'a', 'b', 'c']);
+    expect(viewDeposits(inbox, { sort: 'largest' }).map((x) => x.id)).toEqual(['b', 'c', 'a', 'e']);
+    expect(viewDeposits(inbox, { sort: 'smallest' }).map((x) => x.id)).toEqual(['e', 'c', 'a', 'b']);
+    expect(inbox.map((x) => x.id)).toEqual(['a', 'b', 'c', 'e']); // original untouched
+  });
+
+  it('limits to an amount range, so "select all" picks just those', async () => {
+    const { viewDeposits } = await import('../cleanup.js');
+    expect(viewDeposits(inbox, { min: '', max: '50' }).map((x) => x.id).sort()).toEqual(['a', 'c', 'e']);
+    expect(viewDeposits(inbox, { min: '20', max: '' }).map((x) => x.id).sort()).toEqual(['a', 'b', 'c']);
+    expect(viewDeposits(inbox, { min: '20', max: '60', sort: 'oldest' }).map((x) => x.id)).toEqual(['a', 'c']);
+  });
+
+  it('finds everything up to a date, inclusive', async () => {
+    const { depositsUpTo } = await import('../cleanup.js');
+    expect(depositsUpTo(inbox, '2026-10-02').map((x) => x.id).sort()).toEqual(['a', 'e']);
+    expect(depositsUpTo(inbox, '')).toEqual([]);
+  });
+});
