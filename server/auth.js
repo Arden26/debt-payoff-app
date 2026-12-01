@@ -1,0 +1,189 @@
+/**
+ * Accounts and sign-in for FinanceOS, stored in D1.
+ *
+ * - Passwords: PBKDF2-SHA256, 100,000 iterations (the Workers maximum), 16-byte random salt.
+ * - Sessions: a random 32-byte token in an HttpOnly, Secure, SameSite=Lax cookie. Only its
+ *   SHA-256 hash is stored, so a database leak doesn't hand out logins.
+ * - Sign-up is invite-only: the ADMIN_EMAIL secret, or an email the admin has invited.
+ * - Failed sign-ins are limited per email and per IP (10 per 15 minutes).
+ * - Each account owns one data space (the old "sync code"), resolved on the server for every
+ *   request, so a code typed into the browser no longer grants access to anything.
+ */
+
+export const COOKIE = 'fos_session';
+export const SESSION_DAYS = 60;
+const PBKDF2_ITERATIONS = 100000;
+const ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
+export const MAX_FAILED_ATTEMPTS = 10;
+
+const enc = new TextEncoder();
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+const unhex = (str) => Uint8Array.from(str.match(/../g) || [], (h) => parseInt(h, 16));
+
+export const normalizeEmail = (email) => String(email || '').trim().toLowerCase();
+export const validEmail = (email) => email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+export const validPassword = (pw) => typeof pw === 'string' && pw.length >= 10 && pw.length <= 200;
+
+// ── Passwords ─────────────────────────────────────────────────────────────────
+
+async function pbkdf2(password, salt, iterations) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  return crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256);
+}
+
+export async function hashPassword(password) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const hash = await pbkdf2(password, salt, PBKDF2_ITERATIONS);
+  return `pbkdf2$${PBKDF2_ITERATIONS}$${hex(salt)}$${hex(hash)}`;
+}
+
+/** Constant-time comparison of the derived key. */
+export async function verifyPassword(password, stored) {
+  const [scheme, iter, saltHex, hashHex] = String(stored || '').split('$');
+  if (scheme !== 'pbkdf2' || !saltHex || !hashHex) return false;
+  const actual = new Uint8Array(await pbkdf2(password, unhex(saltHex), Number(iter)));
+  const expected = unhex(hashHex);
+  if (actual.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < actual.length; i++) diff |= actual[i] ^ expected[i];
+  return diff === 0;
+}
+
+// A real-looking hash to verify against when the email doesn't exist, so response time
+// doesn't reveal which emails have accounts.
+const DUMMY_HASH = 'pbkdf2$100000$00000000000000000000000000000000$0000000000000000000000000000000000000000000000000000000000000000';
+export const burnTime = (password) => verifyPassword(password, DUMMY_HASH);
+
+// ── Tokens and ids ────────────────────────────────────────────────────────────
+
+export const randomToken = () => hex(crypto.getRandomValues(new Uint8Array(32)));
+export const hashToken = async (token) => hex(await crypto.subtle.digest('SHA-256', enc.encode(token)));
+
+/** Data-space id for a new account, same shape as the old sync codes (e.g. "pqr-048271-…"). */
+export function newSpaceId() {
+  const chars = 'abcdefghjkmnpqrstuvwxyz';
+  const r = crypto.getRandomValues(new Uint32Array(5));
+  const letters = Array.from({ length: 3 }, (_, i) => chars[r[i] % chars.length]).join('');
+  // Longer than a typeable sync code: nobody needs to type it any more.
+  return `${letters}-${(r[3] % 1e6).toString().padStart(6, '0')}-${r[4].toString(36)}`;
+}
+
+// ── Cookies ───────────────────────────────────────────────────────────────────
+
+export function readCookie(request, name = COOKIE) {
+  const header = request.headers.get('Cookie') || '';
+  for (const part of header.split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === name) return v.join('=');
+  }
+  return null;
+}
+
+export function sessionCookie(token, maxAgeSeconds = SESSION_DAYS * 86400) {
+  return `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
+}
+export const clearCookie = () => `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
+
+// ── Storage ───────────────────────────────────────────────────────────────────
+
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    pw TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'user',
+    session_id TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS auth_sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  )`,
+  'CREATE INDEX IF NOT EXISTS auth_sessions_user ON auth_sessions (user_id)',
+  `CREATE TABLE IF NOT EXISTS invites (
+    email TEXT PRIMARY KEY,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS auth_attempts (
+    key TEXT NOT NULL,
+    win INTEGER NOT NULL,
+    count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (key, win)
+  )`,
+];
+
+const schemaReady = new WeakSet(); // per database binding
+export async function ensureAuthSchema(db) {
+  if (schemaReady.has(db)) return;
+  await db.batch(SCHEMA.map((sql) => db.prepare(sql)));
+  schemaReady.add(db);
+}
+
+const windowOf = (now) => Math.floor(now / ATTEMPT_WINDOW_MS);
+
+/** True if any of the keys (email, IP) already used up its failed attempts in this window. */
+export async function isLockedOut(db, keys, now = Date.now()) {
+  const win = windowOf(now);
+  for (const key of keys) {
+    const row = await db.prepare('SELECT count FROM auth_attempts WHERE key = ?1 AND win = ?2').bind(key, win).first();
+    if ((row?.count ?? 0) >= MAX_FAILED_ATTEMPTS) return true;
+  }
+  return false;
+}
+
+export async function recordFailure(db, keys, now = Date.now()) {
+  const win = windowOf(now);
+  await db.batch(keys.map((key) => db
+    .prepare('INSERT INTO auth_attempts (key, win, count) VALUES (?1, ?2, 1) ON CONFLICT (key, win) DO UPDATE SET count = count + 1')
+    .bind(key, win)));
+  if (Math.random() < 0.05) await db.prepare('DELETE FROM auth_attempts WHERE win < ?1').bind(win - 1).run();
+}
+
+export async function createSession(db, userId, now = Date.now()) {
+  const token = randomToken();
+  await db
+    .prepare('INSERT INTO auth_sessions (token_hash, user_id, expires_at, created_at) VALUES (?1, ?2, ?3, ?4)')
+    .bind(await hashToken(token), userId, now + SESSION_DAYS * 86400000, now)
+    .run();
+  return token;
+}
+
+/** The signed-in account for this request, or null. Extends sessions that are past halfway. */
+export async function accountFromRequest(db, request, now = Date.now()) {
+  const token = readCookie(request);
+  if (!token || !/^[0-9a-f]{64}$/.test(token)) return null;
+  const tokenHash = await hashToken(token);
+  const row = await db
+    .prepare(`SELECT s.expires_at, u.id, u.email, u.role, u.session_id
+              FROM auth_sessions s JOIN users u ON u.id = s.user_id
+              WHERE s.token_hash = ?1`)
+    .bind(tokenHash)
+    .first();
+  if (!row) return null;
+  if (row.expires_at < now) {
+    await db.prepare('DELETE FROM auth_sessions WHERE token_hash = ?1').bind(tokenHash).run();
+    return null;
+  }
+  if (row.expires_at - now < (SESSION_DAYS / 2) * 86400000) {
+    await db.prepare('UPDATE auth_sessions SET expires_at = ?2 WHERE token_hash = ?1')
+      .bind(tokenHash, now + SESSION_DAYS * 86400000).run();
+  }
+  return { userId: row.id, email: row.email, role: row.role, sessionId: row.session_id };
+}
+
+export async function endSession(db, request) {
+  const token = readCookie(request);
+  if (token) await db.prepare('DELETE FROM auth_sessions WHERE token_hash = ?1').bind(await hashToken(token)).run();
+}
+
+export const isAdminEmail = (env, email) => Boolean(env.ADMIN_EMAIL) && normalizeEmail(env.ADMIN_EMAIL) === email;
+
+export async function canSignUp(db, env, email) {
+  if (isAdminEmail(env, email)) return true;
+  const row = await db.prepare('SELECT 1 AS ok FROM invites WHERE email = ?1').bind(email).first();
+  return Boolean(row);
+}
+
+export const publicAccount = (a) => ({ email: a.email, role: a.role, sessionId: a.sessionId });

@@ -2,10 +2,10 @@ import { useState } from 'react';
 import {
   Home, ArrowUpDown, PieChart, PiggyBank,
   CreditCard, RefreshCw, Settings2,
-  Download, Upload, Trash2, Loader2,
-  Smartphone, Copy, Check, ChevronRight, Plus, Menu
+  Download, Upload, Trash2, LogOut, ChevronRight, Plus, Menu
 } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
+import { useAuth } from '../../hooks/useAuth.jsx';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '../ui/sheet.jsx';
 import { Button } from '../ui/button.jsx';
 import { Brand, BrandMark, ThemeToggle } from './Brand.jsx';
@@ -59,94 +59,9 @@ export function SyncBadge({ status, compact = false }) {
 
 // ── Data & Sync panel (used in both sidebar and More sheet) ───────────────────
 export function DataPanel({ onClose }) {
-  const { exportData, exportTransactionsCSV, importData, resetAll, sessionId, switchSession, dbStatus } = useFinance();
-  const [view, setView] = useState('menu'); // 'menu' | 'sync' | 'erase'
-  const [newCode, setNewCode] = useState('');
-  const [syncStatus, setSyncStatus] = useState(''); // '' | 'loading' | 'ok' | 'notfound' | 'error'
-  const [copied, setCopied] = useState(false);
-
-  function handleCopy() {
-    if (!sessionId) return;
-    navigator.clipboard?.writeText(sessionId).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
-  }
-
-  async function handleSwitch() {
-    const code = newCode.trim().toLowerCase();
-    if (!code) return;
-    setSyncStatus('loading');
-    try {
-      const res = await fetch(`/api/load?sessionId=${encodeURIComponent(code)}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const { data } = await res.json();
-      if (data && Object.keys(data).length > 0) {
-        if (!window.confirm('Replace the data on this device with the data from the other device?')) {
-          setSyncStatus('');
-          return;
-        }
-        switchSession(code);
-        setSyncStatus('ok');
-        setTimeout(onClose, 600);
-      } else {
-        setSyncStatus('notfound');
-      }
-    } catch {
-      setSyncStatus('error');
-    }
-  }
-
-  if (view === 'sync') {
-    return (
-      <div className="p-5 space-y-5">
-        <div className="flex items-center justify-between">
-          <h3 className="font-semibold text-foreground">Sync Across Devices</h3>
-          <SyncBadge status={dbStatus} />
-        </div>
-
-        {/* Your code */}
-        <div className="space-y-2">
-          <p className="text-sm font-medium text-foreground">Your sync code</p>
-          <p className="text-xs text-muted-foreground">Enter this code on another device to access your data.</p>
-          <div className="flex gap-2">
-            <code className="flex-1 text-sm bg-muted border border-border rounded-full px-4 py-2.5 font-mono text-foreground tracking-wider truncate">
-              {sessionId ?? '—'}
-            </code>
-            <Button variant="outline" size="icon" onClick={handleCopy} className="shrink-0">
-              {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
-            </Button>
-          </div>
-        </div>
-
-        {/* Switch session */}
-        <div className="space-y-2">
-          <p className="text-sm font-medium text-foreground">Load from another device</p>
-          <input
-            className="input font-mono text-sm"
-            placeholder="e.g. pqr-048271"
-            value={newCode}
-            onChange={e => { setNewCode(e.target.value); setSyncStatus(''); }}
-            onKeyDown={e => e.key === 'Enter' && handleSwitch()}
-          />
-          {syncStatus === 'notfound' && <p className="text-xs text-amber-600">No data found for that code.</p>}
-          {syncStatus === 'error' && <p className="text-xs text-destructive">Connection error. Try again.</p>}
-          {syncStatus === 'ok' && <p className="text-xs text-emerald-600">✓ Switching…</p>}
-          <Button
-            className="w-full"
-            onClick={handleSwitch}
-            disabled={syncStatus === 'loading' || !newCode.trim()}
-          >
-            {syncStatus === 'loading' ? <><Loader2 className="w-4 h-4 animate-spin" /> Loading…</> : 'Load data'}
-          </Button>
-        </div>
-
-        <Button variant="ghost" className="w-full" onClick={() => setView('menu')}>
-          ← Back
-        </Button>
-      </div>
-    );
-  }
+  const { exportData, exportTransactionsCSV, importData, resetAll, dbStatus } = useFinance();
+  const { account, logout } = useAuth();
+  const [view, setView] = useState('menu'); // 'menu' | 'erase'
 
   if (view === 'erase') {
     return (
@@ -186,16 +101,18 @@ export function DataPanel({ onClose }) {
           {label}
         </button>
       ))}
-      <button
-        onClick={() => setView('sync')}
-        className="w-full flex items-center justify-between gap-3 px-4 py-3.5 text-sm text-primary hover:bg-primary/5 transition-colors"
-      >
-        <span className="flex items-center gap-3">
-          <Smartphone className="w-4 h-4 shrink-0" />
-          Sync code / link device
+      <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+        <span className="min-w-0">
+          <span className="block text-xs text-muted-foreground">Signed in as</span>
+          <span className="block text-sm text-foreground truncate">{account?.email}</span>
         </span>
-        <ChevronRight className="w-4 h-4 opacity-50" />
-      </button>
+        <button
+          onClick={() => { onClose(); logout(); }}
+          className="flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline shrink-0"
+        >
+          <LogOut className="w-4 h-4" /> Sign out
+        </button>
+      </div>
       <button
         onClick={() => setView('erase')}
         className="w-full flex items-center gap-3 px-4 py-3.5 text-sm text-destructive hover:bg-destructive/5 transition-colors"

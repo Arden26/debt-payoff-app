@@ -8,6 +8,7 @@ import { BrandMark } from '../Layout/Brand.jsx';
 import { cn } from '../../lib/utils.js';
 import { PageHeader } from '../ui/layout.jsx';
 import { BankConnections } from '../Bank/BankConnections.jsx';
+import { AccountSection } from './AccountSection.jsx';
 
 const MODES = [
   { id: 'light', label: 'Light', Icon: Sun },
@@ -23,6 +24,8 @@ export function SettingsView() {
   return (
     <div className="space-y-8">
       <PageHeader title="Settings" />
+
+      <AccountSection />
 
       <BankConnections />
 

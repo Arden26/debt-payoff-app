@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Loader2, ArrowRight, Smartphone, ShieldCheck } from 'lucide-react';
+import { Loader2, ArrowRight, ShieldCheck } from 'lucide-react';
 import { FinanceProvider } from './context/FinanceContext.jsx';
 import { useFinance } from './context/FinanceContext.jsx';
 import { Sidebar } from './components/Layout/Sidebar.jsx';
@@ -11,6 +11,7 @@ import { SubscriptionsView } from './components/Subscriptions/SubscriptionsView.
 import { DebtView } from './components/Debt/DebtView.jsx';
 import { SettingsView } from './components/Settings/SettingsView.jsx';
 import { BankProvider } from './hooks/useBank.jsx';
+import { AuthProvider, useAuth } from './hooks/useAuth.jsx';
 import { Button } from './components/ui/button.jsx';
 import { Input } from './components/ui/input.jsx';
 import { Card, CardContent } from './components/ui/card.jsx';
@@ -18,41 +19,31 @@ import { Modal } from './components/Shared/Modal.jsx';
 import { TransactionForm } from './components/Shared/TransactionForm.jsx';
 import { BrandMark, ThemeToggle } from './components/Layout/Brand.jsx';
 
-// ─── First-launch setup screen ────────────────────────────────────────────────
+// ─── Sign-in screen ───────────────────────────────────────────────────────────
 
-function SyncSetup() {
-  const { createSession, switchSession } = useFinance();
-  const [mode, setMode] = useState(null); // null | 'join'
-  const [code, setCode] = useState('');
+function LoginPage() {
+  const { login, signup } = useAuth();
+  const [mode, setMode] = useState('login'); // 'login' | 'signup'
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  async function handleJoin() {
-    const c = code.trim().toLowerCase();
-    if (!c) return;
+  async function handleSubmit(e) {
+    e.preventDefault();
+    if (!email.trim() || !password) return;
     setLoading(true);
     setError('');
-    try {
-      const res = await fetch(`/api/load?sessionId=${encodeURIComponent(c)}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const { data } = await res.json();
-      if (data && Object.keys(data).length > 0) {
-        switchSession(c);
-      } else {
-        setError('No data found for that code. Double-check it and try again.');
-        setLoading(false);
-      }
-    } catch {
-      setError('Connection error. Check your internet and try again.');
-      setLoading(false);
-    }
+    const err = await (mode === 'login' ? login : signup)(email.trim(), password);
+    if (err) { setError(err); setLoading(false); }
   }
+
+  const switchMode = () => { setMode(mode === 'login' ? 'signup' : 'login'); setError(''); };
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center p-5 relative">
       <ThemeToggle className="absolute right-4" style={{ top: 'calc(1rem + env(safe-area-inset-top, 0px))' }} />
       <div className="w-full max-w-sm space-y-6">
-        {/* Brand mark */}
         <div className="text-center space-y-4">
           <BrandMark className="mx-auto w-14 h-14" />
           <div>
@@ -65,57 +56,53 @@ function SyncSetup() {
           </div>
         </div>
 
-        {/* Privacy pill */}
-        <div className="flex items-center justify-center gap-4 text-xs text-muted-foreground">
-          <span className="flex items-center gap-1.5"><ShieldCheck className="w-3.5 h-3.5 text-income" /> No account needed</span>
-          <span className="flex items-center gap-1.5"><Smartphone className="w-3.5 h-3.5 text-primary" /> Syncs across devices</span>
-        </div>
-
-        {/* Action card */}
         <Card>
-          <CardContent className="pt-5 space-y-3">
-            {!mode ? (
-              <>
-                <Button className="w-full" size="lg" onClick={createSession}>
-                  Start fresh
-                  <ArrowRight className="w-4 h-4" />
-                </Button>
-                <Button className="w-full" size="lg" variant="outline" onClick={() => setMode('join')}>
-                  I have a sync code
-                </Button>
-              </>
-            ) : (
-              <div className="space-y-3">
-                <div className="space-y-1.5">
-                  <label className="text-sm font-medium text-foreground">Enter your sync code</label>
-                  <p className="text-xs text-muted-foreground">
-                    Find it under More → Backup & Sync on your other device.
-                  </p>
-                  <Input
-                    autoFocus
-                    className="font-mono"
-                    placeholder="e.g. pqr-048271"
-                    value={code}
-                    onChange={e => { setCode(e.target.value); setError(''); }}
-                    onKeyDown={e => e.key === 'Enter' && handleJoin()}
-                  />
-                  {error && <p className="text-xs text-destructive">{error}</p>}
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <Button variant="outline" onClick={() => { setMode(null); setError(''); setCode(''); }}>
-                    Back
-                  </Button>
-                  <Button onClick={handleJoin} disabled={loading || !code.trim()}>
-                    {loading ? <><Loader2 className="w-4 h-4 animate-spin" /> Loading…</> : 'Load my data'}
-                  </Button>
-                </div>
+          <CardContent className="pt-5">
+            <form onSubmit={handleSubmit} className="space-y-3">
+              <h2 className="text-base font-semibold text-foreground">
+                {mode === 'login' ? 'Sign in' : 'Create your account'}
+              </h2>
+              <div className="space-y-1.5">
+                <label htmlFor="email" className="text-sm font-medium text-foreground">Email</label>
+                <Input
+                  id="email"
+                  type="email"
+                  autoComplete="email"
+                  autoFocus
+                  value={email}
+                  onChange={(e) => { setEmail(e.target.value); setError(''); }}
+                />
               </div>
-            )}
+              <div className="space-y-1.5">
+                <label htmlFor="password" className="text-sm font-medium text-foreground">Password</label>
+                <Input
+                  id="password"
+                  type="password"
+                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                  minLength={mode === 'signup' ? 10 : undefined}
+                  value={password}
+                  onChange={(e) => { setPassword(e.target.value); setError(''); }}
+                />
+                {mode === 'signup' && <p className="text-xs text-muted-foreground">At least 10 characters.</p>}
+              </div>
+              {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+              <Button type="submit" className="w-full" size="lg" disabled={loading || !email.trim() || !password}>
+                {loading ? <><Loader2 className="w-4 h-4 animate-spin" /> One moment…</> : (
+                  <>{mode === 'login' ? 'Sign in' : 'Create account'} <ArrowRight className="w-4 h-4" /></>
+                )}
+              </Button>
+            </form>
+            <p className="text-center text-xs text-muted-foreground mt-4">
+              {mode === 'login' ? 'Been invited? ' : 'Already have an account? '}
+              <button type="button" onClick={switchMode} className="font-semibold text-primary hover:underline">
+                {mode === 'login' ? 'Create your account' : 'Sign in'}
+              </button>
+            </p>
           </CardContent>
         </Card>
 
-        <p className="text-center eyebrow !normal-case !tracking-normal !text-[11px]">
-          Your data stays private. No tracking, no ads, no account required.
+        <p className="text-center text-xs text-muted-foreground flex items-center justify-center gap-1.5">
+          <ShieldCheck className="w-3.5 h-3.5 text-income" /> Private. No tracking, no ads.
         </p>
       </div>
     </div>
@@ -184,15 +171,26 @@ function AppShell() {
 }
 
 function AppRouter() {
-  const { sessionId } = useFinance();
-  if (!sessionId) return <SyncSetup />;
-  return <BankProvider><AppShell /></BankProvider>;
+  const { status } = useAuth();
+  if (status === 'loading') {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <BrandMark className="w-12 h-12 animate-pulse" />
+      </div>
+    );
+  }
+  if (status !== 'signedIn') return <LoginPage />;
+  return (
+    <FinanceProvider>
+      <BankProvider><AppShell /></BankProvider>
+    </FinanceProvider>
+  );
 }
 
 export default function App() {
   return (
-    <FinanceProvider>
+    <AuthProvider>
       <AppRouter />
-    </FinanceProvider>
+    </AuthProvider>
   );
 }

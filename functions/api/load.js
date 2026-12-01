@@ -1,9 +1,9 @@
 /**
- * GET /api/load?sessionId=<id>
- * Loads user data from Supabase.
+ * GET /api/load
+ * Loads the signed-in account's data from Supabase (see _middleware.js).
  * Returns: { data: object | null }
  */
-export async function onRequestGet({ request, env }) {
+export async function onRequestGet({ env, data: ctx }) {
   const SUPABASE_URL = env.SUPABASE_URL;
   const SUPABASE_KEY = env.SUPABASE_KEY;
 
@@ -14,8 +14,7 @@ export async function onRequestGet({ request, env }) {
     });
   }
 
-  const url = new URL(request.url);
-  const sessionId = url.searchParams.get('sessionId');
+  const sessionId = ctx.account.sessionId;
 
   if (!sessionId || typeof sessionId !== 'string' || sessionId.length > 128) {
     return new Response(JSON.stringify({ data: null, error: 'Invalid sessionId' }), {
