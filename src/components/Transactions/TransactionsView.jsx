@@ -4,6 +4,7 @@ import { Modal } from '../Shared/Modal.jsx';
 import { TransactionForm } from '../Shared/TransactionForm.jsx';
 import { CSVImport } from './CSVImport.jsx';
 import { EmptyState } from '../Shared/EmptyState.jsx';
+import { PageHeader, StatTile, MonthStepper } from '../ui/layout.jsx';
 import { fmt, monthISO } from '../../utils/formatters.js';
 import { getCategoryConfig, EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../../utils/categoryConfig.js';
 
@@ -61,61 +62,48 @@ export function TransactionsView() {
   }, [filtered]);
 
   return (
-    <div className="space-y-4">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <h1 className="font-display text-3xl font-normal tracking-tight text-foreground">Transactions</h1>
-        <div className="flex gap-2">
-          <button onClick={() => setShowImport(true)} className="btn-secondary text-xs">⬆ Import CSV</button>
-          <button onClick={() => setShowForm(true)} className="btn-primary text-xs">+ Add</button>
-        </div>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Activity"
+        actions={
+          <>
+            <MonthStepper label={fmt.monthYear(filter.month + '-01')} onPrev={() => changeMonth(-1)} onNext={() => changeMonth(1)} />
+            <button onClick={() => setShowImport(true)} className="btn-secondary text-xs">⬆ Import CSV</button>
+            <button onClick={() => setShowForm(true)} className="btn-primary text-xs">+ Add</button>
+          </>
+        }
+      />
 
-      {/* Month nav + summary */}
-      <div className="card p-4">
-        <div className="flex items-center gap-3 mb-3">
-          <button onClick={() => changeMonth(-1)} className="btn-ghost p-1.5">←</button>
-          <span className="font-semibold text-slate-800 flex-1 text-center">
-            {fmt.monthYear(filter.month + '-01')}
-          </span>
-          <button onClick={() => changeMonth(1)} className="btn-ghost p-1.5">→</button>
-        </div>
-        <div className="grid grid-cols-3 gap-3 text-center">
-          <div>
-            <div className="text-xs text-slate-400 mb-0.5">Income</div>
-            <div className="font-bold text-emerald-600">{fmt.currency(totalIncome)}</div>
-          </div>
-          <div>
-            <div className="text-xs text-slate-400 mb-0.5">Expenses</div>
-            <div className="font-bold text-red-500">{fmt.currency(totalExpenses)}</div>
-          </div>
-          <div>
-            <div className="text-xs text-slate-400 mb-0.5">Net</div>
-            <div className={`font-bold ${totalIncome - totalExpenses >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
-              {fmt.currency(totalIncome - totalExpenses)}
-            </div>
-          </div>
-        </div>
+      {/* Wide screens: totals and filters stay pinned on the left while the list scrolls. */}
+      <div className="grid gap-6 xl:grid-cols-[300px_minmax(0,1fr)] xl:items-start">
+      <aside className="space-y-4 xl:sticky xl:top-6">
+      <div className="grid grid-cols-3 xl:grid-cols-1 gap-3">
+        <StatTile label="Income" value={fmt.currency(totalIncome)} tone="income" colorValue />
+        <StatTile label="Spent" value={fmt.currency(totalExpenses)} tone="expense" />
+        <StatTile label="Net" value={fmt.currency(totalIncome - totalExpenses)} tone={totalIncome - totalExpenses >= 0 ? 'income' : 'destructive'} colorValue />
       </div>
 
       {/* Filters */}
-      <div className="flex gap-2 flex-wrap">
+      <div className="flex gap-2 flex-wrap xl:flex-col">
         <input
           className="input flex-1 min-w-[140px] text-sm py-1.5"
           placeholder="Search…"
           value={filter.search}
           onChange={(e) => setFilter((f) => ({ ...f, search: e.target.value }))}
         />
-        <select className="input w-auto text-sm py-1.5" value={filter.type} onChange={(e) => setFilter((f) => ({ ...f, type: e.target.value }))}>
+        <select className="input w-auto xl:w-full text-sm py-1.5" value={filter.type} onChange={(e) => setFilter((f) => ({ ...f, type: e.target.value }))}>
           <option value="all">All Types</option>
           <option value="income">Income</option>
           <option value="expense">Expenses</option>
         </select>
-        <select className="input w-auto text-sm py-1.5" value={filter.category} onChange={(e) => setFilter((f) => ({ ...f, category: e.target.value }))}>
+        <select className="input w-auto xl:w-full text-sm py-1.5" value={filter.category} onChange={(e) => setFilter((f) => ({ ...f, category: e.target.value }))}>
           {ALL_CATS.map((c) => <option key={c}>{c}</option>)}
         </select>
       </div>
 
+      </aside>
+
+      <div className="min-w-0">
       {/* Transaction list */}
       {grouped.length === 0 ? (
         <EmptyState
@@ -128,7 +116,7 @@ export function TransactionsView() {
         <div className="space-y-4">
           {grouped.map(([date, txs]) => (
             <div key={date}>
-              <div className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">{fmt.date(date)}</div>
+              <div className="eyebrow mb-2 px-1">{fmt.date(date)}</div>
               <div className="card divide-y divide-slate-50">
                 {txs.map((t) => {
                   const cat = getCategoryConfig(t.category, t.type);
@@ -144,7 +132,7 @@ export function TransactionsView() {
                       <span className={`text-sm font-semibold ${t.type === 'income' ? 'text-emerald-600' : 'text-slate-700'}`}>
                         {t.type === 'income' ? '+' : '−'}{fmt.currency(t.amount)}
                       </span>
-                      <div className="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity ml-1">
+                      <div className="flex gap-1 opacity-100 can-hover:opacity-0 can-hover:group-hover:opacity-100 can-hover:focus-within:opacity-100 transition-opacity ml-1">
                         <button onClick={() => setEditing(t)} aria-label="Edit transaction" title="Edit transaction" className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">✏️</button>
                         <button onClick={() => handleDelete(t.id)} aria-label="Delete transaction" title="Delete transaction" className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors">🗑️</button>
                       </div>
@@ -156,6 +144,9 @@ export function TransactionsView() {
           ))}
         </div>
       )}
+
+      </div>
+      </div>
 
       {(showForm || editing) && (
         <Modal title={editing ? 'Edit Transaction' : 'Add Transaction'} onClose={() => { setShowForm(false); setEditing(null); }}>

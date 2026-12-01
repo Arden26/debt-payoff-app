@@ -6,6 +6,7 @@ import { ReminderSettings } from '../Shared/ReminderSettings.jsx';
 import { DataPanel, SyncBadge } from '../Layout/Sidebar.jsx';
 import { BrandMark } from '../Layout/Brand.jsx';
 import { cn } from '../../lib/utils.js';
+import { PageHeader } from '../ui/layout.jsx';
 
 const MODES = [
   { id: 'light', label: 'Light', Icon: Sun },
@@ -20,7 +21,7 @@ export function SettingsView() {
 
   return (
     <div className="space-y-8">
-      <h1 className="font-display text-3xl font-normal tracking-tight text-foreground">Settings</h1>
+      <PageHeader title="Settings" />
 
       {/* ── Appearance ─────────────────────────────────────────── */}
       <section className="space-y-4">
@@ -48,13 +49,15 @@ export function SettingsView() {
           ))}
         </div>
 
-        <div role="radiogroup" aria-label="Style" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div role="radiogroup" aria-label="Style" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
           {THEMES.map((t) => (
             <StyleCard key={t.id} theme={t} selected={style === t.id} onSelect={() => setStyle(t.id)} />
           ))}
         </div>
       </section>
 
+      <div className="grid gap-8 lg:grid-cols-2 lg:items-start">
+      <div className="space-y-8 min-w-0">
       {/* ── AI coach ───────────────────────────────────────────── */}
       <section className="space-y-3">
         <h2 className="eyebrow !font-mono px-1">AI money coach</h2>
@@ -83,8 +86,10 @@ export function SettingsView() {
         </div>
       </section>
 
+      </div>
+
       {/* ── Backup & sync ──────────────────────────────────────── */}
-      <section className="space-y-3">
+      <section className="space-y-3 min-w-0">
         <div className="flex items-center justify-between px-1">
           <h2 className="eyebrow !font-mono">Backup & sync</h2>
           <SyncBadge status={dbStatus} />
@@ -93,6 +98,7 @@ export function SettingsView() {
           <DataPanel onClose={() => {}} />
         </div>
       </section>
+      </div>
     </div>
   );
 }

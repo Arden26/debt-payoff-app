@@ -47,9 +47,9 @@ export function DebtList({ debts, onEdit, onDelete, onPay }) {
         const isFullyPaid = balance === 0;
 
         return (
-          <div key={debt.id} className="debt-item group">
+          <div key={debt.id} className="debt-item group !items-start">
             {/* Color dot */}
-            <div className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: color }} />
+            <div className="w-3 h-3 rounded-full flex-shrink-0 mt-1" style={{ backgroundColor: color }} />
 
             {/* Info */}
             <div className="flex-1 min-w-0">
@@ -72,7 +72,7 @@ export function DebtList({ debts, onEdit, onDelete, onPay }) {
                 />
               </div>
 
-              <div className="flex flex-wrap justify-between gap-x-3 text-xs text-slate-400 mt-0.5">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-400 mt-1">
                 <span className="whitespace-nowrap">
                   {isFullyPaid
                     ? <span className="text-emerald-600 font-medium">Fully paid!</span>
@@ -84,16 +84,14 @@ export function DebtList({ debts, onEdit, onDelete, onPay }) {
                   {!isFullyPaid && `min ${formatCurrency(debt.minPayment)}/mo`}
                   {!isFullyPaid && debt.dueDay && ` · due ${ordinal(debt.dueDay)}`}
                 </span>
-              </div>
-            </div>
 
             {/* Actions — min 44px hit area per touch-target guidelines, even
                 though the icon itself stays small/compact visually. */}
-            <div className="flex gap-1 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity flex-shrink-0">
+            <div className="flex gap-0.5 ml-auto -mr-2 -my-2 can-hover:opacity-0 can-hover:group-hover:opacity-100 can-hover:focus-within:opacity-100 transition-opacity flex-shrink-0">
               {!isFullyPaid && (
                 <button
                   onClick={() => onPay(debt)}
-                  className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
+                  className="min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
                   title="Make a payment"
                 >
                   <PayIcon />
@@ -101,18 +99,20 @@ export function DebtList({ debts, onEdit, onDelete, onPay }) {
               )}
               <button
                 onClick={() => onEdit(debt)}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
                 title="Edit"
               >
                 <PencilIcon />
               </button>
               <button
                 onClick={() => { if (window.confirm('Delete this debt? This cannot be undone.')) onDelete(debt.id); }}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
                 title="Delete"
               >
                 <TrashIcon />
               </button>
+            </div>
+              </div>
             </div>
           </div>
         );

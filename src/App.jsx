@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Loader2, ArrowRight, Smartphone, ShieldCheck } from 'lucide-react';
 import { FinanceProvider } from './context/FinanceContext.jsx';
 import { useFinance } from './context/FinanceContext.jsx';
@@ -123,13 +123,27 @@ function SyncSetup() {
 
 // ─── Main app shell ───────────────────────────────────────────────────────────
 
+// Each page has its own address (#/debt, #/budget…) so refresh keeps your place and the
+// browser / swipe-back gesture moves between pages.
+const PAGES = ['dashboard', 'transactions', 'budget', 'savings', 'subscriptions', 'debt', 'settings'];
+const pageFromHash = () => {
+  const id = window.location.hash.replace(/^#\/?/, '');
+  return PAGES.includes(id) ? id : 'dashboard';
+};
+
 function AppShell() {
-  const [page, setPage] = useState('dashboard');
+  const [page, setPage] = useState(pageFromHash);
   const [quickAdd, setQuickAdd] = useState(false);
   const { dispatch } = useFinance();
 
+  useEffect(() => {
+    const onHash = () => { setPage(pageFromHash()); window.scrollTo({ top: 0 }); };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
   const views = {
-    dashboard:     <Dashboard onNavigate={setPage} onQuickAdd={() => setQuickAdd(true)} />,
+    dashboard:     <Dashboard onNavigate={(id) => navigate(id)} onQuickAdd={() => setQuickAdd(true)} />,
     transactions:  <TransactionsView />,
     budget:        <BudgetView />,
     savings:       <SavingsView />,
@@ -139,17 +153,17 @@ function AppShell() {
   };
 
   function navigate(id) {
-    setPage(id);
-    window.scrollTo({ top: 0 });
+    if (id === page) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    window.location.hash = id === 'dashboard' ? '' : `/${id}`; // hashchange updates the page
   }
 
   return (
     <div className="flex min-h-screen">
       <Sidebar current={page} onChange={navigate} onQuickAdd={() => setQuickAdd(true)} />
       <main
-        className="flex-1 min-w-0 pb-28 lg:pb-0 pt-[calc(3.5rem+env(safe-area-inset-top,0px))] lg:pt-0"
+        className="flex-1 min-w-0 pb-28 md:pb-0 pt-[calc(3.5rem+env(safe-area-inset-top,0px))] md:pt-0"
       >
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 lg:py-10">
+        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 lg:py-10">
           <div key={page} className="animate-fade-in">
             {views[page] ?? views.dashboard}
           </div>

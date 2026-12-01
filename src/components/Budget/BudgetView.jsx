@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { fmt, monthISO } from '../../utils/formatters.js';
+import { PageHeader, StatTile, MonthStepper } from '../ui/layout.jsx';
 
 export function BudgetView() {
   const { state, dispatch } = useFinance();
@@ -30,121 +31,125 @@ export function BudgetView() {
     setEditingLimit(null);
   };
 
+  const left = totalBudget - totalSpent;
+  const usedPct = totalBudget > 0 ? (totalSpent / totalBudget) * 100 : 0;
+  // Categories with a limit or spending first, so the grid leads with what matters.
+  const categories = [...state.budgetCategories].sort((a, b) => {
+    const score = (c) => ((c.limit || 0) > 0 ? 2 : 0) + ((spentByCategory[c.name] || 0) > 0 ? 1 : 0);
+    return score(b) - score(a);
+  });
+
   return (
-    <div className="space-y-4">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <h1 className="font-display text-3xl font-normal tracking-tight text-foreground">Budget</h1>
-        <div className="flex items-center gap-2">
-          <button onClick={() => changeMonth(-1)} className="btn-ghost p-1.5">←</button>
-          <span className="text-sm font-semibold text-slate-700">
-            {new Date(month + '-01T00:00:00').toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
-          </span>
-          <button onClick={() => changeMonth(1)} className="btn-ghost p-1.5">→</button>
-        </div>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Budget"
+        subtitle="Monthly limits per category. Spending comes from your transactions automatically."
+        actions={
+          <MonthStepper
+            label={new Date(month + '-01T00:00:00').toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
+            onPrev={() => changeMonth(-1)}
+            onNext={() => changeMonth(1)}
+          />
+        }
+      />
 
-      {/* Overall summary */}
-      <div className="card p-4">
-        <div className="flex justify-between text-sm mb-2">
-          <span className="text-slate-600 font-medium">Total Budget</span>
-          <span className="font-bold text-slate-800">
-            {fmt.currency(totalSpent)} / {totalBudget > 0 ? fmt.currency(totalBudget) : 'No limit set'}
-          </span>
-        </div>
-        {totalBudget > 0 && (
-          <>
-            <div className="h-3 bg-slate-100 rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all ${totalSpent > totalBudget ? 'bg-red-500' : 'bg-blue-500'}`}
-                style={{ width: `${Math.min(100, (totalSpent / totalBudget) * 100)}%` }}
-              />
-            </div>
-            <div className="flex justify-between text-xs text-slate-400 mt-1">
-              <span>{fmt.percent((totalSpent / totalBudget) * 100)} used</span>
-              <span>{totalSpent <= totalBudget ? `${fmt.currency(totalBudget - totalSpent)} remaining` : `${fmt.currency(totalSpent - totalBudget)} over budget`}</span>
-            </div>
-          </>
-        )}
-        {totalBudget === 0 && (
-          <p className="text-xs text-slate-400 mt-1">Click the pencil icon on any category to set a budget limit.</p>
-        )}
+      {/* Overall */}
+      <div className="grid gap-3 grid-cols-3">
+        <StatTile label="Spent" value={fmt.currency(totalSpent)} tone="expense" />
+        <StatTile label="Budget" value={totalBudget > 0 ? fmt.currency(totalBudget) : '—'} sub={totalBudget > 0 ? null : 'no limits set'} tone="primary" />
+        <StatTile
+          label={left >= 0 ? 'Left' : 'Over'}
+          value={totalBudget > 0 ? fmt.currency(Math.abs(left)) : '—'}
+          sub={totalBudget > 0 ? `${fmt.percent(usedPct)} used` : null}
+          tone={left >= 0 ? 'income' : 'destructive'}
+          colorValue={totalBudget > 0}
+        />
       </div>
+      {totalBudget > 0 && (
+        <div className="h-2.5 bg-muted rounded-full overflow-hidden -mt-2">
+          <div
+            className={`h-full rounded-full transition-all duration-700 ${totalSpent > totalBudget ? 'bg-destructive' : 'bg-primary'}`}
+            style={{ width: `${Math.min(100, usedPct)}%` }}
+          />
+        </div>
+      )}
 
-      {/* Category rows */}
-      <div className="card divide-y divide-slate-50">
-        {state.budgetCategories.map((cat) => {
+      {/* Categories */}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {categories.map((cat) => {
           const spent = spentByCategory[cat.name] || 0;
           const limit = cat.limit || 0;
           const pct = limit > 0 ? Math.min(100, (spent / limit) * 100) : 0;
           const isOver = limit > 0 && spent > limit;
           const hasSpending = spent > 0;
+          const editing = editingLimit?.name === cat.name;
 
           return (
-            <div key={cat.name} className="px-4 py-3">
-              {editingLimit?.name === cat.name ? (
+            <div key={cat.name} className={`card px-4 py-3.5 flex flex-col gap-2.5 ${isOver ? 'needs-you' : ''}`}>
+              <div className="flex items-center gap-2.5">
+                <span className="w-8 h-8 rounded-full flex items-center justify-center text-base shrink-0" style={{ backgroundColor: `${cat.color}29` }}>{cat.icon}</span>
+                <span className="text-sm font-semibold text-foreground flex-1 min-w-0 truncate">{cat.name}</span>
+                {!editing && (
+                  <span className={`font-display text-xl leading-none tabular-nums shrink-0 ${isOver ? 'text-attention' : hasSpending ? 'text-foreground' : 'text-muted-foreground'}`}>
+                    {fmt.currency(spent)}
+                  </span>
+                )}
+              </div>
+
+              {editing ? (
                 <div className="flex items-center gap-2">
-                  <span className="text-lg">{cat.icon}</span>
-                  <span className="text-sm font-medium text-slate-700 flex-1">{cat.name}</span>
-                  <span className="text-xs text-slate-400">$</span>
+                  <span className="text-sm text-muted-foreground">$</span>
                   <input
-                    className="input w-28 py-1 text-sm"
+                    className="input flex-1 py-1.5 text-sm"
                     type="number"
                     min="0"
                     step="50"
                     defaultValue={editingLimit.limit}
                     autoFocus
+                    aria-label={`${cat.name} monthly limit`}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') saveLimit(cat.name, e.target.value);
                       if (e.key === 'Escape') setEditingLimit(null);
                     }}
                     onBlur={(e) => saveLimit(cat.name, e.target.value)}
                   />
-                  <button onMouseDown={(e) => e.preventDefault()} onClick={() => setEditingLimit(null)} aria-label="Cancel" className="text-xs text-slate-400 hover:text-slate-600">✕</button>
+                  <button onMouseDown={(e) => e.preventDefault()} onClick={() => setEditingLimit(null)} aria-label="Cancel" className="text-xs text-muted-foreground hover:text-foreground px-2">✕</button>
                 </div>
               ) : (
                 <>
-                  <div className="flex items-center gap-2 mb-1.5">
-                    <span className="text-lg">{cat.icon}</span>
-                    <span className="text-sm font-medium text-slate-700 flex-1">{cat.name}</span>
-                    {isOver && <span className="badge badge-red text-xs">Over!</span>}
-                    <span className={`text-sm font-semibold ${isOver ? 'text-red-500' : hasSpending ? 'text-slate-700' : 'text-slate-400'}`}>
-                      {fmt.currency(spent)}
-                      {limit > 0 && <span className="text-xs font-normal text-slate-400"> / {fmt.currency(limit)}</span>}
-                    </span>
-                    <button
-                      onClick={() => setEditingLimit({ name: cat.name, limit: cat.limit })}
-                      className="p-1 text-slate-300 hover:text-slate-600 transition-colors"
-                      title="Set budget limit"
-                    >
-                      ✏️
-                    </button>
-                  </div>
-                  <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden ml-7">
+                  <div className="h-1.5 bg-muted rounded-full overflow-hidden">
                     <div
-                      className={`h-full rounded-full transition-all duration-500 ${isOver ? 'bg-red-500' : ''}`}
+                      className="h-full rounded-full transition-all duration-500"
                       style={{
                         width: limit > 0 ? `${pct}%` : hasSpending ? '100%' : '0%',
-                        backgroundColor: isOver ? 'rgb(var(--destructive))' : cat.color,
+                        backgroundColor: isOver ? 'rgb(var(--gold))' : cat.color,
                         opacity: !hasSpending && !limit ? 0.3 : 1,
                       }}
                     />
                   </div>
-                  {limit > 0 && !isOver && (
-                    <div className="text-xs text-slate-400 mt-0.5 ml-7">
-                      {fmt.currency(limit - spent)} remaining
-                    </div>
-                  )}
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className={isOver ? 'text-attention font-semibold' : 'text-muted-foreground'}>
+                      {limit > 0
+                        ? isOver ? `${fmt.currency(spent - limit)} over` : `${fmt.currency(limit - spent)} left`
+                        : hasSpending ? 'No limit yet' : 'Nothing spent'}
+                    </span>
+                    <span className="flex items-center gap-1 text-muted-foreground">
+                      {limit > 0 && <span className="font-mono tabular-nums">of {fmt.currency(limit)}</span>}
+                      <button
+                        onClick={() => setEditingLimit({ name: cat.name, limit: cat.limit })}
+                        className="font-semibold hover:text-foreground px-2 py-1 -my-1 rounded-md hover:bg-muted transition-colors"
+                        aria-label={`${limit > 0 ? 'Edit' : 'Set'} ${cat.name} limit`}
+                      >
+                        {limit > 0 ? 'Edit' : 'Set limit'}
+                      </button>
+                    </span>
+                  </div>
                 </>
               )}
             </div>
           );
         })}
       </div>
-
-      <p className="text-xs text-center text-slate-400">
-        Budget limits are per month. Spending pulled from your transactions automatically.
-      </p>
     </div>
   );
 }

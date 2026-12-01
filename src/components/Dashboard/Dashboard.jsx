@@ -4,10 +4,11 @@ import { Plus, ArrowRight, ChevronRight } from 'lucide-react';
 import { useFinance, useSelectors } from '../../context/FinanceContext.jsx';
 import { fmt, monthISO } from '../../utils/formatters.js';
 import { getCategoryConfig } from '../../utils/categoryConfig.js';
-import { Card, CardHeader, CardTitle, CardContent } from '../ui/card.jsx';
+import { Card, CardContent } from '../ui/card.jsx';
 import { Button } from '../ui/button.jsx';
 import { Badge } from '../ui/badge.jsx';
 import { cn } from '../../lib/utils.js';
+import { StatTile, CardHead } from '../ui/layout.jsx';
 import { useTheme } from '../../hooks/useTheme.js';
 import { chartTheme, withAlpha } from '../../lib/chartTheme.js';
 import { getUpcomingReminders, REMINDER_KIND_ICON } from '../../utils/reminders.js';
@@ -91,26 +92,131 @@ export function Dashboard({ onNavigate, onQuickAdd }) {
       ? { text: 'you’re ahead.', cls: 'text-income' }
       : { text: 'a little over.', cls: 'text-expense' };
 
-  return (
-    <div className="space-y-8">
-      {/* Greeting */}
-      <header className="flex items-end justify-between gap-4">
-        <div>
-          <div className="eyebrow mb-3">
-            {today.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
-          </div>
-          <h1 className="font-display text-[34px] sm:text-[42px] leading-[1.05] tracking-tight text-foreground">
-            {getGreeting()},<br />
-            <em className={cn('italic font-light', mood.cls)}>{mood.text}</em>
-          </h1>
-        </div>
-        <Button size="sm" variant="outline" className="hidden sm:inline-flex lg:hidden" onClick={onQuickAdd}>
-          <Plus className="w-4 h-4" /> Add
-        </Button>
-      </header>
+  // Side-panel cards: in the main flow on phones and tablets, in a right-hand column on
+  // wide screens (rendered twice, each copy hidden at the other size).
+  const glance = (
+    <Section label="At a glance">
+      <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+        <StatTile label="Net worth" value={fmt.currency(netWorth)} sub="savings − debt" tone={netWorth >= 0 ? 'income' : 'expense'} />
+        <StatTile
+          label="Saving"
+          value={fmt.percent(savingsRate)}
+          sub="of income"
+          tone={savingsRate >= 20 ? 'income' : savingsRate >= 10 ? 'attention' : 'muted'}
+        />
+        <StatTile
+          label="Debt"
+          value={fmt.currency(totalDebt)}
+          sub={`${state.debts.length} account${state.debts.length !== 1 ? 's' : ''}`}
+          tone={totalDebt > 0 ? 'expense' : 'income'}
+          onClick={() => onNavigate('debt')}
+        />
+      </div>
+    </Section>
+  );
 
-      {/* This month: money in vs money out */}
-      <MonthBalance income={monthIncome} expenses={monthExpenses} net={monthNet} />
+  const whereItWent = (
+    <Card className="h-full">
+      <CardContent className="pt-5 space-y-4">
+        <CardHead eyebrow="This month" title="Where it went" action="Budget" onAction={() => onNavigate('budget')} />
+        {spendingByCategory.length > 0
+          ? <SpendingBreakdown data={spendingByCategory} total={monthExpenses} />
+          : <EmptyChart label="No expenses logged yet" />}
+      </CardContent>
+    </Card>
+  );
+
+  const recentActivity = (
+    <Card className="h-full">
+      <CardContent className="pt-5 space-y-3">
+        <CardHead eyebrow="Latest" title="Recent activity" action="All" onAction={() => onNavigate('transactions')} />
+        {recent.length > 0 ? (
+          <div className="divide-y divide-border/60">
+            {recent.map(t => {
+              const cat = getCategoryConfig(t.category, t.type);
+              return (
+                <div key={t.id} className="flex items-center gap-3 py-2.5">
+                  <div
+                    className="w-9 h-9 rounded-full flex items-center justify-center text-base shrink-0"
+                    style={{ backgroundColor: withAlpha(cat.color, 0.16) }}
+                  >
+                    {cat.icon}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-semibold text-foreground truncate">{t.name}</div>
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground truncate">{fmt.dateShort(t.date)} · {t.category}</div>
+                  </div>
+                  <span className={cn('text-sm font-semibold tabular-nums shrink-0', t.type === 'income' ? 'text-income' : 'text-foreground')}>
+                    {t.type === 'income' ? '+' : '−'}{fmt.currency(t.amount)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <EmptyChart label="No transactions yet" />
+        )}
+      </CardContent>
+    </Card>
+  );
+
+  const goals = state.savingsGoals.length > 0 && (
+    <Section label="Savings goals" action={{ label: 'All goals', onClick: () => onNavigate('savings') }}>
+      <Card>
+        <CardContent className="pt-5 space-y-5">
+          {state.savingsGoals.slice(0, 3).map(g => {
+            const pct = g.targetAmount > 0 ? Math.min(100, ((g.currentAmount || 0) / g.targetAmount) * 100) : 0;
+            const done = pct >= 100;
+            return (
+              <div key={g.id} className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 text-sm font-semibold text-foreground min-w-0">
+                    <span>{g.icon}</span>
+                    <span className="truncate">{g.name}</span>
+                  </span>
+                  {done ? (
+                    <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-heart">
+                      <span className="w-2 h-2 rounded-full bg-heart animate-heartbeat" /> Reached
+                    </span>
+                  ) : (
+                    <span className="font-mono text-xs tabular-nums text-muted-foreground">{fmt.percent(pct)}</span>
+                  )}
+                </div>
+                <div className="h-1.5 bg-muted rounded-full overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-700"
+                    style={{ width: `${pct}%`, backgroundColor: done ? 'rgb(var(--heart))' : 'rgb(var(--income))' }}
+                  />
+                </div>
+                <div className="flex justify-between font-mono text-[11px] text-muted-foreground tabular-nums">
+                  <span>{fmt.currency(g.currentAmount || 0)}</span>
+                  <span>{fmt.currency(g.targetAmount)}</span>
+                </div>
+              </div>
+            );
+          })}
+        </CardContent>
+      </Card>
+    </Section>
+  );
+
+  return (
+    <div className="space-y-8 lg:space-y-10">
+      {/* Greeting + this month (side by side from tablet landscape up) */}
+      <div className="grid gap-6 lg:gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-end">
+        <header className="flex items-end justify-between gap-4">
+          <div>
+            <div className="eyebrow mb-3">
+              {today.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+            </div>
+            <h1 className="font-display text-[34px] sm:text-[42px] xl:text-[48px] leading-[1.05] tracking-tight text-foreground">
+              {getGreeting()},<br />
+              <em className={cn('italic font-light', mood.cls)}>{mood.text}</em>
+            </h1>
+          </div>
+        </header>
+        <MonthBalance income={monthIncome} expenses={monthExpenses} net={monthNet} />
+      </div>
 
       {!hasAnyData && (
         <Card className="needs-you">
@@ -127,206 +233,101 @@ export function Dashboard({ onNavigate, onQuickAdd }) {
         </Card>
       )}
 
-      {/* Needs you */}
-      <Section label="Needs you" count={needsYou.length}>
-        {needsYou.length > 0 ? (
-          <div className="space-y-2.5">
-            {needsYou.map(item => (
-              <button
-                key={item.key}
-                onClick={() => onNavigate(item.go)}
-                className="needs-you w-full text-left rounded-2xl border px-4 py-3.5 flex items-center gap-3 transition-transform active:scale-[0.99]"
-              >
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-start justify-between gap-3">
-                    <span className="font-semibold text-[15px] text-foreground truncate">{item.title}</span>
-                    <Badge variant="attention" className="shrink-0">{item.badge}</Badge>
-                  </div>
-                  {item.detail && <div className="text-sm text-muted-foreground mt-0.5 tabular-nums">{item.detail}</div>}
-                </div>
-                <ChevronRight className="w-4 h-4 text-muted-foreground/60 shrink-0" />
-              </button>
-            ))}
-          </div>
-        ) : (
-          <div className="flex items-center gap-3 rounded-2xl border border-dashed border-border px-4 py-4">
-            <span className="w-2 h-2 rounded-full bg-income" />
-            <p className="text-sm text-muted-foreground">Nothing needs you right now.</p>
-          </div>
-        )}
-      </Section>
-
-      {/* Up next */}
-      {upNext.length > 0 && (
-        <Section label="Up next" action={{ label: 'Manage', onClick: () => onNavigate('subscriptions') }}>
-          <Card>
-            <div className="divide-y divide-border">
-              {upNext.map(r => {
-                const destination = r.kind === 'debt' ? 'debt' : r.kind === 'savings' ? 'savings' : 'subscriptions';
-                return (
-                  <button
-                    key={r.id}
-                    onClick={() => onNavigate(destination)}
-                    className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-foreground/[0.03] transition-colors first:rounded-t-2xl last:rounded-b-2xl"
-                  >
-                    <div className="w-10 shrink-0 text-center">
-                      <div className="font-display text-xl leading-none text-foreground">{r.days}</div>
-                      <div className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground mt-0.5">days</div>
-                    </div>
-                    <div className="flex-1 min-w-0 text-sm font-medium text-foreground truncate">
-                      {REMINDER_KIND_ICON[r.kind]} {r.name}
-                    </div>
-                    {r.amount != null && (
-                      <div className="text-sm font-semibold text-foreground tabular-nums shrink-0">{fmt.currency(r.amount)}</div>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </Card>
-        </Section>
-      )}
-
-      {/* At a glance */}
-      <Section label="At a glance">
-        <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
-          <Glance label="Net worth" value={fmt.currency(netWorth)} sub="savings − debt" tone={netWorth >= 0 ? 'income' : 'expense'} />
-          <Glance
-            label="Saving"
-            value={fmt.percent(savingsRate)}
-            sub="of income"
-            tone={savingsRate >= 20 ? 'income' : savingsRate >= 10 ? 'attention' : 'muted'}
-          />
-          <Glance
-            label="Debt"
-            value={fmt.currency(totalDebt)}
-            sub={`${state.debts.length} account${state.debts.length !== 1 ? 's' : ''}`}
-            tone={totalDebt > 0 ? 'expense' : 'income'}
-            onClick={() => onNavigate('debt')}
-          />
-        </div>
-      </Section>
-
-      {/* AI coach */}
-      {hasAnyData && <CoachCard onNavigate={onNavigate} />}
-
-      {/* Cash flow chart */}
-      <Card>
-        <CardHeader className="pb-2">
-          <div className="eyebrow">Last 6 months</div>
-          <CardTitle>Money in, money out</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {cashFlow.some(m => m.income > 0 || m.expenses > 0)
-            ? <CashFlowChart data={cashFlow} />
-            : <EmptyChart label="Add transactions to see your cash flow" />}
-        </CardContent>
-      </Card>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {/* Spending by category */}
-        <Card>
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="eyebrow">This month</div>
-                <CardTitle>Where it went</CardTitle>
-              </div>
-              <LinkButton onClick={() => onNavigate('budget')}>Budget</LinkButton>
-            </div>
-          </CardHeader>
-          <CardContent>
-            {spendingByCategory.length > 0
-              ? <SpendingBreakdown data={spendingByCategory} total={monthExpenses} />
-              : <EmptyChart label="No expenses logged yet" />}
-          </CardContent>
-        </Card>
-
-        {/* Recent transactions */}
-        <Card>
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="eyebrow">Latest</div>
-                <CardTitle>Recent activity</CardTitle>
-              </div>
-              <LinkButton onClick={() => onNavigate('transactions')}>All</LinkButton>
-            </div>
-          </CardHeader>
-          <CardContent>
-            {recent.length > 0 ? (
-              <div className="space-y-0.5">
-                {recent.map(t => {
-                  const cat = getCategoryConfig(t.category, t.type);
-                  return (
-                    <div key={t.id} className="flex items-center gap-3 py-2">
-                      <div
-                        className="w-9 h-9 rounded-full flex items-center justify-center text-base shrink-0"
-                        style={{ backgroundColor: withAlpha(cat.color, 0.16) }}
-                      >
-                        {cat.icon}
-                      </div>
+      <div className="grid gap-8 lg:gap-10 xl:grid-cols-[minmax(0,1fr)_minmax(340px,400px)] xl:items-start">
+        {/* ── Main column ─────────────────────────────────────── */}
+        <div className="space-y-8 lg:space-y-10 min-w-0">
+          <div className={cn('grid gap-8 items-start', upNext.length > 0 && 'lg:grid-cols-2 lg:gap-6')}>
+            {/* Needs you */}
+            <Section label="Needs you" count={needsYou.length}>
+              {needsYou.length > 0 ? (
+                <div className="space-y-2.5">
+                  {needsYou.map(item => (
+                    <button
+                      key={item.key}
+                      onClick={() => onNavigate(item.go)}
+                      className="needs-you w-full text-left rounded-2xl border px-4 py-3.5 flex items-center gap-3 transition-transform active:scale-[0.99]"
+                    >
                       <div className="flex-1 min-w-0">
-                        <div className="text-sm font-semibold text-foreground truncate">{t.name}</div>
-                        <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{fmt.dateShort(t.date)} · {t.category}</div>
+                        <div className="flex items-start justify-between gap-3">
+                          <span className="font-semibold text-[15px] text-foreground truncate">{item.title}</span>
+                          <Badge variant="attention" className="shrink-0">{item.badge}</Badge>
+                        </div>
+                        {item.detail && <div className="text-sm text-muted-foreground mt-0.5 tabular-nums">{item.detail}</div>}
                       </div>
-                      <span className={cn(
-                        'text-sm font-semibold tabular-nums shrink-0',
-                        t.type === 'income' ? 'text-income' : 'text-foreground'
-                      )}>
-                        {t.type === 'income' ? '+' : '−'}{fmt.currency(t.amount)}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <EmptyChart label="No transactions yet" />
-            )}
-          </CardContent>
-        </Card>
-      </div>
+                      <ChevronRight className="w-4 h-4 text-muted-foreground/60 shrink-0" />
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex items-center gap-3 rounded-2xl border border-dashed border-border px-4 py-4">
+                  <span className="w-2 h-2 rounded-full bg-income" />
+                  <p className="text-sm text-muted-foreground">Nothing needs you right now.</p>
+                </div>
+              )}
+            </Section>
 
-      {/* Savings goals preview */}
-      {state.savingsGoals.length > 0 && (
-        <Section label="Savings goals" action={{ label: 'All goals', onClick: () => onNavigate('savings') }}>
-          <Card>
-            <CardContent className="pt-5 space-y-5">
-              {state.savingsGoals.slice(0, 3).map(g => {
-                const pct = g.targetAmount > 0 ? Math.min(100, ((g.currentAmount || 0) / g.targetAmount) * 100) : 0;
-                const done = pct >= 100;
-                return (
-                  <div key={g.id} className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-2 text-sm font-semibold text-foreground min-w-0">
-                        <span>{g.icon}</span>
-                        <span className="truncate">{g.name}</span>
-                      </span>
-                      {done ? (
-                        <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-heart">
-                          <span className="w-2 h-2 rounded-full bg-heart animate-heartbeat" /> Reached
-                        </span>
-                      ) : (
-                        <span className="font-mono text-xs tabular-nums text-muted-foreground">{fmt.percent(pct)}</span>
-                      )}
-                    </div>
-                    <div className="h-1.5 bg-muted rounded-full overflow-hidden">
-                      <div
-                        className="h-full rounded-full transition-all duration-700"
-                        style={{ width: `${pct}%`, backgroundColor: done ? 'rgb(var(--heart))' : 'rgb(var(--income))' }}
-                      />
-                    </div>
-                    <div className="flex justify-between font-mono text-[11px] text-muted-foreground tabular-nums">
-                      <span>{fmt.currency(g.currentAmount || 0)}</span>
-                      <span>{fmt.currency(g.targetAmount)}</span>
-                    </div>
+            {/* Up next */}
+            {upNext.length > 0 && (
+              <Section label="Up next" action={{ label: 'Manage', onClick: () => onNavigate('subscriptions') }}>
+                <Card>
+                  <div className="divide-y divide-border">
+                    {upNext.map(r => {
+                      const destination = r.kind === 'debt' ? 'debt' : r.kind === 'savings' ? 'savings' : 'subscriptions';
+                      return (
+                        <button
+                          key={r.id}
+                          onClick={() => onNavigate(destination)}
+                          className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-foreground/[0.03] transition-colors first:rounded-t-2xl last:rounded-b-2xl"
+                        >
+                          <div className="w-10 shrink-0 text-center">
+                            <div className="font-display text-xl leading-none text-foreground">{r.days}</div>
+                            <div className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground mt-0.5">days</div>
+                          </div>
+                          <div className="flex-1 min-w-0 text-sm font-medium text-foreground truncate">
+                            {REMINDER_KIND_ICON[r.kind]} {r.name}
+                          </div>
+                          {r.amount != null && (
+                            <div className="text-sm font-semibold text-foreground tabular-nums shrink-0">{fmt.currency(r.amount)}</div>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
-                );
-              })}
+                </Card>
+              </Section>
+            )}
+          </div>
+
+          <div className="xl:hidden">{glance}</div>
+
+          {/* AI coach */}
+          {hasAnyData && <CoachCard onNavigate={onNavigate} />}
+
+          {/* Cash flow chart */}
+          <Card>
+            <CardContent className="pt-5 space-y-3">
+              <CardHead eyebrow="Last 6 months" title="Money in, money out" />
+              {cashFlow.some(m => m.income > 0 || m.expenses > 0)
+                ? <CashFlowChart data={cashFlow} />
+                : <EmptyChart label="Add transactions to see your cash flow" />}
             </CardContent>
           </Card>
-        </Section>
-      )}
+
+          <div className="grid gap-4 sm:grid-cols-2 xl:hidden items-stretch">
+            {whereItWent}
+            {recentActivity}
+          </div>
+          {goals && <div className="xl:hidden">{goals}</div>}
+        </div>
+
+        {/* ── Side column (wide screens) ──────────────────────── */}
+        <aside className="hidden xl:block space-y-8 min-w-0">
+          {glance}
+          {whereItWent}
+          {recentActivity}
+          {goals}
+        </aside>
+      </div>
     </div>
   );
 }
@@ -404,28 +405,6 @@ function MonthBalance({ income, expenses, net }) {
   );
 }
 
-function Glance({ label, value, sub, tone, onClick }) {
-  const tones = {
-    income: 'bg-income',
-    expense: 'bg-expense',
-    attention: 'bg-attention',
-    muted: 'bg-muted-foreground/40',
-  };
-  const Comp = onClick ? 'button' : 'div';
-  return (
-    <Comp
-      onClick={onClick}
-      className="text-left rounded-xl border border-border bg-card/80 px-3 py-3 sm:px-4 sm:py-4 min-w-0 transition-colors hover:border-foreground/15"
-    >
-      <div className="flex items-center gap-1.5">
-        <span className={cn('w-1.5 h-1.5 rounded-full shrink-0', tones[tone] ?? tones.muted)} />
-        <span className="eyebrow !text-[9.5px] truncate">{label}</span>
-      </div>
-      <div className="font-display text-lg sm:text-2xl leading-tight text-foreground mt-2 tabular-nums truncate">{value}</div>
-      <div className="text-[11px] text-muted-foreground truncate">{sub}</div>
-    </Comp>
-  );
-}
 
 function CashFlowChart({ data }) {
   const canvasRef = useRef(null);
@@ -487,7 +466,7 @@ function CashFlowChart({ data }) {
     return () => { chartRef.current?.destroy(); chartRef.current = null; };
   }, [data, theme]);
 
-  return <div className="h-48"><canvas ref={canvasRef} /></div>;
+  return <div className="h-48 sm:h-56 lg:h-64"><canvas ref={canvasRef} /></div>;
 }
 
 function SpendingBreakdown({ data, total }) {

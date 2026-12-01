@@ -8,7 +8,7 @@ import {
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '../ui/sheet.jsx';
 import { Button } from '../ui/button.jsx';
-import { Brand, ThemeToggle } from './Brand.jsx';
+import { Brand, BrandMark, ThemeToggle } from './Brand.jsx';
 import { cn } from '../../lib/utils.js';
 
 // ── Mobile bottom bar: two either side of the centre "add" button ─────────────
@@ -236,62 +236,49 @@ export function Sidebar({ current, onChange, onQuickAdd }) {
 
   return (
     <>
-      {/* ── Desktop sidebar ─────────────────────────────────────── */}
-      <aside className="hidden lg:flex flex-col w-64 bg-card/40 backdrop-blur border-r border-border shrink-0 h-screen sticky top-0">
-        <div className="flex items-center justify-between px-5 pt-6 pb-5">
-          <Brand sub="private · no ads" />
+      {/* ── Sidebar: icon rail on tablets (md), full on laptops (lg+) ── */}
+      <aside
+        className="hidden md:flex flex-col w-[84px] lg:w-60 bg-card/40 backdrop-blur border-r border-border shrink-0 h-screen sticky top-0"
+        style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+      >
+        <div className="flex flex-col lg:flex-row items-center lg:justify-between gap-3 px-3 lg:px-5 pt-6 pb-5">
+          <span className="lg:hidden"><BrandMark className="w-8 h-8" /></span>
+          <span className="hidden lg:block"><Brand sub="private · no ads" /></span>
           <ThemeToggle />
         </div>
 
-        <div className="eyebrow px-6 pb-2">Your money</div>
-        <nav className="flex-1 px-3 space-y-0.5 overflow-y-auto">
+        <div className="hidden lg:block eyebrow px-6 pb-2">Your money</div>
+        <nav className="flex-1 px-2 lg:px-3 space-y-1 lg:space-y-0.5 overflow-y-auto">
           {ALL_NAV.map(({ id, label, Icon }) => (
-            <button
-              key={id}
-              onClick={() => onChange(id)}
-              aria-current={current === id ? 'page' : undefined}
-              className={cn(
-                'w-full flex items-center gap-3 px-3 py-2.5 rounded-full text-sm transition-all',
-                current === id
-                  ? 'bg-foreground/[0.07] text-foreground font-semibold'
-                  : 'text-muted-foreground font-medium hover:bg-accent/60 hover:text-foreground'
-              )}
-            >
-              <Icon className="w-4 h-4 shrink-0" />
-              {label}
-              {current === id && <span className="ml-auto w-1.5 h-1.5 rounded-full bg-primary" />}
-            </button>
+            <RailItem key={id} id={id} label={label} Icon={Icon} current={current} onChange={onChange} />
           ))}
-          <div className="pt-4 px-1">
-            <Button className="w-full" onClick={onQuickAdd}>
+          <div className="pt-4 flex justify-center lg:block lg:px-1">
+            <Button className="hidden lg:flex w-full" onClick={onQuickAdd}>
               <Plus className="w-4 h-4" /> Add transaction
             </Button>
+            <button
+              onClick={onQuickAdd}
+              aria-label="Add transaction"
+              title="Add transaction"
+              className="lg:hidden w-12 h-12 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg active:scale-95 transition-transform"
+            >
+              <Plus className="w-5 h-5" strokeWidth={2.2} />
+            </button>
           </div>
         </nav>
 
-        <div className="p-3 border-t border-border space-y-0.5">
-          <button
-            onClick={() => onChange('settings')}
-            aria-current={current === 'settings' ? 'page' : undefined}
-            className={cn(
-              'w-full flex items-center gap-3 px-3 py-2.5 rounded-full text-sm transition-colors',
-              current === 'settings'
-                ? 'bg-foreground/[0.07] text-foreground font-semibold'
-                : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
-            )}
-          >
-            <Settings2 className="w-4 h-4 shrink-0" />
-            Settings
-          </button>
-          <div className="px-3 pt-2 pb-1">
-            <SyncBadge status={dbStatus} />
+        <div className="p-2 lg:p-3 border-t border-border space-y-0.5">
+          <RailItem id="settings" label="Settings" Icon={Settings2} current={current} onChange={onChange} />
+          <div className="px-3 pt-2 pb-1 flex justify-center lg:justify-start">
+            <span className="lg:hidden"><SyncBadge status={dbStatus} compact /></span>
+            <span className="hidden lg:inline"><SyncBadge status={dbStatus} /></span>
           </div>
         </div>
       </aside>
 
-      {/* ── Mobile top bar ───────────────────────────────────────── */}
+      {/* ── Phone top bar ───────────────────────────────────────── */}
       <header
-        className="lg:hidden fixed top-0 inset-x-0 z-40 bg-background/80 backdrop-blur-md border-b border-border/60"
+        className="md:hidden fixed top-0 inset-x-0 z-40 bg-background/80 backdrop-blur-md border-b border-border/60"
         style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
       >
         <div className="flex items-center justify-between h-14 px-4">
@@ -314,7 +301,7 @@ export function Sidebar({ current, onChange, onQuickAdd }) {
       </header>
 
       {/* ── Mobile bottom nav ────────────────────────────────────── */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-card/90 backdrop-blur-md border-t border-border">
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-card/90 backdrop-blur-md border-t border-border">
         <div className="flex items-stretch" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
           {BOTTOM_LEFT.map(bottomItem)}
           <div className="flex-1 flex justify-center">
@@ -368,5 +355,27 @@ export function Sidebar({ current, onChange, onQuickAdd }) {
       </Sheet>
 
     </>
+  );
+}
+
+/** Sidebar link: icon with a small label underneath on the tablet rail, a row on laptops. */
+function RailItem({ id, label, Icon, current, onChange }) {
+  const active = current === id;
+  return (
+    <button
+      onClick={() => onChange(id)}
+      aria-current={active ? 'page' : undefined}
+      title={label}
+      className={cn(
+        'w-full flex flex-col lg:flex-row items-center gap-1 lg:gap-3 px-1 lg:px-3 py-2 lg:py-2.5 rounded-xl lg:rounded-full transition-all',
+        active
+          ? 'bg-foreground/[0.07] text-foreground font-semibold'
+          : 'text-muted-foreground font-medium hover:bg-accent/60 hover:text-foreground'
+      )}
+    >
+      <Icon className="w-5 h-5 lg:w-4 lg:h-4 shrink-0" />
+      <span className="text-[10px] leading-tight text-center lg:text-sm lg:text-left">{label}</span>
+      {active && <span className="hidden lg:block ml-auto w-1.5 h-1.5 rounded-full bg-primary" />}
+    </button>
   );
 }

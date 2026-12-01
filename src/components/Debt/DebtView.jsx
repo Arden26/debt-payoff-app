@@ -8,10 +8,11 @@ import { PayoffChart } from '../PayoffChart.jsx';
 import { TimelineTable } from '../TimelineTable.jsx';
 import { Summary } from '../Summary.jsx';
 import { ExportButtons } from '../ExportButtons.jsx';
-import { simulatePayoff, STRATEGIES, generateId } from '../../utils/debtCalc.js';
+import { simulatePayoff, STRATEGIES, generateId, formatCurrency } from '../../utils/debtCalc.js';
 import { Modal } from '../Shared/Modal.jsx';
 import { SmartAdvice } from './SmartAdvice.jsx';
 import { CoachCard } from '../AI/CoachCard.jsx';
+import { PageHeader, CardHead } from '../ui/layout.jsx';
 import { todayISO } from '../../utils/formatters.js';
 import { debtBudget } from '../../utils/insights.js';
 
@@ -55,19 +56,29 @@ export function DebtView() {
     setEditingDebt(null);
   };
 
-  return (
-    <div className="space-y-4">
-      <h1 className="font-display text-3xl font-normal tracking-tight text-foreground">Debt Payoff Planner</h1>
+  const totalBalance = debts.reduce((s, d) => s + parseFloat(d.balance || 0), 0);
+  const editExtra = (amount) => dispatch({
+    type: 'UPDATE_SETTINGS',
+    payload: { extraDebtPayment: (parseFloat(income.extraDebtPayment) || 0) + amount },
+  });
 
-      <div className="grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-5">
-        {/* Left: inputs */}
-        <div className="space-y-4">
-          {/* Debts */}
-          <div className="card p-4">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="font-semibold text-slate-800">Your Debts</h2>
-              <button onClick={() => { setShowForm(true); setEditingDebt(null); }} className="btn-primary text-xs px-3 py-1.5">+ Add</button>
-            </div>
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Debt payoff"
+        subtitle={debts.length ? `${debts.length} debt${debts.length !== 1 ? 's' : ''} · ${formatCurrency(totalBalance)} to go` : 'Plan the fastest, cheapest way out of debt.'}
+        actions={<button onClick={() => { setShowForm(true); setEditingDebt(null); }} className="btn-primary text-xs">+ Add debt</button>}
+      />
+
+      {/*
+        Phones: one column. Tablets: debts + budget side by side, results right after them.
+        Laptops: inputs on the left, results pinned on the right while you adjust them.
+        (The inputs wrapper is display:contents below xl so its cards can be ordered around the results.)
+      */}
+      <div className="grid gap-4 md:gap-5 md:grid-cols-2 xl:grid-cols-[minmax(340px,420px)_minmax(0,1fr)] xl:gap-6 xl:items-start">
+        <div className="contents xl:block xl:space-y-5 xl:min-w-0">
+          <section className="order-1 card p-4 md:p-5 min-w-0">
+            <CardHead eyebrow="Balances" title="Your debts" className="mb-3" />
             <DebtList
               debts={debts}
               onEdit={(d) => { setEditingDebt(d); setShowForm(false); }}
@@ -75,46 +86,39 @@ export function DebtView() {
               onPay={(d) => setPayingDebt(d)}
             />
             {debts.length === 0 && !showForm && (
-              <button onClick={() => setShowForm(true)} className="w-full mt-1 p-4 border-2 border-dashed border-slate-200 rounded-xl text-slate-400 text-sm hover:border-blue-300 hover:text-blue-500 transition-colors">
+              <button onClick={() => setShowForm(true)} className="w-full mt-1 p-4 border-2 border-dashed border-border rounded-xl text-muted-foreground text-sm hover:border-primary/50 hover:text-foreground transition-colors">
                 + Add your first debt
               </button>
             )}
-          </div>
+          </section>
 
-          {/* Budget */}
-          <div className="card p-4">
-            <h2 className="font-semibold text-slate-800 mb-3">Budget</h2>
+          <section className="order-2 card p-4 md:p-5 min-w-0">
+            <CardHead eyebrow="Each month" title="Budget" className="mb-3" />
             <IncomeSettings income={income} onChange={setIncome} debts={debts} strategy={strategy} />
-          </div>
+          </section>
 
-          {/* Strategy */}
-          <div className="card p-4">
-            <h2 className="font-semibold text-slate-800 mb-3">Strategy</h2>
+          <section className="order-4 md:col-span-2 card p-4 md:p-5 min-w-0">
+            <CardHead eyebrow="How extra money is spent" title="Strategy" className="mb-3" />
             <StrategyPanel
               strategy={strategy}
               onChange={setStrategy}
               debts={debts}
               monthlyBudget={monthlyBudget}
               onMoveDebt={(id, dir) => dispatch({ type: 'MOVE_DEBT', id, dir })}
-              onAddExtra={(amount) => dispatch({
-                type: 'UPDATE_SETTINGS',
-                payload: { extraDebtPayment: (parseFloat(income.extraDebtPayment) || 0) + amount },
-              })}
+              onAddExtra={editExtra}
             />
-          </div>
+          </section>
 
-          {/* Smart Analysis */}
-          <CoachCard />
-          <SmartAdvice debts={debts} monthlyBudget={monthlyBudget} strategy={strategy} />
+          <div className="order-5 md:col-span-2 min-w-0"><CoachCard /></div>
+          <div className="order-6 md:col-span-2 min-w-0"><SmartAdvice debts={debts} monthlyBudget={monthlyBudget} strategy={strategy} /></div>
         </div>
 
-        {/* Right: results */}
-        <div className="space-y-4">
+        <div className="order-3 md:col-span-2 xl:col-span-1 xl:sticky xl:top-6 space-y-4 min-w-0">
           {results ? (
             <>
-              <Summary results={results} monthlyBudget={monthlyBudget} totalDebt={debts.reduce((s, d) => s + parseFloat(d.balance || 0), 0)} />
+              <Summary results={results} monthlyBudget={monthlyBudget} totalDebt={totalBalance} />
               <div className="card">
-                <div className="flex items-center gap-1 p-3 border-b border-slate-100 flex-wrap">
+                <div className="flex items-center gap-1 p-3 border-b border-border flex-wrap">
                   {TABS.map((tab) => (
                     <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`tab ${activeTab === tab.id ? 'tab-active' : 'tab-inactive'}`}>
                       {tab.label}
@@ -124,7 +128,7 @@ export function DebtView() {
                     <ExportButtons results={results} debts={debts} income={income} strategy={strategy} />
                   </div>
                 </div>
-                <div className="p-4 overflow-x-auto">
+                <div className="p-4 md:p-5 overflow-x-auto">
                   {activeTab === 'chart' && <PayoffChart results={results} debts={debts} />}
                   {activeTab === 'timeline' && <TimelineTable results={results} debts={debts} />}
                   {activeTab === 'payoff-order' && <PayoffOrderPanel results={results} debts={debts} />}
@@ -132,10 +136,10 @@ export function DebtView() {
               </div>
             </>
           ) : (
-            <div className="card p-12 flex flex-col items-center text-center gap-3">
+            <div className="card p-10 md:p-12 flex flex-col items-center text-center gap-3">
               <span className="text-4xl">💳</span>
-              <h3 className="font-semibold text-slate-700">Add debts and set your budget</h3>
-              <p className="text-sm text-slate-400 max-w-xs">Enter your debts and monthly payment budget to see your payoff timeline.</p>
+              <h3 className="font-display text-xl text-foreground">Add debts and set your budget</h3>
+              <p className="text-sm text-muted-foreground max-w-xs">Enter your debts and monthly payment budget to see your payoff timeline.</p>
             </div>
           )}
         </div>
