@@ -6,3 +6,6 @@ dist/
 .env.*
 .dev.vars
 migrate-to-supabase.mjs
+
+# Local Cloudflare dev state (simulated D1 etc.)
+.wrangler/

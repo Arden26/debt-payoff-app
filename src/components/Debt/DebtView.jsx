@@ -12,6 +12,7 @@ import { simulatePayoff, STRATEGIES, generateId, formatCurrency } from '../../ut
 import { Modal } from '../Shared/Modal.jsx';
 import { SmartAdvice } from './SmartAdvice.jsx';
 import { CoachCard } from '../AI/CoachCard.jsx';
+import { DebtSuggestions } from '../Bank/DebtSuggestions.jsx';
 import { PageHeader, CardHead } from '../ui/layout.jsx';
 import { todayISO } from '../../utils/formatters.js';
 import { debtBudget } from '../../utils/insights.js';
@@ -79,6 +80,7 @@ export function DebtView() {
         <div className="contents xl:block xl:space-y-5 xl:min-w-0">
           <section className="order-1 card p-4 md:p-5 min-w-0">
             <CardHead eyebrow="Balances" title="Your debts" className="mb-3" />
+            <DebtSuggestions />
             <DebtList
               debts={debts}
               onEdit={(d) => { setEditingDebt(d); setShowForm(false); }}

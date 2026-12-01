@@ -1,0 +1,218 @@
+/**
+ * Turning Plaid sync results into the app's own data. Pure functions, no network.
+ *
+ * Bank transactions become normal transactions with { source: 'bank', bankTxnId, accountId }.
+ * Applying the same sync twice (two devices, a retry) changes nothing, because everything is
+ * keyed by Plaid's transaction id.
+ */
+import { buildMerchantMemory, recallCategory } from './insights.js';
+
+// Plaid personal_finance_category.primary → app expense category
+const EXPENSE_MAP = {
+  FOOD_AND_DRINK: 'Food',
+  GENERAL_MERCHANDISE: 'Shopping',
+  TRANSPORTATION: 'Transport',
+  TRAVEL: 'Transport',
+  ENTERTAINMENT: 'Entertainment',
+  MEDICAL: 'Healthcare',
+  PERSONAL_CARE: 'Personal',
+  RENT_AND_UTILITIES: 'Utilities',
+  HOME_IMPROVEMENT: 'Housing',
+  LOAN_PAYMENTS: 'Debt Payment',
+  BANK_FEES: 'Other',
+  GENERAL_SERVICES: 'Other',
+  GOVERNMENT_AND_NON_PROFIT: 'Other',
+};
+
+const DETAILED_MAP = {
+  RENT_AND_UTILITIES_RENT: 'Housing',
+  LOAN_PAYMENTS_MORTGAGE_PAYMENT: 'Housing',
+  GENERAL_SERVICES_EDUCATION: 'Education',
+  ENTERTAINMENT_TV_AND_MOVIES: 'Subscriptions',
+  ENTERTAINMENT_MUSIC_AND_AUDIO: 'Subscriptions',
+  INCOME_WAGES: 'Salary',
+  INCOME_DIVIDENDS: 'Investment',
+  INCOME_INTEREST_EARNED: 'Investment',
+  INCOME_RETIREMENT_PENSION: 'Salary',
+};
+
+// Moving money between your own accounts isn't income or spending.
+const OWN_TRANSFERS = new Set(['TRANSFER_IN_ACCOUNT_TRANSFER', 'TRANSFER_OUT_ACCOUNT_TRANSFER']);
+
+/**
+ * One Plaid transaction → app transaction, or null when it shouldn't be counted.
+ * `ctx.hasCreditAccount`: a credit card is connected, so its purchases are already counted and
+ * paying the card off from checking is a transfer, not more spending.
+ */
+export function toAppTransaction(t, ctx = {}) {
+  if (!t || t.pending || typeof t.amount !== 'number' || !t.date) return null;
+  if (OWN_TRANSFERS.has(t.detailed)) return null;
+
+  // Loan accounts only show interest accruing and payments arriving. Interest is already in the
+  // loan's balance (the debt), and payments are recorded where the money left (checking).
+  if (t.accountType === 'loan') return null;
+
+  const moneyIn = t.amount < 0;
+  // A payment arriving on a credit card: the checking side already recorded it.
+  if (moneyIn && t.accountType === 'credit'
+      && (t.category === 'LOAN_PAYMENTS' || t.category === 'TRANSFER_IN')) return null;
+  if (!moneyIn && t.detailed === 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT' && ctx.hasCreditAccount) return null;
+
+  const type = moneyIn ? 'income' : 'expense';
+  let category;
+  if (moneyIn) {
+    category = DETAILED_MAP[t.detailed]
+      ?? (t.category === 'INCOME' ? 'Other'
+        : t.category && t.category !== 'TRANSFER_IN' ? 'Refund' : 'Other');
+  } else {
+    category = DETAILED_MAP[t.detailed] ?? EXPENSE_MAP[t.category] ?? 'Other';
+  }
+  const remembered = ctx.memory ? recallCategory(ctx.memory, t.name, type) : null;
+
+  return {
+    type,
+    name: t.name,
+    amount: Math.abs(Math.round(t.amount * 100) / 100),
+    date: t.date,
+    category: remembered || category,
+    notes: '',
+    source: 'bank',
+    bankTxnId: t.id,
+    accountId: t.accountId,
+  };
+}
+
+const dayDiff = (a, b) => Math.abs((Date.parse(a) - Date.parse(b)) / 86400000);
+
+/** A hand-entered transaction that's very likely the same payment as this bank one. */
+function findManualMatch(transactions, txn, taken) {
+  return transactions.find((m) =>
+    !m.bankTxnId && !taken.has(m.id) && m.type === txn.type
+    && Math.abs((Number(m.amount) || 0) - txn.amount) < 0.005
+    && dayDiff(m.date, txn.date) <= 3);
+}
+
+/**
+ * Apply one sync result for one connected bank. Returns the new state (same shape).
+ * `newId` creates ids for new transactions (injected so tests are deterministic).
+ */
+export function applyBankSync(state, { itemId, result, at = Date.now() }, newId) {
+  const link = state.bankLinks?.find((l) => l.itemId === itemId);
+  if (!link || !result) return state;
+
+  const accounts = result.accounts?.length ? result.accounts : link.accounts || [];
+  const allAccounts = [
+    ...state.bankLinks.filter((l) => l.itemId !== itemId).flatMap((l) => l.accounts || []),
+    ...accounts,
+  ];
+  const ctx = {
+    hasCreditAccount: allAccounts.some((a) => a.type === 'credit'),
+    memory: buildMerchantMemory(state.transactions.filter((t) => t.source !== 'bank' || t.categoryEdited)),
+  };
+
+  let transactions = [...state.transactions];
+
+  // Removed (e.g. a pending charge that settled under a new id, or a reversal)
+  const removed = new Set(result.removed || []);
+  if (removed.size) {
+    transactions = transactions
+      .filter((t) => !(t.source === 'bank' && removed.has(t.bankTxnId)))
+      .map((t) => (t.bankTxnId && removed.has(t.bankTxnId) ? { ...t, bankTxnId: undefined, accountId: undefined } : t));
+  }
+
+  // Modified: keep the person's own name/category edits, update the facts.
+  for (const raw of result.modified || []) {
+    const idx = transactions.findIndex((t) => t.bankTxnId === raw.id);
+    if (idx < 0) continue;
+    const next = toAppTransaction(raw, ctx);
+    if (!next) {
+      if (transactions[idx].source === 'bank') transactions.splice(idx, 1);
+      continue;
+    }
+    transactions[idx] = { ...transactions[idx], amount: next.amount, date: next.date, type: next.type };
+  }
+
+  // Added
+  const known = new Set(transactions.map((t) => t.bankTxnId).filter(Boolean));
+  const fresh = [];
+  const taken = new Set();
+  for (const raw of result.added || []) {
+    if (known.has(raw.id)) continue;
+    known.add(raw.id);
+    const txn = toAppTransaction(raw, ctx);
+    if (!txn) continue;
+    const match = findManualMatch(transactions, txn, taken);
+    if (match) {
+      taken.add(match.id);
+      const i = transactions.indexOf(match);
+      transactions[i] = { ...match, bankTxnId: txn.bankTxnId, accountId: txn.accountId };
+      continue;
+    }
+    fresh.push({ ...txn, id: newId() });
+  }
+  transactions = [...fresh, ...transactions];
+
+  // Debts linked to a bank account follow the bank's balance (and rate/minimum when known).
+  const accountById = new Map(accounts.map((a) => [a.id, a]));
+  const liabilities = result.liabilities || {};
+  const debts = state.debts.map((d) => {
+    const acct = d.bankAccountId && accountById.get(d.bankAccountId);
+    if (!acct) return d;
+    const next = { ...d };
+    if (typeof acct.balance === 'number') next.balance = Math.max(0, Math.abs(acct.balance));
+    const l = liabilities[d.bankAccountId];
+    if (l?.apr != null) next.apr = l.apr;
+    if (l?.minPayment != null) next.minPayment = l.minPayment;
+    if (l?.dueDate) next.dueDay = Number(l.dueDate.slice(8, 10)) || d.dueDay;
+    return next;
+  });
+
+  const bankLinks = state.bankLinks.map((l) => (l.itemId !== itemId ? l : {
+    ...l,
+    accounts,
+    cursor: result.nextCursor ?? l.cursor,
+    lastSync: at,
+    lastLiabilities: result.liabilities !== undefined ? at : l.lastLiabilities,
+    liabilities: result.liabilities ? { ...(l.liabilities || {}), ...result.liabilities } : l.liabilities,
+    status: 'ok',
+    error: null,
+  }));
+
+  return { ...state, transactions, debts, bankLinks };
+}
+
+/** Card and loan accounts that aren't tracked as a debt yet (and weren't dismissed). */
+export function untrackedDebtAccounts(state) {
+  const tracked = new Set(state.debts.map((d) => d.bankAccountId).filter(Boolean));
+  const out = [];
+  for (const link of state.bankLinks || []) {
+    for (const a of link.accounts || []) {
+      if ((a.type !== 'credit' && a.type !== 'loan') || tracked.has(a.id)) continue;
+      if ((link.ignoredAccounts || []).includes(a.id)) continue;
+      out.push({ ...a, itemId: link.itemId, institution: link.institution, liability: link.liabilities?.[a.id] || null });
+    }
+  }
+  return out;
+}
+
+/** A debt entry for a connected card or loan account. */
+export function debtFromAccount(account) {
+  const l = account.liability || {};
+  const balance = Math.max(0, Math.abs(account.balance || 0));
+  return {
+    name: account.shortName || account.name,
+    balance,
+    apr: l.apr ?? (account.type === 'credit' ? 22 : 7),
+    minPayment: l.minPayment ?? Math.max(25, Math.round(balance * 0.02)),
+    dueDay: l.dueDate ? Number(l.dueDate.slice(8, 10)) : 1,
+    bankAccountId: account.id,
+  };
+}
+
+/** Sync roughly every 6 hours while the app is used; liabilities (rates, minimums) once a day. */
+export const SYNC_EVERY_MS = 6 * 60 * 60 * 1000;
+export const LIABILITIES_EVERY_MS = 20 * 60 * 60 * 1000;
+
+export function linkNeedsSync(link, now = Date.now()) {
+  return link.status !== 'relink' && (!link.lastSync || now - link.lastSync > SYNC_EVERY_MS);
+}

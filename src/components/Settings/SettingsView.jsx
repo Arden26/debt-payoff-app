@@ -7,6 +7,7 @@ import { DataPanel, SyncBadge } from '../Layout/Sidebar.jsx';
 import { BrandMark } from '../Layout/Brand.jsx';
 import { cn } from '../../lib/utils.js';
 import { PageHeader } from '../ui/layout.jsx';
+import { BankConnections } from '../Bank/BankConnections.jsx';
 
 const MODES = [
   { id: 'light', label: 'Light', Icon: Sun },
@@ -22,6 +23,8 @@ export function SettingsView() {
   return (
     <div className="space-y-8">
       <PageHeader title="Settings" />
+
+      <BankConnections />
 
       {/* ── Appearance ─────────────────────────────────────────── */}
       <section className="space-y-4">
