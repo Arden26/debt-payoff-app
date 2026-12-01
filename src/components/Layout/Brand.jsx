@@ -28,8 +28,8 @@ export function Brand({ className, sub }) {
 }
 
 export function ThemeToggle({ className, ...props }) {
-  const { theme, toggle } = useTheme();
-  const next = theme === 'dark' ? 'light' : 'dark';
+  const { resolved, toggle } = useTheme();
+  const next = resolved === 'dark' ? 'light' : 'dark';
   return (
     <button
       onClick={toggle}
@@ -41,7 +41,7 @@ export function ThemeToggle({ className, ...props }) {
         className
       )}
     >
-      {theme === 'dark' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+      {resolved === 'dark' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
     </button>
   );
 }

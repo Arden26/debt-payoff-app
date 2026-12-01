@@ -59,16 +59,33 @@ export default {
           foreground: 'rgb(var(--card-foreground) / <alpha-value>)',
         },
       },
+      // Corner radius, border weight and shadows come from the active style (see src/themes).
       borderRadius: {
-        lg: 'var(--radius)',
-        md: 'calc(var(--radius) - 2px)',
-        sm: 'calc(var(--radius) - 4px)',
+        sm: 'calc(var(--radius) * 0.35)',
+        DEFAULT: 'calc(var(--radius) * 0.5)',
+        md: 'calc(var(--radius) * 0.6)',
+        lg: 'calc(var(--radius) * 0.75)',
+        xl: 'var(--radius)',
+        '2xl': 'calc(var(--radius) * 1.25)',
+        '3xl': 'calc(var(--radius) * 1.6)',
+        full: 'var(--pill)',
+      },
+      borderWidth: {
+        DEFAULT: 'var(--bw)',
+      },
+      boxShadow: {
+        sm: 'var(--shadow)',
+        DEFAULT: 'var(--shadow)',
+        md: 'var(--shadow)',
+        lg: 'var(--shadow-lg)',
+        xl: 'var(--shadow-lg)',
+        '2xl': 'var(--shadow-lg)',
       },
       fontFamily: {
-        sans: ['Manrope', 'system-ui', 'sans-serif'],
-        display: ['Fraunces', 'Georgia', 'serif'],
-        mono: ['IBM Plex Mono', 'ui-monospace', 'monospace'],
-        hand: ['Caveat', 'cursive'],
+        sans: ['var(--font-sans)'],
+        display: ['var(--font-display)'],
+        mono: ['var(--font-mono)'],
+        hand: ['var(--font-hand)'],
       },
       keyframes: {
         'accordion-down': {

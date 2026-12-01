@@ -10,9 +10,20 @@
     "deploy": "npm run build && npx wrangler pages deploy dist --project-name debt-payoff-app",
     "cf:kv:create": "npx wrangler kv:namespace create DEBT_PAYOFF_KV",
     "cf:kv:create-preview": "npx wrangler kv:namespace create DEBT_PAYOFF_KV --preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "themes": "node scripts/build-themes.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/fraunces": "^5.3.0",
+    "@fontsource-variable/inter-tight": "^5.3.0",
+    "@fontsource-variable/manrope": "^5.3.0",
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.0",
+    "@fontsource-variable/sora": "^5.3.0",
+    "@fontsource-variable/space-grotesk": "^5.3.0",
+    "@fontsource/caveat": "^5.3.0",
+    "@fontsource/ibm-plex-mono": "^5.3.0",
+    "@fontsource/instrument-serif": "^5.3.0",
+    "@fontsource/space-mono": "^5.3.0",
     "@radix-ui/react-dialog": "^1.1.15",
     "@radix-ui/react-progress": "^1.1.8",
     "@radix-ui/react-separator": "^1.1.8",
