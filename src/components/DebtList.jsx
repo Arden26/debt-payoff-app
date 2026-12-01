@@ -89,7 +89,7 @@ export function DebtList({ debts, onEdit, onDelete, onPay }) {
 
             {/* Actions — min 44px hit area per touch-target guidelines, even
                 though the icon itself stays small/compact visually. */}
-            <div className="flex gap-1 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity flex-shrink-0">
+            <div className="flex gap-1 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity flex-shrink-0">
               {!isFullyPaid && (
                 <button
                   onClick={() => onPay(debt)}
@@ -107,7 +107,7 @@ export function DebtList({ debts, onEdit, onDelete, onPay }) {
                 <PencilIcon />
               </button>
               <button
-                onClick={() => onDelete(debt.id)}
+                onClick={() => { if (window.confirm('Delete this debt? This cannot be undone.')) onDelete(debt.id); }}
                 className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
                 title="Delete"
               >

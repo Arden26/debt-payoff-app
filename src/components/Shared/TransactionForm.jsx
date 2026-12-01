@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../../utils/categoryConfig.js';
 import { todayISO } from '../../utils/formatters.js';
 
-const DEFAULTS = { type: 'expense', name: '', amount: '', date: todayISO(), category: 'Food', notes: '' };
+const defaults = () => ({ type: 'expense', name: '', amount: '', date: todayISO(), category: 'Food', notes: '' });
 
 export function TransactionForm({ initialValues, onSave, onCancel }) {
-  const [values, setValues] = useState({ ...DEFAULTS, ...initialValues });
+  const [values, setValues] = useState(() => ({ ...defaults(), ...initialValues }));
   const [errors, setErrors] = useState({});
 
   const set = (field) => (e) => {

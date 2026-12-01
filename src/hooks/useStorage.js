@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useRef } from 'react';
 
 const LS_DATA_KEY = 'financeos_v1';
 const LS_SESSION_KEY = 'financeos_session_id';
@@ -21,15 +21,15 @@ function getOrCreateSessionId() {
 
 /**
  * Persistence hook — localStorage (instant) + D1 cloud sync (background).
- * - On load: shows localStorage immediately, then hydrates from D1 if available
- * - On save: writes localStorage instantly, then async-syncs to D1
+ * - On load: shows localStorage immediately, then fetches the D1 copy for the caller to reconcile
+ * - On save: writes localStorage instantly, then async-syncs to D1 (serialized, latest wins)
  * - dbStatus: 'connecting' | 'connected' | 'offline'
  */
 export function useStorage() {
   const [dbStatus, setDbStatus] = useState('connecting');
-
-  // Stable session ID — checks legacy key so existing users keep their data
-  const sessionId = useMemo(() => getOrCreateSessionId(), []);
+  const [sessionId, setSessionIdState] = useState(getOrCreateSessionId);
+  const saveSeq = useRef(0);
+  const saveChain = useRef(Promise.resolve());
 
   /** Synchronous load from localStorage (instant, for initial render) */
   const load = useCallback(() => {
@@ -48,51 +48,59 @@ export function useStorage() {
     return null;
   }, []);
 
-  /**
-   * Async sync from D1 — call after initial localStorage load.
-   * Calls onData(data) if D1 has data, so caller can re-hydrate state.
-   */
-  const syncFromDB = useCallback(async (onData) => {
-    if (!sessionId) {
+  /** Fetch the D1 copy. Resolves to { ok, data }; ok=false means unreachable. Never throws. */
+  const fetchFromDB = useCallback(async (id = sessionId) => {
+    if (!id) {
       setDbStatus('offline');
-      return;
+      return { ok: false, data: null };
     }
     try {
-      const res = await fetch(`/api/load?sessionId=${sessionId}`, {
+      const res = await fetch(`/api/load?sessionId=${encodeURIComponent(id)}`, {
         signal: AbortSignal.timeout(6000),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const { data } = await res.json();
       setDbStatus('connected');
-      if (data) {
-        localStorage.setItem(LS_DATA_KEY, JSON.stringify(data));
-        onData(data);
-      }
+      return { ok: true, data: data ?? null };
     } catch {
       setDbStatus('offline');
+      return { ok: false, data: null };
     }
   }, [sessionId]);
 
-  /** Save to localStorage immediately, then async-sync to D1 */
-  const save = useCallback((data) => {
+  const saveLocal = useCallback((data) => {
     try {
       localStorage.setItem(LS_DATA_KEY, JSON.stringify(data));
     } catch {}
+  }, []);
 
+  /** Push to D1. Requests are serialized so an older snapshot can never land after a newer one. */
+  const saveRemote = useCallback((data, { keepalive = false } = {}) => {
     if (!sessionId) return;
-
-    fetch('/api/save', {
+    const seq = ++saveSeq.current;
+    const body = JSON.stringify({ sessionId, data });
+    const send = () => fetch('/api/save', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sessionId, data }),
+      body,
+      // keepalive bodies are capped at 64KB by browsers
+      keepalive: keepalive && body.length < 60000,
     })
-      .then((res) => setDbStatus(res.ok ? 'connected' : 'offline'))
-      .catch(() => setDbStatus('offline'));
+      .then((res) => { if (seq === saveSeq.current) setDbStatus(res.ok ? 'connected' : 'offline'); })
+      .catch(() => { if (seq === saveSeq.current) setDbStatus('offline'); });
+    // A page being hidden may never get another tick, so don't wait behind the queue.
+    if (keepalive) { send(); return; }
+    saveChain.current = saveChain.current.then(send);
   }, [sessionId]);
+
+  const switchSession = useCallback((id) => {
+    try { localStorage.setItem(LS_SESSION_KEY, id); } catch {}
+    setSessionIdState(id);
+  }, []);
 
   const clear = useCallback(() => {
     try { localStorage.removeItem(LS_DATA_KEY); } catch {}
   }, []);
 
-  return { save, load, syncFromDB, clear, dbStatus, sessionId };
+  return { saveLocal, saveRemote, load, fetchFromDB, switchSession, clear, dbStatus, sessionId };
 }

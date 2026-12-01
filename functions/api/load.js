@@ -26,7 +26,17 @@ export async function onRequestGet({ request, env }) {
     .bind(sessionId)
     .first();
 
-  const data = row ? JSON.parse(row.data) : null;
+  let data = null;
+  if (row) {
+    try {
+      data = JSON.parse(row.data);
+    } catch {
+      return new Response(JSON.stringify({ data: null, error: 'corrupt' }), {
+        status: 422,
+        headers: corsHeaders('application/json'),
+      });
+    }
+  }
 
   return new Response(JSON.stringify({ data }), {
     headers: corsHeaders('application/json'),

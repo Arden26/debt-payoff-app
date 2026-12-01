@@ -92,9 +92,9 @@ export function SavingsView() {
                       </div>
                     </div>
                   </div>
-                  <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <button onClick={() => setEditing(goal)} className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg">✏️</button>
-                    <button onClick={() => { if (window.confirm('Delete this goal?')) dispatch({ type: 'DELETE_SAVINGS_GOAL', id: goal.id }); }} className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg">🗑️</button>
+                  <div className="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
+                    <button onClick={() => setEditing(goal)} aria-label="Edit goal" title="Edit goal" className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg">✏️</button>
+                    <button onClick={() => { if (window.confirm('Delete this goal?')) dispatch({ type: 'DELETE_SAVINGS_GOAL', id: goal.id }); }} aria-label="Delete goal" title="Delete goal" className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg">🗑️</button>
                   </div>
                 </div>
 

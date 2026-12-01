@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, RECURRING_TYPES } from '../../utils/categoryConfig.js';
 import { FREQ_LABELS, todayISO } from '../../utils/formatters.js';
 
-const DEFAULTS = {
+const defaults = () => ({
   name: '', amount: '', frequency: 'monthly',
   nextDate: todayISO(), category: 'Subscriptions', type: 'subscription', color: '#8b5cf6',
-};
+});
 
 export function RecurringForm({ initialValues, onSave, onCancel }) {
-  const [values, setValues] = useState({ ...DEFAULTS, ...initialValues });
+  const [values, setValues] = useState(() => ({ ...defaults(), ...initialValues }));
   const [errors, setErrors] = useState({});
 
   const set = (field) => (e) => setValues((v) => ({ ...v, [field]: e.target.value }));

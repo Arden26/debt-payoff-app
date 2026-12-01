@@ -179,7 +179,7 @@ export function generatePersonalizedPlan(state) {
     .map(g => {
       const needed = (g.targetAmount || 0) - (g.currentAmount || 0);
       const daysLeft = g.deadline
-        ? Math.max(1, (new Date(g.deadline) - today) / (1000 * 60 * 60 * 24))
+        ? Math.max(1, (new Date(g.deadline + 'T00:00:00') - today) / (1000 * 60 * 60 * 24))
         : 730;
       const monthsLeft = Math.max(1, daysLeft / 30.4);
       const monthlyNeeded = needed / monthsLeft;
