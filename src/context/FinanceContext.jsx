@@ -196,7 +196,7 @@ const FinanceContext = createContext(null);
 
 export function FinanceProvider({ children }) {
   const [state, dispatch] = useReducer(stampedReducer, INITIAL_STATE);
-  const { saveLocal, saveRemote, load, fetchFromDB, switchSession, clear, dbStatus, sessionId } = useStorage();
+  const { saveLocal, saveRemote, load, fetchFromDB, clear, dbStatus, sessionId, createSession, switchSession } = useStorage();
   const stateRef = useRef(state);
   stateRef.current = state;
   const saveTimer = useRef(null);
@@ -206,16 +206,23 @@ export function FinanceProvider({ children }) {
   const [ready, setReady] = useState(false);
   const [synced, setSynced] = useState(false);
 
-  // 1. Load localStorage immediately (synchronous — no flash of empty state)
-  // 2. Fetch the D1 copy; keep whichever is newer. Remote saves wait until this settles,
-  //    otherwise a stale local copy could overwrite newer cloud data on launch.
+  // Runs on launch and whenever the sync code changes (created, or linked to another device):
+  // 1. Show the local cache immediately (switchSession clears it, so a linked device starts empty)
+  // 2. Fetch the cloud copy and keep whichever is newer. Remote saves wait until this settles,
+  //    otherwise a stale local copy could overwrite newer cloud data.
   useEffect(() => {
+    if (!sessionId) return; // No sync code yet — setup screen handles this
     let cancelled = false;
-    const saved = load();
-    if (saved) dispatch({ type: 'HYDRATE', payload: saved });
+    clearTimeout(saveTimer.current);
+    remotePending.current = false;
+    skipRemoteAt.current = null;
+    setSynced(false);
+
+    // HYDRATE (not RESET) so the empty state isn't stamped as a newer edit than the cloud copy.
+    dispatch({ type: 'HYDRATE', payload: load() || {} });
     setReady(true);
 
-    fetchFromDB().then(({ ok, data }) => {
+    fetchFromDB(sessionId).then(({ ok, data }) => {
       if (cancelled) return;
       const localAt = stateRef.current.updatedAt || 0;
       if (data && (data.updatedAt || 0) >= localAt) {
@@ -226,7 +233,7 @@ export function FinanceProvider({ children }) {
       setSynced(true);
     });
     return () => { cancelled = true; };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fire local/OS reminder notifications for due bills, debts, and savings
   // deadlines once data has loaded (and again on focus — see the hook).
@@ -261,18 +268,6 @@ export function FinanceProvider({ children }) {
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [saveRemote]);
-
-  /** Switch to another device's session id and load its data. Returns 'ok' | 'notfound' | 'error'. */
-  const linkDevice = useCallback(async (id) => {
-    const { ok, data } = await fetchFromDB(id);
-    if (!ok) return 'error';
-    if (!data) return 'notfound';
-    clearTimeout(saveTimer.current);
-    remotePending.current = false;
-    switchSession(id);
-    dispatch({ type: 'HYDRATE', payload: data });
-    return 'ok';
-  }, [fetchFromDB, switchSession]);
 
   /** Download all data as a JSON backup file */
   const exportData = useCallback(() => {
@@ -323,7 +318,6 @@ export function FinanceProvider({ children }) {
       reader.onload = (ev) => {
         try {
           const parsed = JSON.parse(ev.target.result);
-          // Strip metadata fields before hydrating
           const { exportedAt, version, ...data } = parsed; // eslint-disable-line no-unused-vars
           dispatch({ type: 'HYDRATE', payload: { ...data, updatedAt: Date.now() } });
         } catch {
@@ -342,7 +336,11 @@ export function FinanceProvider({ children }) {
   }, [clear]);
 
   return (
-    <FinanceContext.Provider value={{ state, dispatch, exportData, exportTransactionsCSV, importData, resetAll, linkDevice, dbStatus, sessionId }}>
+    <FinanceContext.Provider value={{
+      state, dispatch,
+      exportData, exportTransactionsCSV, importData, resetAll,
+      dbStatus, sessionId, createSession, switchSession,
+    }}>
       {children}
     </FinanceContext.Provider>
   );

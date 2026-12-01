@@ -3,6 +3,27 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --background: 210 20% 98%;
+    --foreground: 222 47% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --primary: 221 83% 53%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 214 32% 91%;
+    --secondary-foreground: 222 47% 11%;
+    --muted: 214 32% 91%;
+    --muted-foreground: 215 16% 47%;
+    --accent: 214 32% 91%;
+    --accent-foreground: 222 47% 11%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 214 32% 91%;
+    --input: 214 32% 91%;
+    --ring: 221 83% 53%;
+    --radius: 0.75rem;
+  }
+
   html {
     font-family: 'Inter', system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
@@ -13,48 +34,40 @@
     box-sizing: border-box;
   }
 
-  /* Smooth scrolling */
   html {
     scroll-behavior: smooth;
   }
 
-  /* Prevent horizontal overflow on mobile */
   body {
     overflow-x: hidden;
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
   }
-  /* Touch-friendly tap highlight */
+
   button, a {
     -webkit-tap-highlight-color: transparent;
   }
 
-  /* Real safe-area padding for the fixed mobile bottom nav — Tailwind has
-     no built-in utility for this, so it's defined here (requires
-     viewport-fit=cover in index.html's viewport meta to report non-zero
-     on notched/home-indicator devices). */
-  .safe-area-inset-bottom {
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-  }
-
-  /* Custom scrollbar */
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
   }
   ::-webkit-scrollbar-track {
-    background: #f1f5f9;
+    background: hsl(var(--muted));
   }
   ::-webkit-scrollbar-thumb {
-    background: #cbd5e1;
+    background: hsl(var(--muted-foreground) / 0.3);
     border-radius: 3px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #94a3b8;
+    background: hsl(var(--muted-foreground) / 0.5);
   }
 }
 
 @layer components {
+  /* Legacy class names preserved for existing components */
   .card {
-    @apply bg-white rounded-2xl border border-slate-100 shadow-sm;
+    @apply bg-card rounded-2xl border border-border shadow-sm;
   }
 
   .btn {
@@ -62,29 +75,29 @@
   }
 
   .btn-primary {
-    @apply btn bg-blue-600 text-white hover:bg-blue-700 focus:ring-blue-500 active:scale-95;
+    @apply btn bg-primary text-primary-foreground hover:bg-primary/90 focus:ring-primary active:scale-95;
   }
 
   .btn-secondary {
-    @apply btn bg-slate-100 text-slate-700 hover:bg-slate-200 focus:ring-slate-400 active:scale-95;
+    @apply btn bg-secondary text-secondary-foreground hover:bg-secondary/80 focus:ring-ring active:scale-95;
   }
 
   .btn-danger {
-    @apply btn bg-red-50 text-red-600 hover:bg-red-100 focus:ring-red-400 active:scale-95;
+    @apply btn bg-destructive/10 text-destructive hover:bg-destructive/20 focus:ring-destructive active:scale-95;
   }
 
   .btn-ghost {
-    @apply btn text-slate-500 hover:bg-slate-100 hover:text-slate-700 focus:ring-slate-300;
+    @apply btn text-muted-foreground hover:bg-accent hover:text-accent-foreground focus:ring-ring;
   }
 
   .input {
-    @apply w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400
-           focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent focus:bg-white
+    @apply w-full px-3 py-2 text-sm bg-background border border-input rounded-xl text-foreground placeholder-muted-foreground
+           focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent
            transition-colors duration-150;
   }
 
   .label {
-    @apply block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1;
+    @apply block text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1;
   }
 
   .stat-card {
@@ -92,15 +105,15 @@
   }
 
   .stat-label {
-    @apply text-xs font-medium text-slate-500 uppercase tracking-wide;
+    @apply text-xs font-medium text-muted-foreground uppercase tracking-wide;
   }
 
   .stat-value {
-    @apply text-2xl font-bold text-slate-900;
+    @apply text-2xl font-bold text-foreground;
   }
 
   .stat-sub {
-    @apply text-xs text-slate-400;
+    @apply text-xs text-muted-foreground;
   }
 
   .tab {
@@ -108,34 +121,31 @@
   }
 
   .tab-active {
-    @apply bg-blue-600 text-white;
+    @apply bg-primary text-primary-foreground;
   }
 
   .tab-inactive {
-    @apply text-slate-500 hover:text-slate-700 hover:bg-slate-100;
+    @apply text-muted-foreground hover:text-foreground hover:bg-accent;
   }
 
-  /* Range slider styling */
   input[type='range'] {
-    @apply w-full h-2 bg-slate-200 rounded-full appearance-none cursor-pointer accent-blue-600;
+    @apply w-full h-2 bg-muted rounded-full appearance-none cursor-pointer accent-primary;
   }
 
   input[type='range']::-webkit-slider-thumb {
-    @apply appearance-none w-5 h-5 bg-blue-600 rounded-full cursor-pointer shadow-md;
+    @apply appearance-none w-5 h-5 bg-primary rounded-full cursor-pointer shadow-md;
   }
 
-  /* Animated debt card */
   .debt-item {
-    @apply flex items-center gap-3 p-3 rounded-xl border border-slate-100 bg-white hover:border-slate-200 hover:shadow-sm transition-all duration-150;
+    @apply flex items-center gap-3 p-3 rounded-xl border border-border bg-card hover:border-primary/30 hover:shadow-sm transition-all duration-150;
   }
 
-  /* Gradient badge */
   .badge {
     @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium;
   }
 
   .badge-blue {
-    @apply badge bg-blue-100 text-blue-700;
+    @apply badge bg-primary/10 text-primary;
   }
 
   .badge-green {
@@ -147,13 +157,13 @@
   }
 
   .badge-red {
-    @apply badge bg-red-100 text-red-700;
+    @apply badge bg-destructive/10 text-destructive;
   }
 }
 
 @layer utilities {
   .text-gradient {
-    @apply bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent;
+    @apply bg-gradient-to-r from-primary to-indigo-600 bg-clip-text text-transparent;
   }
 
   .animate-fade-in {
@@ -169,6 +179,14 @@
       opacity: 1;
       transform: translateY(0);
     }
+  }
+
+  /* Safe area insets for iOS */
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .pt-safe {
+    padding-top: env(safe-area-inset-top, 0px);
   }
 
   /* Debt payoff celebration confetti */
