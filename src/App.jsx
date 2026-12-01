@@ -11,6 +11,7 @@ import { SubscriptionsView } from './components/Subscriptions/SubscriptionsView.
 import { DebtView } from './components/Debt/DebtView.jsx';
 import { SettingsView } from './components/Settings/SettingsView.jsx';
 import { BankProvider } from './hooks/useBank.jsx';
+import { WhatsNewOnUpdate } from './components/WhatsNew/WhatsNew.jsx';
 import { AuthProvider, useAuth } from './hooks/useAuth.jsx';
 import { Button } from './components/ui/button.jsx';
 import { Input } from './components/ui/input.jsx';
@@ -157,6 +158,8 @@ function AppShell() {
           </div>
         </div>
       </main>
+
+      <WhatsNewOnUpdate />
 
       {quickAdd && (
         <Modal title="Add transaction" onClose={() => setQuickAdd(false)}>

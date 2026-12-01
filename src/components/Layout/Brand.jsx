@@ -1,14 +1,21 @@
 import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../../hooks/useTheme.js';
 import { cn } from '../../lib/utils.js';
+import { markSvg } from '../../brand/mark.js';
 
-/** The mark: one circle, half money-in (sage) and half money-out (peach), balanced on a gold point. */
+// Theme colours, so the mark follows whichever style is active.
+const MARK = markSvg({
+  bottom: 'rgb(var(--sage-500))',
+  middle: 'rgb(var(--peach-400))',
+  top: 'rgb(var(--gold-500))',
+  spark: 'rgb(var(--gold-400))',
+});
+
+/** The mark: a neat, slightly hand-stacked pile of coins with a spark (see src/brand/mark.js). */
 export function BrandMark({ className }) {
   return (
     <svg viewBox="0 0 32 32" aria-hidden="true" className={cn('w-7 h-7 shrink-0', className)}>
-      <path d="M16 5a11 11 0 0 0 0 22z" fill="rgb(var(--sage-500))" />
-      <path d="M16 5a11 11 0 0 1 0 22z" fill="rgb(var(--peach-400))" />
-      <circle cx="16" cy="16" r="2.8" fill="rgb(var(--gold-500))" />
+      <g dangerouslySetInnerHTML={{ __html: MARK }} />
     </svg>
   );
 }
