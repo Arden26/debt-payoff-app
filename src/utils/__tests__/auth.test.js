@@ -1,0 +1,140 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { createRequire } from 'node:module';
+import {
+  hashPassword, verifyPassword, readCookie, normalizeEmail, validEmail, newSpaceId, MAX_FAILED_ATTEMPTS,
+} from '../../../server/auth.js';
+import { onRequest as authRoute } from '../../../functions/api/auth/[action].js';
+import { onRequest as middleware } from '../../../functions/api/_middleware.js';
+import { onRequest as adminRoute } from '../../../functions/api/admin.js';
+
+// Vite doesn't know node:sqlite yet, so load it through Node's own require.
+const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
+
+/** Just enough of Cloudflare D1 on top of SQLite to run the real handlers. */
+function fakeD1() {
+  const sql = new DatabaseSync(':memory:');
+  const stmt = (query, args = []) => ({
+    bind: (...a) => stmt(query, a),
+    run: async () => { sql.prepare(query).run(...args); return { success: true }; },
+    first: async () => sql.prepare(query).get(...args) ?? null,
+    all: async () => ({ results: sql.prepare(query).all(...args) }),
+  });
+  return { prepare: (q) => stmt(q), batch: async (list) => Promise.all(list.map((s) => s.run())) };
+}
+
+const ORIGIN = 'https://app.test';
+let env;
+beforeEach(() => {
+  env = { USAGE_DB: fakeD1(), ADMIN_EMAIL: 'Owner@Example.com', ADMIN_SYNC_CODE: 'abc-123456' };
+});
+
+async function call(action, body, cookie) {
+  const headers = { 'Content-Type': 'application/json', Origin: ORIGIN };
+  if (cookie) headers.Cookie = cookie;
+  const request = new Request(`${ORIGIN}/api/auth/${action}`, {
+    method: action === 'me' ? 'GET' : 'POST', headers, body: action === 'me' ? undefined : JSON.stringify(body || {}),
+  });
+  const res = await authRoute({ request, env, params: { action } });
+  const setCookie = res.headers.get('Set-Cookie');
+  return { status: res.status, body: await res.json(), cookie: setCookie ? setCookie.split(';')[0] : null, setCookie };
+}
+
+async function api(path, cookie, { method = 'GET', origin = ORIGIN, body } = {}) {
+  const headers = { Origin: origin, 'Content-Type': 'application/json' };
+  if (cookie) headers.Cookie = cookie;
+  const request = new Request(`${ORIGIN}${path}`, { method, headers, body });
+  const data = {};
+  const next = async () => (path === '/api/admin'
+    ? adminRoute({ request, env, data })
+    : new Response(JSON.stringify({ space: data.account.sessionId })));
+  const res = await middleware({ request, env, data, next });
+  return { status: res.status, body: await res.json() };
+}
+
+describe('passwords and helpers', () => {
+  it('hashes with a salt and verifies', async () => {
+    const a = await hashPassword('correct horse battery');
+    const b = await hashPassword('correct horse battery');
+    expect(a).not.toBe(b);
+    expect(a).not.toContain('correct');
+    expect(await verifyPassword('correct horse battery', a)).toBe(true);
+    expect(await verifyPassword('wrong horse battery', a)).toBe(false);
+    expect(await verifyPassword('x', 'garbage')).toBe(false);
+  });
+
+  it('parses cookies and emails', () => {
+    const req = new Request('https://x', { headers: { Cookie: 'a=1; fos_session=abc=def; b=2' } });
+    expect(readCookie(req)).toBe('abc=def');
+    expect(normalizeEmail('  Me@X.COM ')).toBe('me@x.com');
+    expect(validEmail('me@x.com')).toBe(true);
+    expect(validEmail('nope')).toBe(false);
+    expect(newSpaceId()).toMatch(/^[a-z]{3}-\d{6}-[0-9a-z]+$/);
+  });
+});
+
+describe('sign-up and sign-in', () => {
+  it('lets only the admin email (or invited emails) sign up', async () => {
+    const stranger = await call('signup', { email: 'someone@else.com', password: 'longenough1' });
+    expect(stranger.status).toBe(403);
+
+    const admin = await call('signup', { email: 'owner@example.com', password: 'longenough1' });
+    expect(admin.status).toBe(200);
+    expect(admin.body.account).toEqual({ email: 'owner@example.com', role: 'admin', sessionId: 'abc-123456' });
+    expect(admin.setCookie).toMatch(/HttpOnly; Secure; SameSite=Lax/);
+
+    expect((await call('signup', { email: 'owner@example.com', password: 'longenough1' })).status).toBe(409);
+  });
+
+  it('rejects short passwords on sign-up', async () => {
+    expect((await call('signup', { email: 'owner@example.com', password: 'short' })).status).toBe(400);
+  });
+
+  it('signs in, reports who you are, and signs out', async () => {
+    await call('signup', { email: 'owner@example.com', password: 'longenough1' });
+    expect((await call('login', { email: 'owner@example.com', password: 'wrong-password' })).status).toBe(401);
+    const ok = await call('login', { email: 'OWNER@example.com', password: 'longenough1' });
+    expect(ok.status).toBe(200);
+    expect((await call('me', null, ok.cookie)).body.account.email).toBe('owner@example.com');
+    await call('logout', {}, ok.cookie);
+    expect((await call('me', null, ok.cookie)).status).toBe(401);
+  });
+
+  it('locks out after repeated wrong passwords', async () => {
+    await call('signup', { email: 'owner@example.com', password: 'longenough1' });
+    for (let i = 0; i < MAX_FAILED_ATTEMPTS; i++) await call('login', { email: 'owner@example.com', password: 'bad-password' });
+    const res = await call('login', { email: 'owner@example.com', password: 'longenough1' });
+    expect(res.status).toBe(429);
+  });
+});
+
+describe('protected API', () => {
+  it('needs a session and uses the account’s own data space', async () => {
+    expect((await api('/api/load')).status).toBe(401);
+    expect((await api('/api/load', 'fos_session=' + 'a'.repeat(64))).status).toBe(401);
+    const { cookie } = await call('signup', { email: 'owner@example.com', password: 'longenough1' });
+    const res = await api('/api/load', cookie);
+    expect(res).toEqual({ status: 200, body: { space: 'abc-123456' } });
+  });
+
+  it('blocks cross-site writes', async () => {
+    const { cookie } = await call('signup', { email: 'owner@example.com', password: 'longenough1' });
+    const res = await api('/api/save', cookie, { method: 'POST', origin: 'https://evil.test', body: '{}' });
+    expect(res.status).toBe(403);
+  });
+
+  it('admin invites a member, who gets a separate data space', async () => {
+    const admin = await call('signup', { email: 'owner@example.com', password: 'longenough1' });
+    const invite = await api('/api/admin', admin.cookie, { method: 'POST', body: JSON.stringify({ action: 'invite', email: 'friend@example.com' }) });
+    expect(invite.status).toBe(200);
+
+    const friend = await call('signup', { email: 'friend@example.com', password: 'longenough2' });
+    expect(friend.status).toBe(200);
+    expect(friend.body.account.role).toBe('user');
+    expect(friend.body.account.sessionId).not.toBe('abc-123456');
+
+    expect((await api('/api/admin', friend.cookie)).status).toBe(403);
+    const list = await api('/api/admin', admin.cookie);
+    expect(list.body.accounts.map((a) => a.email)).toEqual(['owner@example.com', 'friend@example.com']);
+    expect(list.body.invites).toEqual([]);
+  });
+});

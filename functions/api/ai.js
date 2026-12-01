@@ -20,7 +20,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), {
   headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
 });
 
-export async function onRequestPost({ request, env, waitUntil }) {
+export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
   if (!env.AI || !env.USAGE_DB) return json({ error: 'not_configured' }, 503);
 
   const text = await request.text();
@@ -28,7 +28,8 @@ export async function onRequestPost({ request, env, waitUntil }) {
   let body;
   try { body = JSON.parse(text); } catch { return json({ error: 'bad_json' }, 400); }
 
-  const { sessionId, action } = body || {};
+  const { action } = body || {};
+  const sessionId = ctx.account.sessionId;
   if (typeof sessionId !== 'string' || sessionId.length < 6 || sessionId.length > 128) {
     return json({ error: 'bad_session' }, 400);
   }

@@ -75,7 +75,7 @@ export function CoachCard({ onNavigate }) {
           </p>
           <p className="text-sm text-muted-foreground">
             The coach reads a summary of your last 3 months: category totals, your top merchants and subscriptions,
-            debt balances and rates. No notes, dates, account details or your sync code are sent. It runs on Cloudflare
+            debt balances and rates. No notes, dates, account details or your email are sent. It runs on Cloudflare
             Workers AI using a model with zero data retention, and the app checks every number it suggests.
           </p>
           <Button size="sm" onClick={enable}>

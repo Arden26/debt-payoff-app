@@ -43,7 +43,7 @@ function plaidFailure(err) {
   return json({ error: 'server' }, 500);
 }
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost({ request, env, data: ctx }) {
   if (!plaidConfigured(env) || !env.USAGE_DB) return json({ error: 'not_configured' }, 503);
 
   const text = await request.text();
@@ -51,7 +51,8 @@ export async function onRequestPost({ request, env }) {
   let body;
   try { body = JSON.parse(text); } catch { return json({ error: 'bad_json' }, 400); }
 
-  const { sessionId, action } = body || {};
+  const { action } = body || {};
+  const sessionId = ctx.account.sessionId;
   if (typeof sessionId !== 'string' || sessionId.length < 6 || sessionId.length > 128) {
     return json({ error: 'bad_session' }, 400);
   }

@@ -105,12 +105,12 @@ export const SCHEMA = `CREATE TABLE IF NOT EXISTS plaid_items (
   created_at INTEGER NOT NULL
 )`;
 
-let schemaReady = false;
+const schemaReady = new WeakSet(); // per database binding
 export async function ensureSchema(db) {
-  if (schemaReady) return;
+  if (schemaReady.has(db)) return;
   await db.prepare(SCHEMA).run();
   await db.prepare('CREATE INDEX IF NOT EXISTS plaid_items_scope ON plaid_items (scope)').run();
-  schemaReady = true;
+  schemaReady.add(db);
 }
 
 export async function countItems(db, scope) {
