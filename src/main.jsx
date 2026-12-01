@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App.jsx';
+import { applyTheme } from './hooks/useTheme.js';
 import './index.css';
 
 // The service worker serves the cached app shell first, so a new deploy would otherwise only
@@ -19,6 +20,9 @@ registerSW({
     setInterval(check, 60 * 60 * 1000);
   },
 });
+
+// Sync <html> and the browser chrome colour with the saved appearance.
+applyTheme();
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

@@ -135,7 +135,7 @@ export function Dashboard({ onNavigate, onQuickAdd }) {
               <button
                 key={item.key}
                 onClick={() => onNavigate(item.go)}
-                className="needs-you w-full text-left rounded-[20px] border px-4 py-3.5 flex items-center gap-3 transition-transform active:scale-[0.99]"
+                className="needs-you w-full text-left rounded-2xl border px-4 py-3.5 flex items-center gap-3 transition-transform active:scale-[0.99]"
               >
                 <div className="flex-1 min-w-0">
                   <div className="flex items-start justify-between gap-3">
@@ -149,7 +149,7 @@ export function Dashboard({ onNavigate, onQuickAdd }) {
             ))}
           </div>
         ) : (
-          <div className="flex items-center gap-3 rounded-[20px] border border-dashed border-border px-4 py-4">
+          <div className="flex items-center gap-3 rounded-2xl border border-dashed border-border px-4 py-4">
             <span className="w-2 h-2 rounded-full bg-income" />
             <p className="text-sm text-muted-foreground">Nothing needs you right now.</p>
           </div>
@@ -167,7 +167,7 @@ export function Dashboard({ onNavigate, onQuickAdd }) {
                   <button
                     key={r.id}
                     onClick={() => onNavigate(destination)}
-                    className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-foreground/[0.03] transition-colors first:rounded-t-[20px] last:rounded-b-[20px]"
+                    className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-foreground/[0.03] transition-colors first:rounded-t-2xl last:rounded-b-2xl"
                   >
                     <div className="w-10 shrink-0 text-center">
                       <div className="font-display text-xl leading-none text-foreground">{r.days}</div>
@@ -415,7 +415,7 @@ function Glance({ label, value, sub, tone, onClick }) {
   return (
     <Comp
       onClick={onClick}
-      className="text-left rounded-[18px] border border-border bg-card/80 px-3 py-3 sm:px-4 sm:py-4 min-w-0 transition-colors hover:border-foreground/15"
+      className="text-left rounded-xl border border-border bg-card/80 px-3 py-3 sm:px-4 sm:py-4 min-w-0 transition-colors hover:border-foreground/15"
     >
       <div className="flex items-center gap-1.5">
         <span className={cn('w-1.5 h-1.5 rounded-full shrink-0', tones[tone] ?? tones.muted)} />

@@ -1,14 +1,13 @@
 import { useState } from 'react';
 import {
   Home, ArrowUpDown, PieChart, PiggyBank,
-  CreditCard, RefreshCw, Bell, Settings2,
+  CreditCard, RefreshCw, Settings2,
   Download, Upload, Trash2, Loader2,
   Smartphone, Copy, Check, ChevronRight, Plus, Menu
 } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '../ui/sheet.jsx';
 import { Button } from '../ui/button.jsx';
-import { ReminderSettings } from '../Shared/ReminderSettings.jsx';
 import { Brand, ThemeToggle } from './Brand.jsx';
 import { cn } from '../../lib/utils.js';
 
@@ -26,6 +25,7 @@ const BOTTOM_RIGHT = [
 const SECONDARY_NAV = [
   { id: 'savings',       label: 'Savings Goals', Icon: PiggyBank,    desc: 'Track savings targets' },
   { id: 'subscriptions', label: 'Recurring',     Icon: RefreshCw,    desc: 'Bills & subscriptions' },
+  { id: 'settings',      label: 'Settings',      Icon: Settings2,    desc: 'Look & feel, AI, reminders, backup' },
 ];
 
 // ── Desktop sidebar nav (all items) ──────────────────────────────────────────
@@ -39,7 +39,7 @@ const ALL_NAV = [
 ];
 
 // ── Sync status: motion means busy, stillness means settled ──────────────────
-function SyncBadge({ status, compact = false }) {
+export function SyncBadge({ status, compact = false }) {
   const map = {
     connected:  { dot: 'bg-income', text: 'Synced' },
     connecting: { dot: 'bg-attention animate-breathe', text: 'Syncing' },
@@ -58,7 +58,7 @@ function SyncBadge({ status, compact = false }) {
 }
 
 // ── Data & Sync panel (used in both sidebar and More sheet) ───────────────────
-function DataPanel({ onClose }) {
+export function DataPanel({ onClose }) {
   const { exportData, exportTransactionsCSV, importData, resetAll, sessionId, switchSession, dbStatus } = useFinance();
   const [view, setView] = useState('menu'); // 'menu' | 'sync' | 'erase'
   const [newCode, setNewCode] = useState('');
@@ -210,8 +210,6 @@ function DataPanel({ onClose }) {
 // ── Main Sidebar export ───────────────────────────────────────────────────────
 export function Sidebar({ current, onChange, onQuickAdd }) {
   const [moreOpen, setMoreOpen] = useState(false);
-  const [dataOpen, setDataOpen] = useState(false);
-  const [remindersOpen, setRemindersOpen] = useState(false);
   const { dbStatus } = useFinance();
 
   const isMoreActive = SECONDARY_NAV.some(n => n.id === current);
@@ -273,18 +271,17 @@ export function Sidebar({ current, onChange, onQuickAdd }) {
 
         <div className="p-3 border-t border-border space-y-0.5">
           <button
-            onClick={() => setRemindersOpen(true)}
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-full text-sm text-muted-foreground hover:bg-accent/60 hover:text-foreground transition-colors"
-          >
-            <Bell className="w-4 h-4 shrink-0" />
-            Reminders
-          </button>
-          <button
-            onClick={() => setDataOpen(true)}
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-full text-sm text-muted-foreground hover:bg-accent/60 hover:text-foreground transition-colors"
+            onClick={() => onChange('settings')}
+            aria-current={current === 'settings' ? 'page' : undefined}
+            className={cn(
+              'w-full flex items-center gap-3 px-3 py-2.5 rounded-full text-sm transition-colors',
+              current === 'settings'
+                ? 'bg-foreground/[0.07] text-foreground font-semibold'
+                : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
+            )}
           >
             <Settings2 className="w-4 h-4 shrink-0" />
-            Backup & Sync
+            Settings
           </button>
           <div className="px-3 pt-2 pb-1">
             <SyncBadge status={dbStatus} />
@@ -340,7 +337,7 @@ export function Sidebar({ current, onChange, onQuickAdd }) {
             <SheetTitle>More</SheetTitle>
           </SheetHeader>
 
-          <div className="px-5 pb-4 space-y-2">
+          <div className="px-5 space-y-2" style={{ paddingBottom: 'calc(1.5rem + env(safe-area-inset-bottom, 0px))' }}>
             {SECONDARY_NAV.map(({ id, label, Icon, desc }) => (
               <button
                 key={id}
@@ -367,39 +364,9 @@ export function Sidebar({ current, onChange, onQuickAdd }) {
             ))}
           </div>
 
-          <div className="mx-5 mb-4 rounded-2xl border border-border p-4">
-            <ReminderSettings inline />
-          </div>
-
-          <div className="mx-5 mb-5 rounded-2xl border border-border overflow-hidden" style={{ marginBottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))' }}>
-            <DataPanel onClose={() => setMoreOpen(false)} />
-          </div>
         </SheetContent>
       </Sheet>
 
-      {/* ── Reminders sheet (desktop) ─────────────────────────────── */}
-      <Sheet open={remindersOpen} onOpenChange={setRemindersOpen}>
-        <SheetContent side="right" title="Reminders">
-          <SheetHeader>
-            <SheetTitle>Reminders</SheetTitle>
-          </SheetHeader>
-          <div className="rounded-2xl border border-border mx-5 mb-5 p-4">
-            <ReminderSettings inline />
-          </div>
-        </SheetContent>
-      </Sheet>
-
-      {/* ── Data sheet (desktop) ──────────────────────────────────── */}
-      <Sheet open={dataOpen} onOpenChange={setDataOpen}>
-        <SheetContent side="right" title="Backup & Sync">
-          <SheetHeader>
-            <SheetTitle>Backup & Sync</SheetTitle>
-          </SheetHeader>
-          <div className="rounded-2xl border border-border mx-5 mb-5 overflow-hidden">
-            <DataPanel onClose={() => setDataOpen(false)} />
-          </div>
-        </SheetContent>
-      </Sheet>
     </>
   );
 }

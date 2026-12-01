@@ -6,7 +6,9 @@ import { themeColor } from '../hooks/useTheme.js';
  * (pass `theme` from useTheme() into the effect's dependencies).
  */
 export function chartTheme() {
-  const mono = "'IBM Plex Mono', ui-monospace, monospace";
+  const css = getComputedStyle(document.documentElement);
+  const mono = css.getPropertyValue('--font-mono').trim() || 'ui-monospace, monospace';
+  const sans = css.getPropertyValue('--font-sans').trim() || 'system-ui, sans-serif';
   return {
     text: themeColor('muted-foreground'),
     grid: themeColor('border', 0.7),
@@ -18,7 +20,7 @@ export function chartTheme() {
       position: 'bottom',
       labels: {
         boxWidth: 8, boxHeight: 8, usePointStyle: true, pointStyle: 'circle', padding: 14,
-        font: { size: 11, family: "'Manrope', system-ui, sans-serif" },
+        font: { size: 11, family: sans },
         color: themeColor('muted-foreground'),
       },
     },
@@ -28,7 +30,7 @@ export function chartTheme() {
       borderWidth: 1,
       titleColor: themeColor('foreground'),
       bodyColor: themeColor('muted-foreground'),
-      titleFont: { size: 12, family: "'Manrope', system-ui, sans-serif", weight: '600' },
+      titleFont: { size: 12, family: sans, weight: '600' },
       bodyFont: { size: 11, family: mono },
       padding: 10,
       cornerRadius: 12,

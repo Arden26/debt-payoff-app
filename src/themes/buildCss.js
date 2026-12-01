@@ -1,0 +1,122 @@
+/**
+ * Turns the theme config into CSS custom properties. Used by scripts/build-themes.mjs to write
+ * src/styles/themes.css, and by tests to check every theme is complete and readable.
+ */
+
+export const hexToRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const mix = (a, b, w) => a.map((v, i) => Math.round(v * w + b[i] * (1 - w)));
+const channels = (rgb) => rgb.join(' ');
+
+const STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900];
+// How much of the hue to lay over the surface for the light end of a scale…
+const TINT = { 50: 0.08, 100: 0.15, 200: 0.28, 300: 0.48, 400: 0.74 };
+// …and how much of the foreground to mix in for the deep end.
+const SHADE = { 600: 0.14, 700: 0.34, 800: 0.52, 900: 0.68 };
+// Neutral scale: how far from background toward foreground each step sits.
+const NEUTRAL = { 50: 0.03, 100: 0.07, 200: 0.13, 300: 0.22, 400: 0.4, 500: 0.55, 600: 0.68, 700: 0.8, 800: 0.9, 900: 0.96 };
+
+/**
+ * A 50–900 scale for one hue. Light end blends toward the surface, deep end toward the
+ * foreground — so in dark modes the scale flips automatically (bg-x-50 is a dark tint and
+ * text-x-700 a light one) without any per-component dark: variants.
+ */
+export function hueScale(hex, surfaceHex, foregroundHex) {
+  const hue = hexToRgb(hex), surface = hexToRgb(surfaceHex), fg = hexToRgb(foregroundHex);
+  return Object.fromEntries(STEPS.map((s) => {
+    if (s < 500) return [s, mix(hue, surface, TINT[s])];
+    if (s === 500) return [s, hue];
+    return [s, mix(fg, hue, SHADE[s])];
+  }));
+}
+
+export function neutralScale(backgroundHex, foregroundHex) {
+  const bg = hexToRgb(backgroundHex), fg = hexToRgb(foregroundHex);
+  return Object.fromEntries(STEPS.map((s) => [s, mix(fg, bg, NEUTRAL[s])]));
+}
+
+const TOKEN_VARS = {
+  background: 'background', foreground: 'foreground', card: 'card', muted: 'muted',
+  mutedForeground: 'muted-foreground', border: 'border', input: 'input', primary: 'primary',
+  primaryForeground: 'primary-foreground', destructive: 'destructive',
+  destructiveForeground: 'destructive-foreground', gold: 'gold', heart: 'heart',
+  income: 'income', expense: 'expense',
+};
+
+export const REQUIRED_TOKENS = Object.keys(TOKEN_VARS);
+export const HUES = ['sage', 'fern', 'gold', 'clay', 'peach', 'plum'];
+
+/** Every CSS custom property for one theme in one mode, as [name, value] pairs. */
+export function modeVars(theme, mode) {
+  const m = theme[mode];
+  const out = [];
+  for (const [key, name] of Object.entries(TOKEN_VARS)) out.push([`--${name}`, channels(hexToRgb(m[key]))]);
+  out.push(['--card-foreground', channels(hexToRgb(m.foreground))]);
+  out.push(['--secondary', channels(hexToRgb(m.muted))]);
+  out.push(['--secondary-foreground', channels(hexToRgb(m.foreground))]);
+  out.push(['--accent', channels(hexToRgb(m.muted))]);
+  out.push(['--accent-foreground', channels(hexToRgb(m.foreground))]);
+  out.push(['--ring', channels(hexToRgb(m.primary))]);
+  out.push(['--gold-soft', channels(hexToRgb(m.hues.gold))]);
+  // "white" is the page surface, so text-white on coloured fills stays readable in dark modes.
+  out.push(['--white', channels(hexToRgb(mode === 'dark' ? m.background : '#FFFFFF'))]);
+  out.push(['--bg-image', m.backgroundImage]);
+  out.push(['--shadow', m.shadow]);
+  out.push(['--shadow-lg', m.shadowLg]);
+  out.push(['color-scheme', mode]);
+  for (const hue of HUES) {
+    const scale = hueScale(m.hues[hue], mode === 'dark' ? m.background : m.card, m.foreground);
+    for (const [step, rgb] of Object.entries(scale)) out.push([`--${hue}-${step}`, channels(rgb)]);
+  }
+  for (const [step, rgb] of Object.entries(neutralScale(m.background, m.foreground))) {
+    out.push([`--stone-${step}`, channels(rgb)]);
+  }
+  return out;
+}
+
+function sharedVars(theme) {
+  const { fonts, shape } = theme;
+  return [
+    ['--font-display', fonts.display], ['--font-sans', fonts.sans],
+    ['--font-mono', fonts.mono], ['--font-hand', fonts.hand],
+    ['--radius', shape.radius], ['--pill', shape.pill], ['--bw', shape.border],
+    ['--display-weight', String(shape.displayWeight)], ['--display-tracking', shape.displayTracking],
+    ['--eyebrow-tracking', shape.eyebrowTracking],
+  ];
+}
+
+const block = (selector, vars) => `${selector} {\n${vars.map(([k, v]) => `  ${k}: ${v};`).join('\n')}\n}`;
+
+/**
+ * Selectors use [data-theme] without :root so any element can preview a theme (Settings shows
+ * each style rendered with its own variables). The first theme is also the fallback.
+ */
+export function themeCss(theme, { isDefault = false } = {}) {
+  const light = `${isDefault ? ':root, ' : ''}[data-theme="${theme.id}"]`;
+  const dark = `${isDefault ? ':root.dark, ' : ''}[data-theme="${theme.id}"].dark, .dark [data-theme="${theme.id}"]:not(.light)`;
+  return [
+    `/* ── ${theme.name} ── */`,
+    block(light, [...sharedVars(theme), ...modeVars(theme, 'light')]),
+    block(dark, modeVars(theme, 'dark')),
+  ].join('\n');
+}
+
+export function allThemesCss(themes) {
+  return [
+    '/* Generated by scripts/build-themes.mjs from src/themes/themes.js. Do not edit by hand. */',
+    ...themes.map((t, i) => themeCss(t, { isDefault: i === 0 })),
+  ].join('\n\n') + '\n';
+}
+
+// ── Contrast (WCAG 2.1) ────────────────────────────────────────────────────────
+function luminance(hex) {
+  const [r, g, b] = hexToRgb(hex).map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+export function contrast(a, b) {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}

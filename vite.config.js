@@ -12,7 +12,7 @@ export default defineConfig({
         name: 'FinanceOS — Budget, Debt & Savings Planner',
         id: '/',
         short_name: 'FinanceOS',
-        description: 'Free, private personal finance planner. No ads, no tracking, no LLMs.',
+        description: 'Free, private personal finance planner. No ads, no tracking.',
         categories: ['finance'],
         orientation: 'any',
         theme_color: '#1B1815',
@@ -29,6 +29,9 @@ export default defineConfig({
       workbox: {
         // App shell + static assets: cache-first so the app opens with no network.
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // Fonts ship with the app for every style. Precache the Latin files; other scripts
+        // (Cyrillic, Greek, Vietnamese...) are fetched and cached the first time they're needed.
+        globIgnores: ['**/*-{cyrillic,cyrillic-ext,greek,greek-ext,vietnamese,latin-ext}-*.woff2'],
         // Never let the service worker cache API calls — those must always
         // hit the network (or fail fast) so sync status stays accurate.
         navigateFallbackDenylist: [/^\/api\//],
@@ -38,14 +41,11 @@ export default defineConfig({
             handler: 'NetworkOnly',
           },
           {
-            // Google Fonts (index.html stylesheet + font files) — cache so the
-            // app renders with the right typeface when offline.
-            urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\//,
+            urlPattern: /\/assets\/.*\.woff2$/,
             handler: 'CacheFirst',
             options: {
-              cacheName: 'google-fonts',
-              expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 365 },
-              cacheableResponse: { statuses: [0, 200] },
+              cacheName: 'fonts',
+              expiration: { maxEntries: 60, maxAgeSeconds: 60 * 60 * 24 * 365 },
             },
           },
         ],

@@ -1,10 +1,13 @@
+@import './styles/fonts.css';
+@import './styles/themes.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 /*
- * Theme: "Paper" (light) and "Evening" (dark, the default).
- * Every colour has one job:
+ * Styles (Evening, Calm, Ledger, Block, Aurora) each with light and dark modes: the variables
+ * live in styles/themes.css, generated from themes/themes.js. Every colour has one job:
  *   sage  — the brand, primary actions, selection
  *   fern  — money in, savings, things going well
  *   peach — money out, spending
@@ -17,209 +20,8 @@
  * and text-emerald-700 a light one, without per-component dark: variants.
  */
 @layer base {
-  :root {
-    --background: 246 242 233;
-    --foreground: 42 36 30;
-    --card: 255 253 248;
-    --card-foreground: 42 36 30;
-    --primary: 92 110 78;
-    --primary-foreground: 246 242 233;
-    --secondary: 236 230 218;
-    --secondary-foreground: 42 36 30;
-    --muted: 236 230 218;
-    --muted-foreground: 112 102 90;
-    --accent: 236 230 218;
-    --accent-foreground: 42 36 30;
-    --destructive: 172 82 46;
-    --destructive-foreground: 255 253 248;
-    --border: 226 218 203;
-    --input: 216 207 190;
-    --ring: 92 110 78;
-    --gold: 160 113 30;
-    --gold-soft: 184 132 42;
-    --heart: 193 99 60;
-    --income: 78 131 102;
-    --expense: 217 138 92;
-    --glow-a: 101 122 85;
-    --glow-b: 217 138 92;
-    --white: 255 255 255;
-    --radius: 1rem;
-    color-scheme: light;
-
-    --sage-50: 243 243 235;
-    --sage-100: 232 233 224;
-    --sage-200: 212 216 202;
-    --sage-300: 181 190 170;
-    --sage-400: 141 156 127;
-    --sage-500: 101 122 85;
-    --sage-600: 93 111 78;
-    --sage-700: 81 94 67;
-    --sage-800: 70 78 56;
-    --sage-900: 59 63 47;
-    --fern-50: 241 243 236;
-    --fern-100: 228 235 226;
-    --fern-200: 205 219 207;
-    --fern-300: 170 194 178;
-    --fern-400: 124 163 140;
-    --fern-500: 78 131 102;
-    --fern-600: 73 119 93;
-    --fern-700: 65 101 79;
-    --fern-800: 58 83 65;
-    --fern-900: 51 66 53;
-    --gold-50: 249 243 232;
-    --gold-100: 244 235 217;
-    --gold-200: 235 219 190;
-    --gold-300: 221 195 149;
-    --gold-400: 202 163 96;
-    --gold-500: 184 132 42;
-    --gold-600: 166 120 40;
-    --gold-700: 140 101 37;
-    --gold-800: 113 83 34;
-    --gold-900: 89 67 31;
-    --clay-50: 250 241 233;
-    --clay-100: 246 230 220;
-    --clay-200: 238 210 195;
-    --clay-300: 225 179 158;
-    --clay-400: 209 139 109;
-    --clay-500: 193 99 60;
-    --clay-600: 174 91 56;
-    --clay-700: 146 78 50;
-    --clay-800: 118 66 43;
-    --clay-900: 93 55 38;
-    --peach-50: 252 244 236;
-    --peach-100: 249 236 225;
-    --peach-200: 244 221 204;
-    --peach-300: 237 198 173;
-    --peach-400: 227 168 133;
-    --peach-500: 217 138 92;
-    --peach-600: 195 125 84;
-    --peach-700: 163 106 72;
-    --peach-800: 130 86 60;
-    --peach-900: 101 69 49;
-    --plum-50: 246 241 240;
-    --plum-100: 237 231 232;
-    --plum-200: 222 212 219;
-    --plum-300: 199 182 198;
-    --plum-400: 168 144 170;
-    --plum-500: 138 106 143;
-    --plum-600: 126 97 129;
-    --plum-700: 107 83 108;
-    --plum-800: 89 70 86;
-    --plum-900: 73 57 67;
-    --stone-50: 248 245 238;
-    --stone-100: 239 234 224;
-    --stone-200: 227 220 205;
-    --stone-300: 207 198 180;
-    --stone-400: 168 158 142;
-    --stone-500: 133 123 109;
-    --stone-600: 106 97 85;
-    --stone-700: 81 73 63;
-    --stone-800: 58 51 44;
-    --stone-900: 42 36 30;
-  }
-
-  .dark {
-    --background: 27 24 21;
-    --foreground: 239 232 219;
-    --card: 35 31 27;
-    --card-foreground: 239 232 219;
-    --primary: 151 172 131;
-    --primary-foreground: 27 24 21;
-    --secondary: 47 42 36;
-    --secondary-foreground: 239 232 219;
-    --muted: 43 38 33;
-    --muted-foreground: 166 156 141;
-    --accent: 47 42 36;
-    --accent-foreground: 239 232 219;
-    --destructive: 224 135 95;
-    --destructive-foreground: 27 24 21;
-    --border: 55 49 42;
-    --input: 66 59 51;
-    --ring: 151 172 131;
-    --gold: 217 168 82;
-    --gold-soft: 217 168 82;
-    --heart: 224 135 95;
-    --income: 134 194 159;
-    --expense: 236 174 132;
-    --glow-a: 92 110 78;
-    --glow-b: 193 99 60;
-    --white: 27 24 21;
-    color-scheme: dark;
-
-    --sage-50: 43 43 35;
-    --sage-100: 52 54 43;
-    --sage-200: 67 71 56;
-    --sage-300: 87 95 74;
-    --sage-400: 116 131 100;
-    --sage-500: 151 172 131;
-    --sage-600: 169 185 149;
-    --sage-700: 186 196 166;
-    --sage-800: 203 208 183;
-    --sage-900: 217 218 197;
-    --fern-50: 41 46 39;
-    --fern-100: 48 58 49;
-    --fern-200: 61 78 65;
-    --fern-300: 78 106 87;
-    --fern-400: 104 146 120;
-    --fern-500: 134 194 159;
-    --fern-600: 156 202 172;
-    --fern-700: 175 210 183;
-    --fern-800: 195 218 195;
-    --fern-900: 212 224 205;
-    --gold-50: 52 43 29;
-    --gold-100: 65 53 33;
-    --gold-200: 88 70 41;
-    --gold-300: 118 93 50;
-    --gold-400: 164 128 65;
-    --gold-500: 217 168 82;
-    --gold-600: 222 182 110;
-    --gold-700: 227 194 136;
-    --gold-800: 232 206 161;
-    --gold-900: 236 217 184;
-    --clay-50: 53 38 31;
-    --clay-100: 66 46 36;
-    --clay-200: 90 60 45;
-    --clay-300: 122 77 57;
-    --clay-400: 169 104 74;
-    --clay-500: 224 135 95;
-    --clay-600: 228 155 121;
-    --clay-700: 231 173 144;
-    --clay-800: 235 192 167;
-    --clay-900: 238 208 187;
-    --peach-50: 54 44 35;
-    --peach-100: 69 54 43;
-    --peach-200: 94 72 57;
-    --peach-300: 127 96 74;
-    --peach-400: 177 132 101;
-    --peach-500: 236 174 132;
-    --peach-600: 237 186 150;
-    --peach-700: 239 198 167;
-    --peach-800: 240 209 183;
-    --peach-900: 241 219 198;
-    --plum-50: 49 42 44;
-    --plum-100: 60 52 56;
-    --plum-200: 80 68 78;
-    --plum-300: 107 91 106;
-    --plum-400: 147 124 148;
-    --plum-500: 194 163 198;
-    --plum-600: 204 178 203;
-    --plum-700: 213 191 208;
-    --plum-800: 221 204 212;
-    --plum-900: 229 216 216;
-    --stone-50: 34 30 26;
-    --stone-100: 42 37 32;
-    --stone-200: 53 47 41;
-    --stone-300: 74 66 57;
-    --stone-400: 110 101 88;
-    --stone-500: 145 135 120;
-    --stone-600: 176 166 151;
-    --stone-700: 204 195 180;
-    --stone-800: 224 216 202;
-    --stone-900: 239 232 219;
-  }
-
   html {
-    font-family: 'Manrope', system-ui, sans-serif;
+    font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     scroll-behavior: smooth;
@@ -232,19 +34,16 @@
   body {
     overflow-x: hidden;
     background-color: rgb(var(--background));
-    /* Two soft pools of colour behind everything, like evening light. */
-    background-image:
-      radial-gradient(60rem 40rem at 0% -10%, rgb(var(--glow-a) / 0.16), transparent 60%),
-      radial-gradient(50rem 40rem at 110% 30%, rgb(var(--glow-b) / 0.10), transparent 60%);
+    background-image: var(--bg-image);
     background-attachment: fixed;
     color: rgb(var(--foreground));
     font-feature-settings: 'tnum' 1;
   }
 
   h1, h2 {
-    font-family: 'Fraunces', Georgia, serif;
+    font-family: var(--font-display);
     font-optical-sizing: auto;
-    letter-spacing: -0.01em;
+    letter-spacing: var(--display-tracking);
   }
 
   button, a {
@@ -308,12 +107,12 @@
   }
 
   .label {
-    @apply block font-mono text-[10.5px] font-medium text-muted-foreground uppercase tracking-[0.12em] mb-1.5;
+    @apply block font-mono text-[10.5px] font-medium text-muted-foreground uppercase tracking-[var(--eyebrow-tracking)] mb-1.5;
   }
 
   /* Small uppercase mono section label — "NEEDS YOU", "UP NEXT" */
   .eyebrow {
-    @apply font-mono text-[10.5px] font-medium uppercase tracking-[0.14em] text-muted-foreground;
+    @apply font-mono text-[10.5px] font-medium uppercase tracking-[var(--eyebrow-tracking)] text-muted-foreground;
   }
 
   .stat-card {
@@ -382,6 +181,12 @@
     background-image: linear-gradient(180deg, rgb(var(--gold-soft) / 0.08), rgb(var(--gold-soft) / 0.02));
     box-shadow: 0 0 0 1px rgb(var(--gold-soft) / 0.12), 0 8px 28px -12px rgb(var(--gold-soft) / 0.35);
   }
+}
+
+/* Each style sets its own headline weight and tracking (beats font-normal etc. on purpose). */
+html .font-display {
+  font-weight: var(--display-weight);
+  letter-spacing: var(--display-tracking);
 }
 
 @layer utilities {

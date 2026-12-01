@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en" class="dark" data-theme="evening">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -7,12 +7,14 @@
     <title>FinanceOS — Budget, Debt & Savings Planner</title>
     <meta name="theme-color" content="#1B1815" />
     <script>
-      // Apply the saved theme before first paint (dark is the default).
+      // Apply the saved style and mode before first paint (Evening + dark by default).
       try {
-        if (localStorage.getItem('financeos_theme') === 'light') {
-          document.documentElement.classList.remove('dark');
-          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#F6F2E9');
-        }
+        var styles = ['evening', 'calm', 'ledger', 'block', 'aurora'];
+        var style = localStorage.getItem('financeos_style');
+        var mode = localStorage.getItem('financeos_theme') || 'dark';
+        if (styles.indexOf(style) !== -1) document.documentElement.setAttribute('data-theme', style);
+        var dark = mode === 'system' ? window.matchMedia('(prefers-color-scheme: dark)').matches : mode !== 'light';
+        if (!dark) document.documentElement.classList.remove('dark');
       } catch (e) {}
     </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -21,9 +23,6 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="FinanceOS" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..600&family=IBM+Plex+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   </head>
   <body class="antialiased">
     <div id="root"></div>
