@@ -36,7 +36,7 @@ function DbIndicator() {
 }
 
 function DataMenu({ onClose, inline = false }) {
-  const { exportData, exportTransactionsCSV, importData, resetAll, dispatch, sessionId } = useFinance();
+  const { exportData, exportTransactionsCSV, importData, resetAll, linkDevice, sessionId } = useFinance();
   const [confirming, setConfirming] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncId, setSyncId] = useState('');
@@ -54,21 +54,11 @@ function DataMenu({ onClose, inline = false }) {
   async function handleSync() {
     const sid = syncId.trim();
     if (!sid) return;
+    if (!window.confirm('Replace the data on this device with the data from the other device?')) return;
     setSyncStatus('loading');
-    try {
-      const res = await fetch(`/api/load?sessionId=${encodeURIComponent(sid)}`);
-      const { data } = await res.json();
-      if (data && (data.transactions?.length || data.debts?.length || data.recurringItems?.length)) {
-        localStorage.setItem('financeos_session_id', sid);
-        dispatch({ type: 'HYDRATE', payload: data });
-        setSyncStatus('ok');
-        setTimeout(() => { onClose(); }, 800);
-      } else {
-        setSyncStatus('notfound');
-      }
-    } catch {
-      setSyncStatus('error');
-    }
+    const result = await linkDevice(sid);
+    setSyncStatus(result);
+    if (result === 'ok') setTimeout(() => { onClose(); }, 800);
   }
 
   return (

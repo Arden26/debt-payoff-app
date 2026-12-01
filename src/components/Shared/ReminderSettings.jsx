@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 
 const SUPPORTED = typeof window !== 'undefined' && 'Notification' in window;
@@ -23,12 +23,26 @@ export function ReminderSettings({ inline = false }) {
   const [permission, setPermission] = useState(SUPPORTED ? Notification.permission : 'unsupported');
   const [requesting, setRequesting] = useState(false);
 
+  useEffect(() => {
+    if (!SUPPORTED) return;
+    const sync = () => setPermission(Notification.permission);
+    sync();
+    window.addEventListener('focus', sync);
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      window.removeEventListener('focus', sync);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, []);
+
+  const enabled = !!notificationsEnabled && permission === 'granted';
+
   const setSetting = (payload) => dispatch({ type: 'UPDATE_SETTINGS', payload });
 
   const handleToggle = async () => {
     if (!SUPPORTED) return;
 
-    if (notificationsEnabled) {
+    if (enabled) {
       setSetting({ notificationsEnabled: false });
       return;
     }
@@ -58,16 +72,16 @@ export function ReminderSettings({ inline = false }) {
         {SUPPORTED ? (
           <button
             onClick={handleToggle}
-            disabled={requesting || permission === 'denied'}
+            disabled={requesting}
             role="switch"
-            aria-checked={notificationsEnabled}
+            aria-checked={enabled}
             className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 disabled:opacity-40 ${
-              notificationsEnabled ? 'bg-blue-600' : 'bg-slate-200'
+              enabled ? 'bg-blue-600' : 'bg-slate-200'
             }`}
           >
             <span
               className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${
-                notificationsEnabled ? 'translate-x-5' : ''
+                enabled ? 'translate-x-5' : ''
               }`}
             />
           </button>
@@ -102,7 +116,7 @@ export function ReminderSettings({ inline = false }) {
         </p>
       )}
 
-      {SUPPORTED && notificationsEnabled && permission !== 'denied' && (
+      {SUPPORTED && enabled && (
         <>
           <div className="mt-3">
             <div className="flex justify-between items-center mb-1">

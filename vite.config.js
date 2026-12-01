@@ -10,8 +10,11 @@ export default defineConfig({
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
         name: 'FinanceOS — Budget, Debt & Savings Planner',
+        id: '/',
         short_name: 'FinanceOS',
         description: 'Free, private personal finance planner. No ads, no tracking, no LLMs.',
+        categories: ['finance'],
+        orientation: 'any',
         theme_color: '#2563eb',
         background_color: '#f8fafc',
         display: 'standalone',
@@ -33,6 +36,17 @@ export default defineConfig({
           {
             urlPattern: /^\/api\//,
             handler: 'NetworkOnly',
+          },
+          {
+            // Google Fonts (index.html stylesheet + font files) — cache so the
+            // app renders with the right typeface when offline.
+            urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\//,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'google-fonts',
+              expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 365 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
           },
         ],
       },

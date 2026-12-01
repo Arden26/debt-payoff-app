@@ -26,6 +26,20 @@ const INITIAL_STATE = {
 
 // ─── Reducer ──────────────────────────────────────────────────────────────────
 
+const ARRAY_KEYS = ['transactions', 'recurringItems', 'savingsGoals', 'debts', 'budgetCategories'];
+const toCents = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+// Imported backups and cloud rows are untrusted: a non-array here would crash every view.
+function sanitize(payload) {
+  const src = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
+  const out = { ...src };
+  for (const key of ARRAY_KEYS) {
+    out[key] = Array.isArray(src[key]) ? src[key].filter((x) => x && typeof x === 'object') : INITIAL_STATE[key];
+  }
+  out.settings = src.settings && typeof src.settings === 'object' ? src.settings : {};
+  return out;
+}
+
 function reducer(state, action) {
   switch (action.type) {
     // Transactions
@@ -77,15 +91,18 @@ function reducer(state, action) {
     case 'DELETE_SAVINGS_GOAL':
       return { ...state, savingsGoals: state.savingsGoals.filter((g) => g.id !== action.id) };
     case 'CONTRIBUTE_SAVINGS': {
+      const goal = state.savingsGoals.find((g) => g.id === action.goalId);
+      if (!goal) return state;
+      const current = goal.currentAmount || 0;
+      const amount = toCents(Math.min(action.amount, Math.max(0, goal.targetAmount - current)));
+      if (amount <= 0) return state;
       return {
         ...state,
         savingsGoals: state.savingsGoals.map((g) =>
-          g.id === action.goalId
-            ? { ...g, currentAmount: Math.min(g.targetAmount, (g.currentAmount || 0) + action.amount) }
-            : g
+          g.id === action.goalId ? { ...g, currentAmount: toCents(current + amount) } : g
         ),
         transactions: [
-          { id: generateId(), type: 'expense', name: `Savings: ${action.goalName}`, amount: action.amount, date: todayISO(), category: 'Savings', notes: '' },
+          { id: generateId(), type: 'expense', name: `Savings: ${action.goalName}`, amount, date: todayISO(), category: 'Savings', notes: '' },
           ...state.transactions,
         ],
       };
@@ -106,7 +123,7 @@ function reducer(state, action) {
         ...state,
         debts: state.debts.map((d) =>
           d.id === debtId
-            ? { ...d, balance: Math.max(0, parseFloat(d.balance) - amount) }
+            ? { ...d, balance: Math.max(0, toCents(parseFloat(d.balance) - amount)) }
             : d
         ),
         transactions: [
@@ -138,15 +155,15 @@ function reducer(state, action) {
       return { ...state, settings: { ...state.settings, ...action.payload } };
 
     // Hydrate from storage
-    case 'HYDRATE':
+    case 'HYDRATE': {
+      const data = sanitize(action.payload);
       return {
         ...INITIAL_STATE,
-        ...action.payload,
-        settings: { ...INITIAL_STATE.settings, ...(action.payload.settings || {}) },
-        budgetCategories: action.payload.budgetCategories?.length
-          ? action.payload.budgetCategories
-          : INITIAL_STATE.budgetCategories,
+        ...data,
+        settings: { ...INITIAL_STATE.settings, ...data.settings },
+        budgetCategories: data.budgetCategories.length ? data.budgetCategories : INITIAL_STATE.budgetCategories,
       };
+    }
 
     case 'IMPORT_TRANSACTIONS': {
       const imported = action.payload.map((t) => ({
@@ -166,41 +183,96 @@ function reducer(state, action) {
   }
 }
 
+// Every user change gets a timestamp so local and cloud copies can be reconciled (newest wins).
+function stampedReducer(state, action) {
+  const next = reducer(state, action);
+  if (next === state || action.type === 'HYDRATE') return next;
+  return { ...next, updatedAt: Date.now() };
+}
+
 // ─── Context ──────────────────────────────────────────────────────────────────
 
 const FinanceContext = createContext(null);
 
 export function FinanceProvider({ children }) {
-  const [state, dispatch] = useReducer(reducer, INITIAL_STATE);
-  const { save, load, syncFromDB, clear, dbStatus, sessionId } = useStorage();
-  const loaded = useRef(false);
+  const [state, dispatch] = useReducer(stampedReducer, INITIAL_STATE);
+  const { saveLocal, saveRemote, load, fetchFromDB, switchSession, clear, dbStatus, sessionId } = useStorage();
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const saveTimer = useRef(null);
+  const remotePending = useRef(false);
+  // updatedAt of a snapshot that must not be pushed (cloud was unreachable, so it may be stale).
+  const skipRemoteAt = useRef(null);
   const [ready, setReady] = useState(false);
+  const [synced, setSynced] = useState(false);
 
   // 1. Load localStorage immediately (synchronous — no flash of empty state)
-  // 2. Then sync from D1 in background and re-hydrate if data found
+  // 2. Fetch the D1 copy; keep whichever is newer. Remote saves wait until this settles,
+  //    otherwise a stale local copy could overwrite newer cloud data on launch.
   useEffect(() => {
+    let cancelled = false;
     const saved = load();
     if (saved) dispatch({ type: 'HYDRATE', payload: saved });
-    loaded.current = true;
     setReady(true);
 
-    syncFromDB((dbData) => {
-      dispatch({ type: 'HYDRATE', payload: dbData });
+    fetchFromDB().then(({ ok, data }) => {
+      if (cancelled) return;
+      const localAt = stateRef.current.updatedAt || 0;
+      if (data && (data.updatedAt || 0) >= localAt) {
+        dispatch({ type: 'HYDRATE', payload: data });
+      } else if (!ok) {
+        skipRemoteAt.current = stateRef.current.updatedAt;
+      }
+      setSynced(true);
     });
+    return () => { cancelled = true; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fire local/OS reminder notifications for due bills, debts, and savings
   // deadlines once data has loaded (and again on focus — see the hook).
   useReminders(state, ready);
 
-  // Debounced auto-save whenever state changes
+  // localStorage is written immediately; the cloud push is debounced.
   useEffect(() => {
-    if (!loaded.current) return;
+    if (!ready) return;
+    saveLocal(state);
+    if (!synced || state.updatedAt === skipRemoteAt.current) return;
+    remotePending.current = true;
     clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => save(state), 400);
-    return () => clearTimeout(saveTimer.current);
-  }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
+    saveTimer.current = setTimeout(() => {
+      remotePending.current = false;
+      saveRemote(stateRef.current);
+    }, 400);
+  }, [state, ready, synced]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Installed PWAs are often closed or backgrounded within the debounce window — flush then.
+  useEffect(() => {
+    const flush = () => {
+      if (!remotePending.current) return;
+      clearTimeout(saveTimer.current);
+      remotePending.current = false;
+      saveRemote(stateRef.current, { keepalive: true });
+    };
+    const onVisibility = () => { if (document.visibilityState === 'hidden') flush(); };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [saveRemote]);
+
+  /** Switch to another device's session id and load its data. Returns 'ok' | 'notfound' | 'error'. */
+  const linkDevice = useCallback(async (id) => {
+    const { ok, data } = await fetchFromDB(id);
+    if (!ok) return 'error';
+    if (!data) return 'notfound';
+    clearTimeout(saveTimer.current);
+    remotePending.current = false;
+    switchSession(id);
+    dispatch({ type: 'HYDRATE', payload: data });
+    return 'ok';
+  }, [fetchFromDB, switchSession]);
 
   /** Download all data as a JSON backup file */
   const exportData = useCallback(() => {
@@ -211,7 +283,7 @@ export function FinanceProvider({ children }) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `financeos-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `financeos-backup-${todayISO()}.json`;
     a.click();
     URL.revokeObjectURL(url);
   }, [state]);
@@ -234,7 +306,7 @@ export function FinanceProvider({ children }) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `financeos-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `financeos-transactions-${todayISO()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }, [state.transactions]);
@@ -253,7 +325,7 @@ export function FinanceProvider({ children }) {
           const parsed = JSON.parse(ev.target.result);
           // Strip metadata fields before hydrating
           const { exportedAt, version, ...data } = parsed; // eslint-disable-line no-unused-vars
-          dispatch({ type: 'HYDRATE', payload: data });
+          dispatch({ type: 'HYDRATE', payload: { ...data, updatedAt: Date.now() } });
         } catch {
           alert('Invalid backup file. Please select a valid FinanceOS .json backup.');
         }
@@ -270,7 +342,7 @@ export function FinanceProvider({ children }) {
   }, [clear]);
 
   return (
-    <FinanceContext.Provider value={{ state, dispatch, exportData, exportTransactionsCSV, importData, resetAll, dbStatus, sessionId }}>
+    <FinanceContext.Provider value={{ state, dispatch, exportData, exportTransactionsCSV, importData, resetAll, linkDevice, dbStatus, sessionId }}>
       {children}
     </FinanceContext.Provider>
   );

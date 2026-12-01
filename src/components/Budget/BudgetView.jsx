@@ -100,7 +100,7 @@ export function BudgetView() {
                     }}
                     onBlur={(e) => saveLimit(cat.name, e.target.value)}
                   />
-                  <button onClick={() => setEditingLimit(null)} className="text-xs text-slate-400 hover:text-slate-600">✕</button>
+                  <button onMouseDown={(e) => e.preventDefault()} onClick={() => setEditingLimit(null)} aria-label="Cancel" className="text-xs text-slate-400 hover:text-slate-600">✕</button>
                 </div>
               ) : (
                 <>

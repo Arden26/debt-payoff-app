@@ -16,7 +16,7 @@ export function useReminders(state, ready) {
   useEffect(() => {
     if (!ready) return;
     if (!state.settings.notificationsEnabled) return;
-    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
 
     checkAndNotify(state);
 
@@ -80,11 +80,14 @@ async function fireNotification(reminder) {
   };
 
   // Prefer the service worker (works for the installed PWA, backgrounded
-  // tab support, consistent icon handling); fall back to a plain
-  // Notification if no service worker is available for some reason.
+  // tab support, consistent icon handling). `ready` never resolves when no
+  // worker is registered, so race it against a timeout and fall back.
   if ('serviceWorker' in navigator) {
     try {
-      const reg = await navigator.serviceWorker.ready;
+      const reg = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((resolve) => setTimeout(() => resolve(null), 1500)),
+      ]);
       if (reg) {
         await reg.showNotification(title, options);
         return;
@@ -94,5 +97,6 @@ async function fireNotification(reminder) {
     }
   }
 
+  if (!('Notification' in window)) return;
   try { new Notification(title, options); } catch {}
 }
