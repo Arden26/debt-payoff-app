@@ -111,6 +111,10 @@ export function applyBankSync(state, { itemId, result, at = Date.now() }, newId)
   };
 
   let transactions = [...state.transactions];
+  // Deposits waiting for review (settings.reviewBankIncome): kept out of the totals until approved.
+  const reviewIncome = Boolean(state.settings?.reviewBankIncome);
+  let inbox = [...(state.bankInbox || [])];
+  const ignored = new Set(state.settings?.ignoredBankTxns || []);
 
   // Removed (e.g. a pending charge that settled under a new id, or a reversal)
   const removed = new Set(result.removed || []);
@@ -118,10 +122,18 @@ export function applyBankSync(state, { itemId, result, at = Date.now() }, newId)
     transactions = transactions
       .filter((t) => !(t.source === 'bank' && removed.has(t.bankTxnId)))
       .map((t) => (t.bankTxnId && removed.has(t.bankTxnId) ? { ...t, bankTxnId: undefined, accountId: undefined } : t));
+    inbox = inbox.filter((t) => !removed.has(t.bankTxnId));
   }
 
   // Modified: keep the person's own name/category edits, update the facts.
   for (const raw of result.modified || []) {
+    const inInbox = inbox.findIndex((t) => t.bankTxnId === raw.id);
+    if (inInbox >= 0) {
+      const next = toAppTransaction(raw, ctx);
+      if (next) inbox[inInbox] = { ...inbox[inInbox], amount: next.amount, date: next.date };
+      else inbox.splice(inInbox, 1);
+      continue;
+    }
     const idx = transactions.findIndex((t) => t.bankTxnId === raw.id);
     if (idx < 0) continue;
     const next = toAppTransaction(raw, ctx);
@@ -133,7 +145,11 @@ export function applyBankSync(state, { itemId, result, at = Date.now() }, newId)
   }
 
   // Added
-  const known = new Set(transactions.map((t) => t.bankTxnId).filter(Boolean));
+  const known = new Set([
+    ...transactions.map((t) => t.bankTxnId).filter(Boolean),
+    ...inbox.map((t) => t.bankTxnId),
+    ...ignored,
+  ]);
   const fresh = [];
   const taken = new Set();
   for (const raw of result.added || []) {
@@ -146,6 +162,10 @@ export function applyBankSync(state, { itemId, result, at = Date.now() }, newId)
       taken.add(match.id);
       const i = transactions.indexOf(match);
       transactions[i] = { ...match, bankTxnId: txn.bankTxnId, accountId: txn.accountId };
+      continue;
+    }
+    if (reviewIncome && txn.type === 'income') {
+      inbox.unshift({ ...txn, id: newId() });
       continue;
     }
     fresh.push({ ...txn, id: newId() });
@@ -178,7 +198,7 @@ export function applyBankSync(state, { itemId, result, at = Date.now() }, newId)
     error: null,
   }));
 
-  return { ...state, transactions, debts, bankLinks };
+  return { ...state, transactions, debts, bankLinks, bankInbox: inbox };
 }
 
 /** Card and loan accounts that aren't tracked as a debt yet (and weren't dismissed). */

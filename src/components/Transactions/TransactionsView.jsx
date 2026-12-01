@@ -5,6 +5,9 @@ import { TransactionForm } from '../Shared/TransactionForm.jsx';
 import { CSVImport } from './CSVImport.jsx';
 import { EmptyState } from '../Shared/EmptyState.jsx';
 import { PageHeader, StatTile, MonthStepper } from '../ui/layout.jsx';
+import { ReviewPanel } from './ReviewPanel.jsx';
+import { findDuplicates } from '../../utils/cleanup.js';
+import { cn } from '../../lib/utils.js';
 import { fmt, monthISO } from '../../utils/formatters.js';
 import { getCategoryConfig, EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../../utils/categoryConfig.js';
 
@@ -13,6 +16,19 @@ const ALL_CATS = ['All', ...EXPENSE_CATEGORIES.map((c) => c.name), ...INCOME_CAT
 export function TransactionsView() {
   const { state, dispatch } = useFinance();
   const [showForm, setShowForm] = useState(false);
+  // 'list' | 'review'. Today's "Needs you" can ask to open straight on the review tab.
+  const [view, setView] = useState(() => {
+    try {
+      const wanted = sessionStorage.getItem('financeos_activity_view');
+      sessionStorage.removeItem('financeos_activity_view');
+      return wanted === 'review' ? 'review' : 'list';
+    } catch { return 'list'; }
+  });
+  const duplicates = useMemo(
+    () => findDuplicates(state.transactions, state.settings.keptDuplicates),
+    [state.transactions, state.settings.keptDuplicates]
+  );
+  const reviewCount = (state.bankInbox?.length || 0) + duplicates.length;
   const [showImport, setShowImport] = useState(false);
   const [editing, setEditing] = useState(null);
   const [filter, setFilter] = useState({ month: monthISO(new Date()), type: 'all', category: 'All', search: '' });
@@ -74,6 +90,31 @@ export function TransactionsView() {
         }
       />
 
+      <div role="tablist" aria-label="Activity view" className="inline-flex rounded-full border border-border bg-card/60 p-1 gap-1">
+        {[['list', 'Transactions'], ['review', 'To review']].map(([id, label]) => (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={view === id}
+            onClick={() => setView(id)}
+            className={cn(
+              'flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm transition-colors',
+              view === id ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
+            {label}
+            {id === 'review' && reviewCount > 0 && (
+              <span className={cn('min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold flex items-center justify-center',
+                view === id ? 'bg-primary-foreground/20' : 'bg-attention text-background')}>
+                {reviewCount}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {view === 'review' ? <div className="max-w-3xl"><ReviewPanel duplicates={duplicates} /></div> : (
+      <>
       {/* Wide screens: totals and filters stay pinned on the left while the list scrolls. */}
       <div className="grid gap-6 xl:grid-cols-[300px_minmax(0,1fr)] xl:items-start">
       <aside className="space-y-4 xl:sticky xl:top-6">
@@ -147,6 +188,8 @@ export function TransactionsView() {
 
       </div>
       </div>
+      </>
+      )}
 
       {(showForm || editing) && (
         <Modal title={editing ? 'Edit Transaction' : 'Add Transaction'} onClose={() => { setShowForm(false); setEditing(null); }}>

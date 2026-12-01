@@ -7,6 +7,7 @@ import { useReminders } from '../hooks/useReminders.js';
 import { STRATEGIES } from '../utils/debtCalc.js';
 import { applyBankSync } from '../utils/bankSync.js';
 import { klarnaBalance } from '../utils/klarna.js';
+import { mergeDuplicate, isReviewableIncome } from '../utils/cleanup.js';
 
 // ─── Initial State ────────────────────────────────────────────────────────────
 
@@ -16,6 +17,7 @@ const INITIAL_STATE = {
   savingsGoals: [],       // { id, name, targetAmount, currentAmount, deadline, color, icon }
   debts: [],              // { id, name, balance, apr, minPayment, dueDay, bankAccountId?, klarnaKey? }
   bankLinks: [],          // { itemId, institution, accounts, cursor, lastSync, status } — Plaid connections (no tokens)
+  bankInbox: [],          // bank deposits waiting to be confirmed as income (settings.reviewBankIncome)
   budgetCategories: DEFAULT_BUDGET_CATEGORIES,
   aiCoach: null,          // { key, at, data } — last AI coach result, synced so every device shares it
   settings: {
@@ -32,7 +34,7 @@ const INITIAL_STATE = {
 
 // ─── Reducer ──────────────────────────────────────────────────────────────────
 
-const ARRAY_KEYS = ['transactions', 'recurringItems', 'savingsGoals', 'debts', 'budgetCategories', 'bankLinks'];
+const ARRAY_KEYS = ['transactions', 'recurringItems', 'savingsGoals', 'debts', 'budgetCategories', 'bankLinks', 'bankInbox'];
 const toCents = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 // Imported backups and cloud rows are untrusted: a non-array here would crash every view.
@@ -219,6 +221,53 @@ function reducer(state, action) {
         bankLinks: state.bankLinks.map((l) => l.itemId === action.itemId
           ? { ...l, ignoredAccounts: [...(l.ignoredAccounts || []), action.accountId] }
           : l),
+      };
+
+    // Bank deposits: ask before counting them as income (for people paid mostly in cash)
+    case 'SET_INCOME_REVIEW': {
+      const settings = { ...state.settings, reviewBankIncome: action.on };
+      if (action.on) {
+        // Bank income already counted moves to the review list.
+        const moving = state.transactions.filter(isReviewableIncome);
+        if (!moving.length) return { ...state, settings };
+        const ids = new Set(moving.map((t) => t.id));
+        return {
+          ...state,
+          settings,
+          transactions: state.transactions.filter((t) => !ids.has(t.id)),
+          bankInbox: [...moving, ...state.bankInbox],
+        };
+      }
+      // Turning it off counts anything still waiting, as before.
+      return { ...state, settings, transactions: [...state.bankInbox, ...state.transactions], bankInbox: [] };
+    }
+    case 'APPROVE_INCOME': {
+      const item = state.bankInbox.find((t) => t.id === action.id);
+      if (!item) return state;
+      return {
+        ...state,
+        bankInbox: state.bankInbox.filter((t) => t.id !== action.id),
+        transactions: [{ ...item, category: action.category || item.category, approved: true }, ...state.transactions],
+      };
+    }
+    case 'IGNORE_INCOME': {
+      const item = state.bankInbox.find((t) => t.id === action.id);
+      if (!item) return state;
+      const ignored = [item.bankTxnId, ...(state.settings.ignoredBankTxns || [])].slice(0, 1000);
+      return {
+        ...state,
+        bankInbox: state.bankInbox.filter((t) => t.id !== action.id),
+        settings: { ...state.settings, ignoredBankTxns: ignored },
+      };
+    }
+
+    // Duplicates (see utils/cleanup.js)
+    case 'MERGE_DUPLICATE':
+      return { ...state, transactions: mergeDuplicate(state.transactions, action.group) };
+    case 'KEEP_DUPLICATE':
+      return {
+        ...state,
+        settings: { ...state.settings, keptDuplicates: [action.key, ...(state.settings.keptDuplicates || [])].slice(0, 500) },
       };
 
     // AI coach result (cached so it isn't re-requested on every visit)

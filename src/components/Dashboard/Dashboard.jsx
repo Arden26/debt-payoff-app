@@ -62,6 +62,14 @@ export function Dashboard({ onNavigate, onQuickAdd }) {
       badge: r.days < 0 ? 'Overdue' : r.days === 0 ? 'Due today' : r.days === 1 ? 'Tomorrow' : `In ${r.days} days`,
       go: r.kind === 'debt' ? 'debt' : r.kind === 'savings' ? 'savings' : 'subscriptions',
     })),
+    ...((state.bankInbox?.length || 0) > 0 ? [{
+      key: 'bank-deposits',
+      title: '🏦 Bank deposits to check',
+      detail: `${state.bankInbox.length} deposit${state.bankInbox.length !== 1 ? 's' : ''} waiting: income or not?`,
+      badge: 'To review',
+      go: 'transactions',
+      review: true,
+    }] : []),
     ...spendingByCategory.filter(c => c.isOver).map(c => ({
       key: `over-${c.category}`,
       title: `${getCategoryConfig(c.category, 'expense').icon} ${c.category}`,
@@ -244,7 +252,10 @@ export function Dashboard({ onNavigate, onQuickAdd }) {
                   {needsYou.map(item => (
                     <button
                       key={item.key}
-                      onClick={() => onNavigate(item.go)}
+                      onClick={() => {
+                        if (item.review) { try { sessionStorage.setItem('financeos_activity_view', 'review'); } catch { /* ignore */ } }
+                        onNavigate(item.go);
+                      }}
                       className="needs-you w-full text-left rounded-2xl border px-4 py-3.5 flex items-center gap-3 transition-transform active:scale-[0.99]"
                     >
                       <div className="flex-1 min-w-0">
