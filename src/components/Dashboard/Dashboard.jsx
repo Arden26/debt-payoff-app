@@ -1,8 +1,9 @@
 import { useMemo, useRef, useEffect } from 'react';
 import { Chart, DoughnutController, ArcElement, BarController, BarElement, CategoryScale, LinearScale, Tooltip, Legend } from 'chart.js';
 import { useFinance, useSelectors } from '../../context/FinanceContext.jsx';
-import { fmt, monthISO, daysUntil, getRecurringOccurrences } from '../../utils/formatters.js';
+import { fmt, monthISO } from '../../utils/formatters.js';
 import { getCategoryConfig } from '../../utils/categoryConfig.js';
+import { getUpcomingReminders, REMINDER_KIND_ICON } from '../../utils/reminders.js';
 
 Chart.register(DoughnutController, ArcElement, BarController, BarElement, CategoryScale, LinearScale, Tooltip, Legend);
 
@@ -17,28 +18,36 @@ export function Dashboard({ onNavigate }) {
   const netWorth = totalSaved - totalDebt;
   const savingsRate = monthIncome > 0 ? ((monthIncome - monthExpenses) / monthIncome) * 100 : 0;
 
-  // Upcoming recurring items (next 14 days)
-  const upcoming = useMemo(() => {
-    const cutoff = new Date(today);
-    cutoff.setDate(cutoff.getDate() + 14);
-    return state.recurringItems
-      .filter((r) => r.isActive && r.type !== 'income')
-      .map((r) => ({ ...r, days: daysUntil(r.nextDate) }))
-      .filter((r) => r.days <= 14)
-      .sort((a, b) => a.days - b.days)
-      .slice(0, 5);
-  }, [state.recurringItems]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Upcoming payments & deadlines — bills, subscriptions, debts with a due
+  // day, and savings goal deadlines. Same utility the reminder
+  // notifications use, so this card always matches what you'd get notified
+  // about (see Reminders in the sidebar).
+  const upcoming = useMemo(
+    () => getUpcomingReminders(state, { withinDays: 14 }).slice(0, 5),
+    [state]
+  );
 
   // Recent transactions
   const recent = [...state.transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
 
-  // Spending by category this month
+  // Spending by category this month — also carries each category's budget
+  // limit (if one is set in the Budget tab) so this card can flag overages
+  // instead of just repeating the same totals shown there with nothing added.
   const spendingByCategory = useMemo(() => {
     const txs = getMonthTransactions(thisMonth).filter((t) => t.type === 'expense');
     const map = {};
     txs.forEach((t) => { map[t.category] = (map[t.category] || 0) + t.amount; });
-    return Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 6);
-  }, [getMonthTransactions, thisMonth]);
+    const limitByName = Object.fromEntries(state.budgetCategories.map((c) => [c.name, c.limit || 0]));
+    return Object.entries(map)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([category, amount]) => {
+        const limit = limitByName[category] || 0;
+        return { category, amount, limit, isOver: limit > 0 && amount > limit };
+      });
+  }, [getMonthTransactions, thisMonth, state.budgetCategories]);
+
+  const overBudgetCount = spendingByCategory.filter((c) => c.isOver).length;
 
   // Last 6 months cash flow
   const cashFlow = useMemo(() => {
@@ -82,7 +91,17 @@ export function Dashboard({ onNavigate }) {
 
         {/* Spending by category */}
         <div className="card p-4">
-          <h2 className="font-semibold text-slate-800 mb-3 text-sm">Spending This Month</h2>
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="font-semibold text-slate-800 text-sm">
+              Spending This Month
+              {overBudgetCount > 0 && (
+                <span className="ml-2 badge badge-red text-xs align-middle">
+                  {overBudgetCount} over budget
+                </span>
+              )}
+            </h2>
+            <button onClick={() => onNavigate('budget')} className="text-xs text-blue-600 hover:underline flex-shrink-0">View Budget</button>
+          </div>
           {spendingByCategory.length > 0
             ? <SpendingBreakdown data={spendingByCategory} total={monthExpenses} />
             : <EmptyChart msg="No expenses logged this month" onNavigate={onNavigate} />}
@@ -119,26 +138,34 @@ export function Dashboard({ onNavigate }) {
           )}
         </div>
 
-        {/* Upcoming bills */}
+        {/* Upcoming payments & deadlines */}
         <div className="card p-4">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="font-semibold text-slate-800 text-sm">Upcoming Bills (14 days)</h2>
-            <button onClick={() => onNavigate('subscriptions')} className="text-xs text-blue-600 hover:underline">Manage</button>
+            <h2 className="font-semibold text-slate-800 text-sm">Upcoming (14 days)</h2>
           </div>
           {upcoming.length > 0 ? (
             <div className="space-y-2">
-              {upcoming.map((r) => (
-                <div key={r.id} className="flex items-center gap-2.5 py-1.5">
-                  <div className="w-8 h-8 rounded-xl flex items-center justify-center text-sm flex-shrink-0" style={{ backgroundColor: r.color + '20', color: r.color }}>
-                    {r.days === 0 ? '!' : r.days}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-medium text-slate-700 truncate">{r.name}</div>
-                    <div className="text-xs text-slate-400">{r.days === 0 ? 'Today' : r.days === 1 ? 'Tomorrow' : `In ${r.days} days`}</div>
-                  </div>
-                  <span className="text-sm font-semibold text-slate-700">{fmt.currency(r.amount)}</span>
-                </div>
-              ))}
+              {upcoming.map((r) => {
+                const destination = r.kind === 'debt' ? 'debt' : r.kind === 'savings' ? 'savings' : 'subscriptions';
+                return (
+                  <button
+                    key={r.id}
+                    onClick={() => onNavigate(destination)}
+                    className="w-full flex items-center gap-2.5 py-1.5 text-left hover:bg-slate-50/60 rounded-lg transition-colors -mx-1 px-1"
+                  >
+                    <div className="w-8 h-8 rounded-xl flex items-center justify-center text-sm flex-shrink-0 bg-slate-100 text-slate-600">
+                      {r.days === 0 ? '!' : r.days}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-medium text-slate-700 truncate">
+                        {REMINDER_KIND_ICON[r.kind]} {r.name}
+                      </div>
+                      <div className="text-xs text-slate-400">{r.days === 0 ? 'Today' : r.days === 1 ? 'Tomorrow' : `In ${r.days} days`}</div>
+                    </div>
+                    {r.amount != null && <span className="text-sm font-semibold text-slate-700">{fmt.currency(r.amount)}</span>}
+                  </button>
+                );
+              })}
             </div>
           ) : (
             <p className="text-sm text-slate-400 text-center py-6">Nothing due in the next 14 days 🎉</p>
@@ -235,17 +262,22 @@ function CashFlowChart({ data }) {
 function SpendingBreakdown({ data, total }) {
   return (
     <div className="space-y-2">
-      {data.map(([category, amount]) => {
+      {data.map(({ category, amount, limit, isOver }) => {
         const cat = getCategoryConfig(category, 'expense');
         const pct = total > 0 ? (amount / total) * 100 : 0;
         return (
           <div key={category}>
             <div className="flex items-center justify-between text-xs mb-0.5">
-              <span className="flex items-center gap-1 text-slate-600 font-medium">{cat.icon} {category}</span>
-              <span className="text-slate-500">{fmt.currency(amount)} · {fmt.percent(pct)}</span>
+              <span className="flex items-center gap-1 text-slate-600 font-medium">
+                {cat.icon} {category}
+                {isOver && <span className="badge badge-red text-[10px] py-0">Over</span>}
+              </span>
+              <span className={isOver ? 'text-red-500 font-medium' : 'text-slate-500'}>
+                {fmt.currency(amount)}{limit > 0 ? ` / ${fmt.currency(limit)}` : ` · ${fmt.percent(pct)}`}
+              </span>
             </div>
             <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-              <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: cat.color }} />
+              <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: isOver ? '#ef4444' : cat.color }} />
             </div>
           </div>
         );
