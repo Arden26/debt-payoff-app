@@ -12,6 +12,10 @@ jobs:
     permissions:
       contents: read
       deployments: write
+    # Gives GitHub's "View deployment" button a stable URL instead of the per-deploy hash URL.
+    environment:
+      name: ${{ github.event_name == 'push' && 'production' || 'preview' }}
+      url: ${{ steps.url.outputs.url }}
 
     steps:
       - uses: actions/checkout@v4
@@ -25,12 +29,39 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Test
+        run: npm test
+
       - name: Build
         run: npm run build
 
+      # PR checkouts are a detached HEAD, so without an explicit branch wrangler files every
+      # PR under "HEAD" and they all overwrite head.debt-payoff-app.pages.dev.
+      - name: Resolve branch
+        id: branch
+        env:
+          RAW_BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: echo "name=$(printf '%s' "$RAW_BRANCH" | tr -c 'A-Za-z0-9._-' '-')" >> "$GITHUB_OUTPUT"
+
       - name: Deploy to Cloudflare Pages
+        id: deploy
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name=debt-payoff-app
+          command: pages deploy dist --project-name=debt-payoff-app --branch=${{ steps.branch.outputs.name }}
+
+      - name: Stable URL
+        id: url
+        env:
+          ALIAS_URL: ${{ steps.deploy.outputs.pages-deployment-alias-url }}
+          DEPLOY_URL: ${{ steps.deploy.outputs.deployment-url }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            url="https://debt-payoff-app.pages.dev"
+          else
+            url="${ALIAS_URL:-$DEPLOY_URL}"
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "### Open the app: $url" >> "$GITHUB_STEP_SUMMARY"
+          echo "Use this link, not the per-deploy hash URL. Each URL keeps its own browser storage (and sync code)." >> "$GITHUB_STEP_SUMMARY"
