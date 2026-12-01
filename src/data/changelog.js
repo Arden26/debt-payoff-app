@@ -7,6 +7,16 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-01-review-bulk',
+    date: '2026-12-01',
+    title: 'Review bank deposits faster',
+    items: [
+      'Skip all, or skip everything up to a date, in one tap.',
+      'Sort deposits by date or amount, and narrow them to an amount range.',
+      'Select all (or just the ones shown) and count them as income or skip them together.',
+    ],
+  },
+  {
     id: '2026-12-01-review',
     date: '2026-12-01',
     title: 'Tidier data, and you decide what counts as income',
