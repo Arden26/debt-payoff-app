@@ -1,7 +1,24 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import { registerSW } from 'virtual:pwa-register';
 import App from './App.jsx';
 import './index.css';
+
+// The service worker serves the cached app shell first, so a new deploy would otherwise only
+// appear on the *second* load — and an installed PWA can stay resumed for days. With
+// registerType 'autoUpdate' this reloads the page once the new worker takes control; checking on
+// every return to the foreground makes that happen promptly.
+registerSW({
+  immediate: true,
+  onRegisteredSW(_url, registration) {
+    if (!registration) return;
+    const check = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) registration.update().catch(() => {});
+    };
+    document.addEventListener('visibilitychange', check);
+    setInterval(check, 60 * 60 * 1000);
+  },
+});
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
