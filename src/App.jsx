@@ -95,7 +95,7 @@ function LoginPage() {
                     autoCorrect="off"
                     spellCheck={false}
                     maxLength={20}
-                    placeholder="e.g. arden"
+                    placeholder="e.g. penny.saver"
                     value={username}
                     onChange={typing(setUsername)}
                   />

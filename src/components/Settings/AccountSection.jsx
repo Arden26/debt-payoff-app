@@ -77,7 +77,7 @@ function UsernameRow() {
           autoCorrect="off"
           spellCheck={false}
           maxLength={21}
-          placeholder="e.g. arden"
+          placeholder="e.g. penny.saver"
           value={value}
           onChange={(e) => { setValue(e.target.value); setError(''); }}
         />
