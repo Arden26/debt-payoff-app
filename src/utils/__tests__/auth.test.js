@@ -8,7 +8,10 @@ import { onRequest as middleware } from '../../../functions/api/_middleware.js';
 import { onRequest as adminRoute } from '../../../functions/api/admin.js';
 
 // Vite doesn't know node:sqlite yet, so load it through Node's own require.
-const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
+// (Node 22.13+; on older Node the handler tests below are skipped rather than failing.)
+let DatabaseSync = null;
+try { ({ DatabaseSync } = createRequire(import.meta.url)('node:sqlite')); } catch { /* older Node */ }
+const withDb = DatabaseSync ? describe : describe.skip;
 
 /** Just enough of Cloudflare D1 on top of SQLite to run the real handlers. */
 function fakeD1() {
@@ -25,6 +28,7 @@ function fakeD1() {
 const ORIGIN = 'https://app.test';
 let env;
 beforeEach(() => {
+  if (!DatabaseSync) return;
   env = { USAGE_DB: fakeD1(), ADMIN_EMAIL: 'Owner@Example.com', ADMIN_SYNC_CODE: 'abc-123456' };
 });
 
@@ -72,7 +76,7 @@ describe('passwords and helpers', () => {
   });
 });
 
-describe('sign-up and sign-in', () => {
+withDb('sign-up and sign-in', () => {
   it('lets only the admin email (or invited emails) sign up', async () => {
     const stranger = await call('signup', { email: 'someone@else.com', password: 'longenough1' });
     expect(stranger.status).toBe(403);
@@ -107,7 +111,7 @@ describe('sign-up and sign-in', () => {
   });
 });
 
-describe('protected API', () => {
+withDb('protected API', () => {
   it('needs a session and uses the account’s own data space', async () => {
     expect((await api('/api/load')).status).toBe(401);
     expect((await api('/api/load', 'fos_session=' + 'a'.repeat(64))).status).toBe(401);
