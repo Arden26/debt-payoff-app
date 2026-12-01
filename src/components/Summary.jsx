@@ -8,6 +8,8 @@ export function Summary({ results, monthlyBudget, totalDebt }) {
     interestSaved,
     monthsSaved,
     strategy,
+    minimumsOnlyNeverEnds,
+    neverEnds,
   } = results;
 
   const totalPaid = totalDebt + totalInterest;
@@ -16,8 +18,8 @@ export function Summary({ results, monthlyBudget, totalDebt }) {
     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 animate-fade-in">
       <StatCard
         label="Payoff Date"
-        value={payoffDate}
-        sub={formatMonths(payoffMonths) + ' from now'}
+        value={neverEnds ? 'Never' : payoffDate}
+        sub={neverEnds ? 'payments don\'t cover the interest' : formatMonths(payoffMonths) + ' from now'}
         accent="blue"
         icon="🎯"
       />
@@ -30,14 +32,14 @@ export function Summary({ results, monthlyBudget, totalDebt }) {
       />
       <StatCard
         label="Interest Saved"
-        value={formatCurrency(interestSaved)}
-        sub={`vs. minimum payments only`}
+        value={minimumsOnlyNeverEnds ? '—' : formatCurrency(interestSaved)}
+        sub={minimumsOnlyNeverEnds ? 'minimums alone never pay it off' : 'vs. minimum payments only'}
         accent="green"
         icon="💚"
       />
       <StatCard
         label="Time Saved"
-        value={formatMonths(monthsSaved)}
+        value={minimumsOnlyNeverEnds ? '—' : formatMonths(monthsSaved)}
         sub={`using ${STRATEGY_LABELS[strategy]}`}
         accent="violet"
         icon="⚡"

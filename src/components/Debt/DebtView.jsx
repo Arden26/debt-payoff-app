@@ -90,7 +90,17 @@ export function DebtView() {
           {/* Strategy */}
           <div className="card p-4">
             <h2 className="font-semibold text-slate-800 mb-3">Strategy</h2>
-            <StrategyPanel strategy={strategy} onChange={setStrategy} debts={debts} monthlyBudget={monthlyBudget} />
+            <StrategyPanel
+              strategy={strategy}
+              onChange={setStrategy}
+              debts={debts}
+              monthlyBudget={monthlyBudget}
+              onMoveDebt={(id, dir) => dispatch({ type: 'MOVE_DEBT', id, dir })}
+              onAddExtra={(amount) => dispatch({
+                type: 'UPDATE_SETTINGS',
+                payload: { extraDebtPayment: (parseFloat(income.extraDebtPayment) || 0) + amount },
+              })}
+            />
           </div>
 
           {/* Smart Analysis */}

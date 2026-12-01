@@ -12,6 +12,8 @@ export const EXPENSE_CATEGORIES = [
 ];
 export const INCOME_CATEGORIES = ['Salary', 'Freelance', 'Investment', 'Gift', 'Refund', 'Other'];
 const STRATEGIES = ['avalanche', 'snowball', 'hybrid'];
+// 'custom' = the person chose the order themselves (debts are listed in that order).
+const CURRENT_STRATEGIES = [...STRATEGIES, 'custom'];
 const EFFORTS = ['easy', 'medium', 'hard'];
 
 // ── Input sanitising ───────────────────────────────────────────────────────────
@@ -61,7 +63,7 @@ export function sanitizeSnapshot(s = {}) {
       name: cleanText(d.name), balance: cleanNum(d.balance), apr: cleanNum(d.apr, 100), minPayment: cleanNum(d.minPayment),
     })),
     extraDebtPayment: cleanNum(s.extraDebtPayment),
-    strategy: STRATEGIES.includes(s.strategy) ? s.strategy : 'avalanche',
+    strategy: CURRENT_STRATEGIES.includes(s.strategy) ? s.strategy : 'avalanche',
     goals: cleanList(s.goals, 5, (g) => g && ({
       name: cleanText(g.name), target: cleanNum(g.target), saved: cleanNum(g.saved),
     })),

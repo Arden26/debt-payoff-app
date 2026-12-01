@@ -13,21 +13,24 @@ export const STRATEGIES = {
   SNOWBALL: 'snowball',   // Smallest balance first (psychological wins)
   AVALANCHE: 'avalanche', // Highest APR first (mathematically optimal)
   HYBRID: 'hybrid',       // Weighted score: 60% APR rank + 40% balance rank
+  CUSTOM: 'custom',       // The order the debts are listed in (the user arranges it)
 };
 
 export const STRATEGY_LABELS = {
   [STRATEGIES.SNOWBALL]: 'Debt Snowball',
   [STRATEGIES.AVALANCHE]: 'Debt Avalanche',
   [STRATEGIES.HYBRID]: 'Hybrid',
+  [STRATEGIES.CUSTOM]: 'Your order',
 };
 
 export const STRATEGY_DESCRIPTIONS = {
   [STRATEGIES.SNOWBALL]: 'Pay smallest balances first for quick wins & motivation.',
   [STRATEGIES.AVALANCHE]: 'Pay highest interest first — saves the most money.',
   [STRATEGIES.HYBRID]: 'Balance of speed and savings using a weighted score.',
+  [STRATEGIES.CUSTOM]: 'You choose which debt to attack first, e.g. a loan from family.',
 };
 
-const MAX_MONTHS = 600; // 50-year safety cap
+export const MAX_MONTHS = 600; // 50-year safety cap
 
 /**
  * Run a full payoff simulation month by month.
@@ -157,6 +160,10 @@ export function simulatePayoff(debts, monthlyBudget, strategy) {
       Math.max(0, minOnlyResult.totalInterest - totalInterestPaid) * 100
     ) / 100,
     monthsSaved: Math.max(0, minOnlyResult.months - month),
+    // When a minimum doesn't cover the interest, paying minimums alone never finishes and the
+    // "saved" figures above are meaningless (they grow to the 50-year cap). Callers check this.
+    minimumsOnlyNeverEnds: minOnlyResult.months >= MAX_MONTHS,
+    neverEnds: month >= MAX_MONTHS,
     payoffDate: monthlyData[monthlyData.length - 1]?.date ?? 'N/A',
     payoffMonths: month,
     debtPayoffOrder,
@@ -198,7 +205,7 @@ function simulateMinimumOnly(debts) {
 /**
  * Sort debts by strategy priority (highest priority = index 0).
  */
-function getPriorityOrder(activeDebts, strategy) {
+export function getPriorityOrder(activeDebts, strategy) {
   if (activeDebts.length === 0) return [];
 
   switch (strategy) {
@@ -223,6 +230,8 @@ function getPriorityOrder(activeDebts, strategy) {
       });
     }
 
+    // Custom: keep the order the debts are listed in.
+    case STRATEGIES.CUSTOM:
     default:
       return activeDebts;
   }
