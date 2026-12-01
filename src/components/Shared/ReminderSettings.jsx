@@ -80,7 +80,7 @@ export function ReminderSettings({ inline = false }) {
             }`}
           >
             <span
-              className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${
+              className={`absolute top-0.5 left-0.5 w-5 h-5 bg-card rounded-full shadow transition-transform ${
                 enabled ? 'translate-x-5' : ''
               }`}
             />
@@ -149,7 +149,7 @@ export function ReminderSettings({ inline = false }) {
   if (inline) return body;
 
   return (
-    <div className="bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+    <div className="bg-card border border-slate-200 rounded-xl shadow-lg overflow-hidden">
       {body}
     </div>
   );

@@ -36,7 +36,7 @@ export function SavingsView() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-slate-900">Savings Goals</h1>
+        <h1 className="font-display text-3xl font-normal tracking-tight text-foreground">Savings Goals</h1>
         <button onClick={() => setShowForm(true)} className="btn-primary text-xs">+ Add Goal</button>
       </div>
 
@@ -107,11 +107,11 @@ export function SavingsView() {
                   <div className="h-3 bg-slate-100 rounded-full overflow-hidden">
                     <div
                       className="h-full rounded-full transition-all duration-700"
-                      style={{ width: `${pct}%`, backgroundColor: isComplete ? '#10b981' : goal.color }}
+                      style={{ width: `${pct}%`, backgroundColor: isComplete ? 'rgb(var(--income))' : goal.color }}
                     />
                   </div>
                   <div className="flex justify-between text-xs text-slate-400 mt-1">
-                    <span style={{ color: isComplete ? '#10b981' : goal.color }} className="font-semibold">{fmt.percent(pct)}</span>
+                    <span style={{ color: isComplete ? 'rgb(var(--income))' : goal.color }} className="font-semibold">{fmt.percent(pct)}</span>
                     <span>{isComplete ? 'Complete!' : `${fmt.currency(remaining)} to go`}</span>
                   </div>
                 </div>

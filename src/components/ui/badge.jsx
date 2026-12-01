@@ -11,8 +11,10 @@ const badgeVariants = cva(
         secondary: 'bg-secondary text-secondary-foreground',
         destructive: 'bg-destructive/10 text-destructive',
         outline: 'border border-border text-foreground',
-        success: 'bg-emerald-100 text-emerald-700',
-        warning: 'bg-amber-100 text-amber-700',
+        success: 'bg-income/15 text-income',
+        warning: 'bg-attention/15 text-attention',
+        // Gold, uppercase mono — for things waiting on you.
+        attention: 'border border-attention/50 bg-attention/10 text-attention font-mono uppercase tracking-[0.12em] text-[10px] px-2',
       },
     },
     defaultVariants: {

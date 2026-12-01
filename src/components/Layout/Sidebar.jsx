@@ -1,22 +1,25 @@
 import { useState } from 'react';
 import {
-  LayoutDashboard, ArrowUpDown, PieChart, PiggyBank,
+  Home, ArrowUpDown, PieChart, PiggyBank,
   CreditCard, RefreshCw, Bell, Settings2,
-  Download, Upload, Trash2, Wifi, WifiOff, Loader2,
-  Smartphone, Copy, Check, ChevronRight, X
+  Download, Upload, Trash2, Loader2,
+  Smartphone, Copy, Check, ChevronRight, Plus, Menu
 } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '../ui/sheet.jsx';
 import { Button } from '../ui/button.jsx';
 import { ReminderSettings } from '../Shared/ReminderSettings.jsx';
+import { Brand, ThemeToggle } from './Brand.jsx';
 import { cn } from '../../lib/utils.js';
 
-// ── Primary nav (always visible in bottom bar) ────────────────────────────────
-const PRIMARY_NAV = [
-  { id: 'dashboard',     label: 'Home',         Icon: LayoutDashboard },
-  { id: 'transactions',  label: 'Transactions', Icon: ArrowUpDown },
-  { id: 'budget',        label: 'Budget',       Icon: PieChart },
-  { id: 'debt',          label: 'Debt',         Icon: CreditCard },
+// ── Mobile bottom bar: two either side of the centre "add" button ─────────────
+const BOTTOM_LEFT = [
+  { id: 'dashboard',    label: 'Today',    Icon: Home },
+  { id: 'transactions', label: 'Activity', Icon: ArrowUpDown },
+];
+const BOTTOM_RIGHT = [
+  { id: 'budget', label: 'Budget', Icon: PieChart },
+  { id: 'debt',   label: 'Debt',   Icon: CreditCard },
 ];
 
 // ── Secondary nav (in "More" sheet) ──────────────────────────────────────────
@@ -27,36 +30,29 @@ const SECONDARY_NAV = [
 
 // ── Desktop sidebar nav (all items) ──────────────────────────────────────────
 const ALL_NAV = [
-  { id: 'dashboard',     label: 'Dashboard',    Icon: LayoutDashboard },
-  { id: 'transactions',  label: 'Transactions', Icon: ArrowUpDown },
+  { id: 'dashboard',     label: 'Today',        Icon: Home },
+  { id: 'transactions',  label: 'Activity',     Icon: ArrowUpDown },
   { id: 'budget',        label: 'Budget',       Icon: PieChart },
   { id: 'debt',          label: 'Debt Payoff',  Icon: CreditCard },
   { id: 'savings',       label: 'Savings',      Icon: PiggyBank },
   { id: 'subscriptions', label: 'Recurring',    Icon: RefreshCw },
 ];
 
-// ── Sync status indicator ─────────────────────────────────────────────────────
+// ── Sync status: motion means busy, stillness means settled ──────────────────
 function SyncBadge({ status, compact = false }) {
-  if (status === 'connected') {
-    return (
-      <span className={cn('flex items-center gap-1.5 text-emerald-600', compact ? 'text-[10px]' : 'text-xs')}>
-        <Wifi className="w-3 h-3" />
-        {!compact && 'Synced'}
-      </span>
-    );
-  }
-  if (status === 'connecting') {
-    return (
-      <span className={cn('flex items-center gap-1.5 text-amber-500', compact ? 'text-[10px]' : 'text-xs')}>
-        <Loader2 className="w-3 h-3 animate-spin" />
-        {!compact && 'Syncing…'}
-      </span>
-    );
-  }
+  const map = {
+    connected:  { dot: 'bg-income', text: 'Synced' },
+    connecting: { dot: 'bg-attention animate-breathe', text: 'Syncing' },
+  };
+  const { dot, text } = map[status] ?? { dot: 'border border-muted-foreground/60', text: 'Offline' };
   return (
-    <span className={cn('flex items-center gap-1.5 text-muted-foreground', compact ? 'text-[10px]' : 'text-xs')}>
-      <WifiOff className="w-3 h-3" />
-      {!compact && 'Offline'}
+    <span
+      className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground"
+      title={text}
+      aria-label={`Sync: ${text}`}
+    >
+      <span className={cn('w-1.5 h-1.5 rounded-full', dot)} />
+      {!compact && text}
     </span>
   );
 }
@@ -114,7 +110,7 @@ function DataPanel({ onClose }) {
           <p className="text-sm font-medium text-foreground">Your sync code</p>
           <p className="text-xs text-muted-foreground">Enter this code on another device to access your data.</p>
           <div className="flex gap-2">
-            <code className="flex-1 text-sm bg-muted border border-border rounded-xl px-3 py-2.5 font-mono text-foreground tracking-wider truncate">
+            <code className="flex-1 text-sm bg-muted border border-border rounded-full px-4 py-2.5 font-mono text-foreground tracking-wider truncate">
               {sessionId ?? '—'}
             </code>
             <Button variant="outline" size="icon" onClick={handleCopy} className="shrink-0">
@@ -173,7 +169,7 @@ function DataPanel({ onClose }) {
   return (
     <div className="divide-y divide-border">
       <div className="px-4 py-3 flex items-center justify-between">
-        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Data & Backup</span>
+        <span className="eyebrow">Data & Backup</span>
         <SyncBadge status={dbStatus} />
       </div>
       {[
@@ -212,7 +208,7 @@ function DataPanel({ onClose }) {
 }
 
 // ── Main Sidebar export ───────────────────────────────────────────────────────
-export function Sidebar({ current, onChange }) {
+export function Sidebar({ current, onChange, onQuickAdd }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [dataOpen, setDataOpen] = useState(false);
   const [remindersOpen, setRemindersOpen] = useState(false);
@@ -225,100 +221,115 @@ export function Sidebar({ current, onChange }) {
     setMoreOpen(false);
   }
 
+  const bottomItem = ({ id, label, Icon }) => (
+    <button
+      key={id}
+      onClick={() => onChange(id)}
+      aria-current={current === id ? 'page' : undefined}
+      className={cn(
+        'flex-1 flex flex-col items-center gap-1 pt-2.5 pb-2 px-1 transition-colors min-h-[56px] justify-center',
+        current === id ? 'text-foreground' : 'text-muted-foreground/80'
+      )}
+    >
+      <Icon className="w-[18px] h-[18px]" strokeWidth={current === id ? 2.2 : 1.8} />
+      <span className={cn('text-[10px] leading-none', current === id ? 'font-semibold' : 'font-medium')}>{label}</span>
+    </button>
+  );
+
   return (
     <>
       {/* ── Desktop sidebar ─────────────────────────────────────── */}
-      <aside className="hidden lg:flex flex-col w-60 bg-card border-r border-border shrink-0 h-screen sticky top-0">
-        {/* Logo */}
-        <div className="flex items-center gap-3 px-5 py-5 border-b border-border">
-          <div className="w-8 h-8 rounded-xl bg-primary flex items-center justify-center shrink-0">
-            <span className="text-primary-foreground text-sm font-bold">F</span>
-          </div>
-          <div>
-            <div className="font-bold text-foreground leading-none">FinanceOS</div>
-            <div className="text-[10px] text-muted-foreground mt-0.5">No tracking · No ads</div>
-          </div>
+      <aside className="hidden lg:flex flex-col w-64 bg-card/40 backdrop-blur border-r border-border shrink-0 h-screen sticky top-0">
+        <div className="flex items-center justify-between px-5 pt-6 pb-5">
+          <Brand sub="private · no ads" />
+          <ThemeToggle />
         </div>
 
-        {/* Nav items */}
-        <nav className="flex-1 p-3 space-y-0.5 overflow-y-auto">
+        <div className="eyebrow px-6 pb-2">Your money</div>
+        <nav className="flex-1 px-3 space-y-0.5 overflow-y-auto">
           {ALL_NAV.map(({ id, label, Icon }) => (
             <button
               key={id}
               onClick={() => onChange(id)}
+              aria-current={current === id ? 'page' : undefined}
               className={cn(
-                'w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all',
+                'w-full flex items-center gap-3 px-3 py-2.5 rounded-full text-sm transition-all',
                 current === id
-                  ? 'bg-primary text-primary-foreground shadow-sm'
-                  : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+                  ? 'bg-foreground/[0.07] text-foreground font-semibold'
+                  : 'text-muted-foreground font-medium hover:bg-accent/60 hover:text-foreground'
               )}
             >
               <Icon className="w-4 h-4 shrink-0" />
               {label}
+              {current === id && <span className="ml-auto w-1.5 h-1.5 rounded-full bg-primary" />}
             </button>
           ))}
+          <div className="pt-4 px-1">
+            <Button className="w-full" onClick={onQuickAdd}>
+              <Plus className="w-4 h-4" /> Add transaction
+            </Button>
+          </div>
         </nav>
 
-        {/* Footer / Data */}
         <div className="p-3 border-t border-border space-y-0.5">
           <button
             onClick={() => setRemindersOpen(true)}
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-full text-sm text-muted-foreground hover:bg-accent/60 hover:text-foreground transition-colors"
           >
             <Bell className="w-4 h-4 shrink-0" />
             Reminders
           </button>
           <button
             onClick={() => setDataOpen(true)}
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-full text-sm text-muted-foreground hover:bg-accent/60 hover:text-foreground transition-colors"
           >
             <Settings2 className="w-4 h-4 shrink-0" />
             Backup & Sync
           </button>
-          <div className="px-3 py-1">
+          <div className="px-3 pt-2 pb-1">
             <SyncBadge status={dbStatus} />
           </div>
         </div>
       </aside>
 
-      {/* ── Mobile bottom nav ────────────────────────────────────── */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-card/95 backdrop-blur border-t border-border">
-        <div className="flex items-stretch" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
-          {PRIMARY_NAV.map(({ id, label, Icon }) => (
+      {/* ── Mobile top bar ───────────────────────────────────────── */}
+      <header
+        className="lg:hidden fixed top-0 inset-x-0 z-40 bg-background/80 backdrop-blur-md border-b border-border/60"
+        style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+      >
+        <div className="flex items-center justify-between h-14 px-4">
+          <Brand />
+          <div className="flex items-center gap-2">
+            <SyncBadge status={dbStatus} compact />
+            <ThemeToggle />
             <button
-              key={id}
-              onClick={() => onChange(id)}
+              onClick={() => setMoreOpen(true)}
+              aria-label="More"
               className={cn(
-                'flex-1 flex flex-col items-center gap-1 py-2.5 px-1 transition-colors min-h-[56px] justify-center',
-                current === id ? 'text-primary' : 'text-muted-foreground'
+                'w-9 h-9 rounded-full border flex items-center justify-center transition-colors',
+                isMoreActive ? 'border-primary/50 text-primary' : 'border-border text-muted-foreground hover:text-foreground'
               )}
             >
-              <div className={cn(
-                'w-9 h-7 rounded-lg flex items-center justify-center transition-colors',
-                current === id ? 'bg-primary/10' : ''
-              )}>
-                <Icon className="w-5 h-5" />
-              </div>
-              <span className="text-[10px] font-medium leading-none">{label}</span>
+              <Menu className="w-4 h-4" />
             </button>
-          ))}
+          </div>
+        </div>
+      </header>
 
-          {/* More button */}
-          <button
-            onClick={() => setMoreOpen(true)}
-            className={cn(
-              'flex-1 flex flex-col items-center gap-1 py-2.5 px-1 transition-colors min-h-[56px] justify-center',
-              isMoreActive ? 'text-primary' : 'text-muted-foreground'
-            )}
-          >
-            <div className={cn(
-              'w-9 h-7 rounded-lg flex items-center justify-center transition-colors',
-              isMoreActive ? 'bg-primary/10' : ''
-            )}>
-              <Settings2 className="w-5 h-5" />
-            </div>
-            <span className="text-[10px] font-medium leading-none">More</span>
-          </button>
+      {/* ── Mobile bottom nav ────────────────────────────────────── */}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-card/90 backdrop-blur-md border-t border-border">
+        <div className="flex items-stretch" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+          {BOTTOM_LEFT.map(bottomItem)}
+          <div className="flex-1 flex justify-center">
+            <button
+              onClick={onQuickAdd}
+              aria-label="Add transaction"
+              className="-mt-5 w-14 h-14 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg shadow-primary/30 ring-4 ring-background active:scale-95 transition-transform"
+            >
+              <Plus className="w-6 h-6" strokeWidth={2.2} />
+            </button>
+          </div>
+          {BOTTOM_RIGHT.map(bottomItem)}
         </div>
       </nav>
 
@@ -329,7 +340,6 @@ export function Sidebar({ current, onChange }) {
             <SheetTitle>More</SheetTitle>
           </SheetHeader>
 
-          {/* Secondary nav items */}
           <div className="px-5 pb-4 space-y-2">
             {SECONDARY_NAV.map(({ id, label, Icon, desc }) => (
               <button
@@ -338,18 +348,18 @@ export function Sidebar({ current, onChange }) {
                 className={cn(
                   'w-full flex items-center gap-4 px-4 py-3.5 rounded-2xl border transition-all text-left',
                   current === id
-                    ? 'border-primary/30 bg-primary/5 text-primary'
-                    : 'border-border bg-background text-foreground hover:bg-muted'
+                    ? 'border-primary/40 bg-primary/10 text-foreground'
+                    : 'border-border bg-background/50 text-foreground hover:bg-muted'
                 )}
               >
                 <div className={cn(
-                  'w-10 h-10 rounded-xl flex items-center justify-center shrink-0',
-                  current === id ? 'bg-primary/10' : 'bg-muted'
+                  'w-10 h-10 rounded-full flex items-center justify-center shrink-0',
+                  current === id ? 'bg-primary/15' : 'bg-muted'
                 )}>
                   <Icon className={cn('w-5 h-5', current === id ? 'text-primary' : 'text-muted-foreground')} />
                 </div>
                 <div>
-                  <div className="font-medium text-sm">{label}</div>
+                  <div className="font-semibold text-sm">{label}</div>
                   <div className="text-xs text-muted-foreground">{desc}</div>
                 </div>
                 <ChevronRight className="w-4 h-4 text-muted-foreground ml-auto opacity-50" />
@@ -361,8 +371,7 @@ export function Sidebar({ current, onChange }) {
             <ReminderSettings inline />
           </div>
 
-          {/* Data section */}
-          <div className="mx-5 mb-5 rounded-2xl border border-border overflow-hidden">
+          <div className="mx-5 mb-5 rounded-2xl border border-border overflow-hidden" style={{ marginBottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))' }}>
             <DataPanel onClose={() => setMoreOpen(false)} />
           </div>
         </SheetContent>

@@ -30,10 +30,10 @@ export function Modal({ title, onClose, children, size = 'md' }) {
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`relative bg-white w-full ${sizes[size]} rounded-t-2xl sm:rounded-2xl shadow-2xl max-h-[90vh] flex flex-col animate-fade-in outline-none`}
+        className={`relative bg-card border border-border w-full ${sizes[size]} rounded-t-2xl sm:rounded-2xl shadow-2xl max-h-[90vh] flex flex-col animate-fade-in outline-none`}
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 flex-shrink-0">
-          <h2 id={titleId} className="font-semibold text-slate-800 text-base">{title}</h2>
+          <h2 id={titleId} className="font-display text-xl font-normal tracking-tight text-foreground">{title}</h2>
           <button
             onClick={onClose}
             aria-label="Close"

@@ -291,14 +291,14 @@ export function generateId() {
  * Chart color palette for debts (accessible, distinct colors).
  */
 export const DEBT_COLORS = [
-  '#3b82f6', // blue
-  '#ef4444', // red
-  '#10b981', // emerald
-  '#f59e0b', // amber
-  '#8b5cf6', // violet
-  '#ec4899', // pink
-  '#06b6d4', // cyan
-  '#84cc16', // lime
-  '#f97316', // orange
-  '#6366f1', // indigo
+  '#E0995F', // peach
+  '#7D9468', // sage
+  '#C98BA0', // rose
+  '#6E9EA8', // dusk teal
+  '#B89B72', // sand
+  '#A88BB0', // plum
+  '#C7735A', // clay
+  '#6FA88A', // fern
+  '#7F97AE', // dusk blue
+  '#A3976A', // olive
 ];

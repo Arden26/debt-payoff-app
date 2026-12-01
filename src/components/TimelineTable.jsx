@@ -61,11 +61,11 @@ export function TimelineTable({ results, debts }) {
                     isPaidOffMonth
                       ? 'bg-emerald-50 font-medium'
                       : i % 2 === 0
-                      ? 'bg-white'
+                      ? 'bg-card'
                       : 'bg-slate-50/50'
                   } hover:bg-blue-50/50 transition-colors`}
                 >
-                  <td className={`px-3 py-2 sticky left-0 ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/80'} ${isPaidOffMonth ? 'bg-emerald-50' : ''}`}>
+                  <td className={`px-3 py-2 sticky left-0 ${i % 2 === 0 ? 'bg-card' : 'bg-slate-50/80'} ${isPaidOffMonth ? 'bg-emerald-50' : ''}`}>
                     <span className="text-slate-500">{row.month}.</span>{' '}
                     <span className="text-slate-700">{row.date}</span>
                     {isPaidOffMonth && (

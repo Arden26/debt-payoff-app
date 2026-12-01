@@ -26,7 +26,7 @@ describe('categoryConfig', () => {
   });
 
   it('getCategoryConfig falls back for unknown names or wrong type', () => {
-    expect(getCategoryConfig('Nope')).toEqual({ name: 'Nope', icon: '📦', color: '#94a3b8' });
+    expect(getCategoryConfig('Nope')).toEqual({ name: 'Nope', icon: '📦', color: '#948A7C' });
     expect(getCategoryConfig('Salary').name).toBe('Salary'); // falls back, keeps name
     expect(getCategoryConfig('Salary').icon).toBe('📦');
   });

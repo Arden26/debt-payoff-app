@@ -53,7 +53,7 @@ export function SubscriptionsView() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-slate-900">Recurring</h1>
+        <h1 className="font-display text-3xl font-normal tracking-tight text-foreground">Recurring</h1>
         <button onClick={() => setShowForm(true)} className="btn-primary text-xs">+ Add</button>
       </div>
 
@@ -84,7 +84,7 @@ export function SubscriptionsView() {
             key={t}
             onClick={() => setTypeFilter(t)}
             className={`flex-1 text-xs py-1.5 rounded-lg font-medium capitalize transition-all ${
-              typeFilter === t ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500'
+              typeFilter === t ? 'bg-card text-slate-800 shadow-sm' : 'text-slate-500'
             }`}
           >
             {t === 'all' ? 'All' : `${t}s`}

@@ -4,7 +4,7 @@ import { FREQ_LABELS, todayISO } from '../../utils/formatters.js';
 
 const defaults = () => ({
   name: '', amount: '', frequency: 'monthly',
-  nextDate: todayISO(), category: 'Subscriptions', type: 'subscription', color: '#8b5cf6',
+  nextDate: todayISO(), category: 'Subscriptions', type: 'subscription', color: '#A88BB0',
 });
 
 export function RecurringForm({ initialValues, onSave, onCancel }) {
@@ -41,7 +41,7 @@ export function RecurringForm({ initialValues, onSave, onCancel }) {
             type="button"
             onClick={() => setValues((v) => ({ ...v, type: t.value, category: t.value === 'income' ? 'Salary' : 'Subscriptions' }))}
             className={`flex-1 flex items-center justify-center gap-1.5 py-2 text-xs font-medium rounded-xl border-2 transition-all ${
-              values.type === t.value ? 'border-transparent text-white' : 'border-slate-200 text-slate-600 bg-white'
+              values.type === t.value ? 'border-transparent text-white' : 'border-slate-200 text-slate-600 bg-card'
             }`}
             style={values.type === t.value ? { backgroundColor: t.color } : {}}
           >
@@ -86,7 +86,7 @@ export function RecurringForm({ initialValues, onSave, onCancel }) {
                 type="button"
                 onClick={() => setValues((v) => ({ ...v, category: c.name }))}
                 className={`flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-medium border transition-all ${
-                  values.category === c.name ? 'border-transparent text-white' : 'border-slate-200 text-slate-600 bg-white'
+                  values.category === c.name ? 'border-transparent text-white' : 'border-slate-200 text-slate-600 bg-card'
                 }`}
                 style={values.category === c.name ? { backgroundColor: c.color } : {}}
               >

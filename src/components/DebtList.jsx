@@ -67,19 +67,19 @@ export function DebtList({ debts, onEdit, onDelete, onPay }) {
                   className="h-full rounded-full transition-all duration-500"
                   style={{
                     width: `${paidPct}%`,
-                    backgroundColor: isFullyPaid ? '#10b981' : color,
+                    backgroundColor: isFullyPaid ? 'rgb(var(--income))' : color,
                   }}
                 />
               </div>
 
-              <div className="flex justify-between text-xs text-slate-400 mt-0.5">
-                <span>
+              <div className="flex flex-wrap justify-between gap-x-3 text-xs text-slate-400 mt-0.5">
+                <span className="whitespace-nowrap">
                   {isFullyPaid
                     ? <span className="text-emerald-600 font-medium">Fully paid!</span>
                     : <>{formatCurrency(balance)} remaining</>
                   }
                 </span>
-                <span>
+                <span className="whitespace-nowrap">
                   {paidPct > 0 && !isFullyPaid && `${paidPct.toFixed(0)}% paid · `}
                   {!isFullyPaid && `min ${formatCurrency(debt.minPayment)}/mo`}
                   {!isFullyPaid && debt.dueDay && ` · due ${ordinal(debt.dueDay)}`}
@@ -137,7 +137,7 @@ function PayoffCelebration({ name, onDone }) {
   // Dependency-free celebration: a toast plus a handful of CSS-animated
   // confetti pieces, no canvas/library needed for something this small.
   const pieces = Array.from({ length: 24 }, (_, i) => i);
-  const colors = ['#3b82f6', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6'];
+  const colors = ['#97AC83', '#ECAE84', '#D9A852', '#E0875F', '#C2A3C6'];
 
   return (
     <div className="fixed inset-x-0 top-0 z-[60] pointer-events-none flex justify-center overflow-hidden" style={{ height: '100vh' }}>
