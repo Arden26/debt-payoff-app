@@ -5,6 +5,7 @@ import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../../utils/categoryConfi
 import { fmt } from '../../utils/formatters.js';
 import { buildMerchantMemory, recallCategory, normalizeMerchant } from '../../utils/insights.js';
 import { useAI, aiErrorMessage } from '../../hooks/useAI.js';
+import { buildCategoryHistory, suggestCategory } from '../../utils/categorySuggest.js';
 
 const AI_BATCH = 40;      // names per AI call
 const AI_MAX_NAMES = 80;  // per click — keeps imports inside the daily AI budget
@@ -86,10 +87,15 @@ export function CSVImport({ onClose }) {
 
   const buildPreview = () => {
     // Fill blanks from your own history first: same merchant → the category you used before.
+    // Then the suggestion engine (well-known merchants, words in the description), when it's sure.
     const memory = buildMerchantMemory(state.transactions);
+    const history = buildCategoryHistory(state.transactions);
     const rows = rowsToPreview(parsed.rows, mapping, defaultType).map((r) => {
       if (r.category && ALL_CATEGORIES.includes(r.category)) return r;
-      return { ...r, category: recallCategory(memory, r.name, r.type) ?? '' };
+      const remembered = recallCategory(memory, r.name, r.type);
+      if (remembered) return { ...r, category: remembered };
+      const s = suggestCategory(r, { history, debts: state.debts });
+      return { ...r, category: s && s.confidence >= 0.6 ? s.category : '' };
     });
     if (rows.length === 0) {
       setError('No valid transactions could be parsed. Check your column mapping.');
@@ -122,7 +128,7 @@ export function CSVImport({ onClose }) {
   };
 
   const doImport = () => {
-    const toImport = preview.filter((_, i) => selected[i]);
+    const toImport = preview.filter((_, i) => selected[i]).map(({ _raw, ...t }) => t);
     if (toImport.length === 0) return;
     dispatch({ type: 'IMPORT_TRANSACTIONS', payload: toImport });
     onClose();

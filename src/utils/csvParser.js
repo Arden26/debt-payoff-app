@@ -149,6 +149,33 @@ export function parseAmount(str) {
   return neg ? -Math.abs(val) : val;
 }
 
+// ─── Extra columns → bank details ──────────────────────────────────────────────
+
+// Not worth keeping on each transaction (running balance), or not safe to (full numbers).
+const SKIP_EXTRA = /balance|routing|account\s*(no|num)|card\s*(no|num)|iban|sort\s*code/i;
+const MAX_EXTRA = 8;
+
+/**
+ * What a bank's CSV says beyond date, amount and name: the full description and any other
+ * columns (memo, type, check number, city…), kept as `{ description, extra: { header: value } }`.
+ */
+export function rowDetails(row, mapping) {
+  const used = new Set([mapping.date, mapping.desc, mapping.amount, mapping.debit, mapping.credit, mapping.category].filter(Boolean));
+  const extra = {};
+  for (const [header, value] of Object.entries(row)) {
+    if (Object.keys(extra).length >= MAX_EXTRA) break;
+    const v = String(value ?? '').trim();
+    const h = String(header).trim();
+    if (!v || !h || used.has(header) || SKIP_EXTRA.test(h)) continue;
+    extra[h.slice(0, 40)] = v.slice(0, 120);
+  }
+  const description = String(row[mapping.desc] ?? '').trim().slice(0, 200);
+  const out = {};
+  if (description) out.description = description;
+  if (Object.keys(extra).length) out.extra = extra;
+  return out;
+}
+
 // ─── Rows → preview transactions ──────────────────────────────────────────────
 
 export function rowsToPreview(rows, mapping, defaultType = 'auto') {
@@ -181,6 +208,7 @@ export function rowsToPreview(rows, mapping, defaultType = 'auto') {
     }
 
     if (amount <= 0) return null;
+    const bank = rowDetails(row, mapping);
 
     return {
       name,
@@ -189,7 +217,8 @@ export function rowsToPreview(rows, mapping, defaultType = 'auto') {
       type,
       category: mapping.category ? (row[mapping.category] || '') : '',
       notes: '',
-      _raw: row, // keep for display
+      ...(Object.keys(bank).length ? { bank } : {}),
+      _raw: row, // keep for display (not saved)
     };
   }).filter(Boolean);
 }

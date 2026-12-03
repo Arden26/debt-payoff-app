@@ -8,7 +8,7 @@
 import { buildMerchantMemory, recallCategory } from './insights.js';
 
 // Plaid personal_finance_category.primary → app expense category
-const EXPENSE_MAP = {
+export const EXPENSE_MAP = {
   FOOD_AND_DRINK: 'Food',
   GENERAL_MERCHANDISE: 'Shopping',
   TRANSPORTATION: 'Transport',
@@ -24,7 +24,7 @@ const EXPENSE_MAP = {
   GOVERNMENT_AND_NON_PROFIT: 'Other',
 };
 
-const DETAILED_MAP = {
+export const DETAILED_MAP = {
   RENT_AND_UTILITIES_RENT: 'Housing',
   LOAN_PAYMENTS_MORTGAGE_PAYMENT: 'Housing',
   GENERAL_SERVICES_EDUCATION: 'Education',
@@ -79,7 +79,13 @@ export function toAppTransaction(t, ctx = {}) {
     source: 'bank',
     bankTxnId: t.id,
     accountId: t.accountId,
+    ...withBank(t),
   };
+}
+
+/** `{ bank: {...} }` with the bank's extra details, or nothing when it sent none. */
+function withBank(t) {
+  return t.details && Object.keys(t.details).length ? { bank: t.details } : {};
 }
 
 const dayDiff = (a, b) => Math.abs((Date.parse(a) - Date.parse(b)) / 86400000);
@@ -107,7 +113,7 @@ export function applyBankSync(state, { itemId, result, at = Date.now() }, newId)
   ];
   const ctx = {
     hasCreditAccount: allAccounts.some((a) => a.type === 'credit'),
-    memory: buildMerchantMemory(state.transactions.filter((t) => t.source !== 'bank' || t.categoryEdited)),
+    memory: buildMerchantMemory(state.transactions.filter((t) => t.source !== 'bank' || t.categoryEdited || t.categoryConfirmed)),
   };
 
   let transactions = [...state.transactions];
@@ -130,7 +136,7 @@ export function applyBankSync(state, { itemId, result, at = Date.now() }, newId)
     const inInbox = inbox.findIndex((t) => t.bankTxnId === raw.id);
     if (inInbox >= 0) {
       const next = toAppTransaction(raw, ctx);
-      if (next) inbox[inInbox] = { ...inbox[inInbox], amount: next.amount, date: next.date };
+      if (next) inbox[inInbox] = { ...inbox[inInbox], amount: next.amount, date: next.date, ...withBank(raw) };
       else inbox.splice(inInbox, 1);
       continue;
     }
@@ -141,7 +147,7 @@ export function applyBankSync(state, { itemId, result, at = Date.now() }, newId)
       if (transactions[idx].source === 'bank') transactions.splice(idx, 1);
       continue;
     }
-    transactions[idx] = { ...transactions[idx], amount: next.amount, date: next.date, type: next.type };
+    transactions[idx] = { ...transactions[idx], amount: next.amount, date: next.date, type: next.type, ...withBank(raw) };
   }
 
   // Added
@@ -161,7 +167,7 @@ export function applyBankSync(state, { itemId, result, at = Date.now() }, newId)
     if (match) {
       taken.add(match.id);
       const i = transactions.indexOf(match);
-      transactions[i] = { ...match, bankTxnId: txn.bankTxnId, accountId: txn.accountId };
+      transactions[i] = { ...match, bankTxnId: txn.bankTxnId, accountId: txn.accountId, ...withBank(raw) };
       continue;
     }
     if (reviewIncome && txn.type === 'income') {
@@ -191,6 +197,8 @@ export function applyBankSync(state, { itemId, result, at = Date.now() }, newId)
     ...l,
     accounts,
     cursor: result.nextCursor ?? l.cursor,
+    // Reading from the very start brings every transaction with its details already.
+    detailsVersion: !l.cursor ? BANK_DETAILS_VERSION : l.detailsVersion,
     lastSync: at,
     lastLiabilities: result.liabilities !== undefined ? at : l.lastLiabilities,
     liabilities: result.liabilities ? { ...(l.liabilities || {}), ...result.liabilities } : l.liabilities,
@@ -199,6 +207,33 @@ export function applyBankSync(state, { itemId, result, at = Date.now() }, newId)
   }));
 
   return { ...state, transactions, debts, bankLinks, bankInbox: inbox };
+}
+
+/** Bump when the bank details kept per transaction change, so older imports get filled in again. */
+export const BANK_DETAILS_VERSION = 1;
+
+/**
+ * Fill in bank details (merchant, location, payment method…) on transactions already imported,
+ * from a full re-read of the bank's history. Only adds details: it never adds, removes or
+ * changes amounts, dates, names or categories, and doesn't move the sync cursor, so a
+ * transaction the person deleted stays deleted.
+ */
+export function applyBankDetails(state, { result }) {
+  const byId = new Map();
+  for (const raw of [...(result?.added || []), ...(result?.modified || [])]) {
+    if (raw?.id && raw.details && Object.keys(raw.details).length) byId.set(raw.id, raw.details);
+  }
+  if (!byId.size) return state;
+  let changed = false;
+  const fill = (t) => {
+    const details = t.bankTxnId && byId.get(t.bankTxnId);
+    if (!details) return t;
+    changed = true;
+    return { ...t, bank: { ...(t.bank || {}), ...details } };
+  };
+  const transactions = state.transactions.map(fill);
+  const bankInbox = (state.bankInbox || []).map(fill);
+  return changed ? { ...state, transactions, bankInbox } : state;
 }
 
 /** Card and loan accounts that aren't tracked as a debt yet (and weren't dismissed). */

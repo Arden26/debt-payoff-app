@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useFinance } from '../context/FinanceContext.jsx';
 import { useAuth } from './useAuth.jsx';
-import { linkNeedsSync, LIABILITIES_EVERY_MS } from '../utils/bankSync.js';
+import { linkNeedsSync, LIABILITIES_EVERY_MS, BANK_DETAILS_VERSION } from '../utils/bankSync.js';
 
 /**
  * Bank connections through Plaid Link. The Link window is Plaid's own (loaded from Plaid's CDN,
@@ -106,6 +106,21 @@ export function BankProvider({ children }) {
         dispatch({ type: 'BANK_SYNC_APPLIED', itemId, result: data, at: Date.now() });
         cursor = data.nextCursor;
         if (!data.hasMore) break;
+      }
+      // Transactions imported before the app kept bank details (merchant, location, how it was
+      // paid…): read the history once more from the start and fill those in. Nothing else changes.
+      await new Promise((r) => setTimeout(r, 0)); // let the last page reach state
+      const after = stateRef.current.bankLinks.find((l) => l.itemId === itemId);
+      if (after?.lastSync && (after.detailsVersion || 0) < BANK_DETAILS_VERSION) {
+        let from = '';
+        for (let round = 0; round < MAX_ROUNDS; round++) {
+          const { ok, data } = await api('sync', { itemId, cursor: from });
+          if (!ok) return; // try again on the next sync
+          const done = !data.hasMore || round === MAX_ROUNDS - 1;
+          dispatch({ type: 'BANK_DETAILS_APPLIED', itemId, result: data, done: done ? BANK_DETAILS_VERSION : 0 });
+          if (done) break;
+          from = data.nextCursor;
+        }
       }
     } finally {
       running.current.delete(itemId);

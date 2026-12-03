@@ -19,6 +19,29 @@ export const CHANGELOG = [
     ],
   },
   {
+    id: '2026-12-03-category-suggestions',
+    date: '2026-12-03',
+    title: 'Spot transactions in the wrong category',
+    items: [
+      'Activity → To review now lists transactions that look like they’re in the wrong category, with the category they probably belong in and why.',
+      'Suggestions come from the name, the bank’s description and category, your debts, and how you’ve categorized the same place before. Nothing is sent anywhere.',
+      'Move a whole merchant at once, pick a different category, or keep it as it is. The app remembers your choice for that merchant.',
+      'Adding or editing a transaction suggests a category as you type, and CSV imports fill in more categories before asking the AI.',
+    ],
+  },
+  {
+    id: '2026-12-03-bank-details',
+    date: '2026-12-03',
+    title: 'More detail on bank transactions',
+    items: [
+      'Transactions from your bank now show where and how you paid (in store or online, the city, which card) under the name.',
+      'Tap a bank transaction’s name to see everything your bank sent: the merchant, the text on your statement, the day you bought it versus the day it posted, and the bank’s own category.',
+      'Transactions already imported get these details filled in on the next sync. Nothing else about them changes.',
+      'Search in Activity also finds the merchant, statement text and city.',
+      'CSV imports keep the extra columns (memo, type, check number…), but never balances or account numbers.',
+    ],
+  },
+  {
     id: '2026-12-03-afford-page',
     date: '2026-12-03',
     title: 'What you can afford has its own page',

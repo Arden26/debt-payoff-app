@@ -7,9 +7,13 @@ import { EmptyState } from '../Shared/EmptyState.jsx';
 import { PageHeader, StatTile, MonthStepper } from '../ui/layout.jsx';
 import { ReviewPanel } from './ReviewPanel.jsx';
 import { findDuplicates } from '../../utils/cleanup.js';
+import { findCategoryFixes, REVIEW_DAYS } from '../../utils/categorySuggest.js';
+import { addDays, toISODate } from '../../utils/formatters.js';
 import { cn } from '../../lib/utils.js';
 import { fmt, monthISO } from '../../utils/formatters.js';
 import { getCategoryConfig, EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../../utils/categoryConfig.js';
+import { accountsById, bankSummary, bankDetailRows, bankSearchText } from '../../utils/bankDetails.js';
+import { ChevronDown } from 'lucide-react';
 
 const ALL_CATS = ['All', ...EXPENSE_CATEGORIES.map((c) => c.name), ...INCOME_CATEGORIES.map((c) => c.name).filter((n) => n !== 'Other')];
 
@@ -28,9 +32,15 @@ export function TransactionsView() {
     () => findDuplicates(state.transactions, state.settings.keptDuplicates),
     [state.transactions, state.settings.keptDuplicates]
   );
-  const reviewCount = (state.bankInbox?.length || 0) + duplicates.length;
+  const categoryFixes = useMemo(
+    () => findCategoryFixes(state.transactions, { debts: state.debts, since: addDays(toISODate(new Date()), -REVIEW_DAYS) }),
+    [state.transactions, state.debts]
+  );
+  const reviewCount = (state.bankInbox?.length || 0) + duplicates.length + categoryFixes.length;
   const [showImport, setShowImport] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [openId, setOpenId] = useState(null); // transaction whose bank details are showing
+  const accounts = useMemo(() => accountsById(state.bankLinks), [state.bankLinks]);
   const [filter, setFilter] = useState({ month: monthISO(new Date()), type: 'all', category: 'All', search: '' });
 
   // Navigate months
@@ -45,7 +55,10 @@ export function TransactionsView() {
       if (!t.date?.startsWith(filter.month)) return false;
       if (filter.type !== 'all' && t.type !== filter.type) return false;
       if (filter.category !== 'All' && t.category !== filter.category) return false;
-      if (filter.search && !t.name.toLowerCase().includes(filter.search.toLowerCase())) return false;
+      if (filter.search) {
+        const q = filter.search.toLowerCase();
+        if (!t.name.toLowerCase().includes(q) && !bankSearchText(t).includes(q)) return false;
+      }
       return true;
     }).sort((a, b) => b.date.localeCompare(a.date));
   }, [state.transactions, filter]);
@@ -113,7 +126,7 @@ export function TransactionsView() {
         ))}
       </div>
 
-      {view === 'review' ? <div className="max-w-3xl"><ReviewPanel duplicates={duplicates} /></div> : (
+      {view === 'review' ? <div className="max-w-3xl"><ReviewPanel duplicates={duplicates} categoryFixes={categoryFixes} /></div> : (
       <>
       {/* Wide screens: totals and filters stay pinned on the left while the list scrolls. */}
       <div className="grid gap-6 xl:grid-cols-[300px_minmax(0,1fr)] xl:items-start">
@@ -161,15 +174,40 @@ export function TransactionsView() {
               <div className="card divide-y divide-slate-50">
                 {txs.map((t) => {
                   const cat = getCategoryConfig(t.category, t.type);
+                  const extra = bankSummary(t, accounts);
+                  const details = bankDetailRows(t, accounts);
+                  const open = openId === t.id && details.length > 0;
+                  const subtitle = [
+                    t.category,
+                    ...(extra.length ? extra : t.bankTxnId ? ['from bank'] : []),
+                    t.notes,
+                  ].filter(Boolean).join(' · ');
                   return (
-                    <div key={t.id} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50/60 group transition-colors">
+                    <div key={t.id}>
+                    <div className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50/60 group transition-colors">
                       <div className="w-9 h-9 rounded-xl flex items-center justify-center text-lg flex-shrink-0" style={{ backgroundColor: cat.color + '20' }}>
                         {cat.icon}
                       </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="text-sm font-medium text-slate-800 truncate">{t.name}</div>
-                        <div className="text-xs text-slate-400">{t.category}{t.bankTxnId ? ' · from bank' : ''}{t.notes ? ` · ${t.notes}` : ''}</div>
-                      </div>
+                      {details.length > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => setOpenId(open ? null : t.id)}
+                          aria-expanded={open}
+                          title={open ? 'Hide bank details' : 'Show bank details'}
+                          className="flex-1 min-w-0 text-left"
+                        >
+                          <div className="text-sm font-medium text-slate-800 truncate flex items-center gap-1">
+                            <span className="truncate">{t.name}</span>
+                            <ChevronDown className={cn('w-3.5 h-3.5 shrink-0 text-slate-400 transition-transform', open && 'rotate-180')} aria-hidden />
+                          </div>
+                          <div className="text-xs text-slate-400 truncate">{subtitle}</div>
+                        </button>
+                      ) : (
+                        <div className="flex-1 min-w-0">
+                          <div className="text-sm font-medium text-slate-800 truncate">{t.name}</div>
+                          <div className="text-xs text-slate-400 truncate">{subtitle}</div>
+                        </div>
+                      )}
                       <span className={`text-sm font-semibold ${t.type === 'income' ? 'text-emerald-600' : 'text-slate-700'}`}>
                         {t.type === 'income' ? '+' : '−'}{fmt.currency(t.amount)}
                       </span>
@@ -177,6 +215,8 @@ export function TransactionsView() {
                         <button onClick={() => setEditing(t)} aria-label="Edit transaction" title="Edit transaction" className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">✏️</button>
                         <button onClick={() => handleDelete(t.id)} aria-label="Delete transaction" title="Delete transaction" className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors">🗑️</button>
                       </div>
+                    </div>
+                    {open && <BankDetailsList rows={details} className="px-4 pb-3 sm:pl-16" />}
                     </div>
                   );
                 })}
@@ -193,6 +233,12 @@ export function TransactionsView() {
 
       {(showForm || editing) && (
         <Modal title={editing ? 'Edit Transaction' : 'Add Transaction'} onClose={() => { setShowForm(false); setEditing(null); }}>
+          {editing && bankDetailRows(editing, accounts).length > 0 && (
+            <div className="mb-4 rounded-xl bg-muted/50 p-3">
+              <div className="eyebrow mb-2">From your bank</div>
+              <BankDetailsList rows={bankDetailRows(editing, accounts)} />
+            </div>
+          )}
           <TransactionForm initialValues={editing} onSave={handleSave} onCancel={() => { setShowForm(false); setEditing(null); }} />
         </Modal>
       )}
@@ -202,5 +248,19 @@ export function TransactionsView() {
         </Modal>
       )}
     </div>
+  );
+}
+
+/** What the bank sent beyond name and amount, as a small label/value list. */
+function BankDetailsList({ rows, className }) {
+  return (
+    <dl className={cn('grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs', className)}>
+      {rows.map(([label, value]) => (
+        <div key={label} className="contents">
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className="text-foreground break-words">{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
