@@ -83,7 +83,7 @@ withDb('sign-up and sign-in', () => {
 
     const admin = await call('signup', { email: 'owner@example.com', username: 'owner', password: 'longenough1' });
     expect(admin.status).toBe(200);
-    expect(admin.body.account).toEqual({ email: 'owner@example.com', username: 'owner', role: 'admin', sessionId: 'abc-123456' });
+    expect(admin.body.account).toEqual({ email: 'owner@example.com', username: 'owner', role: 'admin', sessionId: 'abc-123456', plaid: true });
     expect(admin.setCookie).toMatch(/HttpOnly; Secure; SameSite=Lax/);
 
     expect((await call('signup', { email: 'owner@example.com', username: 'owner2', password: 'longenough1' })).status).toBe(409);

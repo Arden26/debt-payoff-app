@@ -112,8 +112,12 @@ export function AuthProvider({ children }) {
   /** Called when the server says the session is gone (expired, signed out elsewhere). */
   const expired = useCallback(() => signedOut(), [signedOut]);
 
+  // Direct bank connections (Plaid) are only for accounts the server allows. A cached account
+  // from before this flag existed falls back to the admin role; the server enforces it anyway.
+  const canConnectBanks = Boolean(account && (account.plaid ?? account.role === 'admin'));
+
   return (
-    <AuthContext.Provider value={{ status, account, offline, login, signup, logout, expired, setUsername }}>
+    <AuthContext.Provider value={{ status, account, offline, canConnectBanks, login, signup, logout, expired, setUsername }}>
       {children}
     </AuthContext.Provider>
   );

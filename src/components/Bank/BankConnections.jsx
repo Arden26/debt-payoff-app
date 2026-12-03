@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { Landmark, RefreshCw, Loader2, Plus, ShieldCheck, AlertTriangle, Trash2 } from 'lucide-react';
+import { Landmark, RefreshCw, Loader2, Plus, ShieldCheck, AlertTriangle, Trash2, FileUp } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { useBank } from '../../hooks/useBank.jsx';
 import { fmt } from '../../utils/formatters.js';
 import { cn } from '../../lib/utils.js';
+import { Modal } from '../Shared/Modal.jsx';
+import { CSVImport } from '../Transactions/CSVImport.jsx';
 
 function ago(ts) {
   if (!ts) return 'not synced yet';
@@ -17,12 +19,71 @@ function ago(ts) {
 
 const TYPE_LABEL = { depository: 'Bank', credit: 'Card', loan: 'Loan', investment: 'Investments' };
 
-/** Settings → Banks: connect, reconnect, sync and disconnect banks (read-only via Plaid). */
+/**
+ * Settings → Banks: connect, reconnect, sync and disconnect banks (read-only via Plaid).
+ * Accounts without direct connections (Plaid costs the app owner per bank) import a CSV instead.
+ */
 export function BankConnections() {
   const { state } = useFinance();
-  const { connect, reconnect, remove, syncAll, syncOne, busy, error, clearError } = useBank();
+  const { canConnect, connect, reconnect, remove, syncAll, syncOne, busy, error, clearError } = useBank();
+  const [importing, setImporting] = useState(false);
   const links = state.bankLinks || [];
   const anyBusy = Object.keys(busy).length > 0;
+
+  if (!canConnect) {
+    return (
+      <section className="space-y-3">
+        <div className="px-1">
+          <h2 className="eyebrow !font-mono">Banks</h2>
+        </div>
+
+        <div className="card divide-y divide-border">
+          {/* A bank connected before direct connections were limited: it can only be disconnected. */}
+          {links.map((link) => (
+            <div key={link.itemId} className="p-4 flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-muted text-muted-foreground flex items-center justify-center shrink-0">
+                <Landmark className="w-[18px] h-[18px]" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-semibold text-foreground truncate">{link.institution}</div>
+                <div className="text-xs text-muted-foreground">No longer syncing. Transactions already brought in stay.</div>
+              </div>
+              <DisconnectButton name={link.institution} onConfirm={() => remove(link.itemId)} />
+            </div>
+          ))}
+
+          <div className="p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+            <div className="flex items-start gap-3 flex-1 min-w-0">
+              <FileUp className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+              <p className="text-xs text-muted-foreground">
+                Add your bank’s transactions with a CSV file. Download one from your bank’s website or app
+                (often under Statements or Export), then import it here or from Activity.
+              </p>
+            </div>
+            <button onClick={() => setImporting(true)} className="btn-primary text-sm shrink-0 flex items-center justify-center gap-1.5">
+              <FileUp className="w-4 h-4" /> Import a CSV
+            </button>
+          </div>
+        </div>
+
+        {state.settings.reviewBankIncome && <IncomeReviewSwitch />}
+
+        {error && (
+          <div role="alert" className="flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs text-foreground">
+            <AlertTriangle className="w-4 h-4 text-destructive shrink-0" />
+            <span className="flex-1">{error}</span>
+            <button onClick={clearError} className="text-muted-foreground hover:text-foreground">Dismiss</button>
+          </div>
+        )}
+
+        {importing && (
+          <Modal title="Import CSV" size="lg" onClose={() => setImporting(false)}>
+            <CSVImport onClose={() => setImporting(false)} />
+          </Modal>
+        )}
+      </section>
+    );
+  }
 
   return (
     <section className="space-y-3">
