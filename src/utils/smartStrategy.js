@@ -146,9 +146,15 @@ export function analyzeFinances(state) {
   };
 }
 
-export function generatePersonalizedPlan(state) {
+/**
+ * Where spare money should go: urgent goals, then high-interest debt, then other goals and debt.
+ * `override` lets a caller supply the numbers it already shows ({ avgMonthlyIncome, totalNeeds,
+ * totalWants, wantsBreakdown, currentDebt }) so this matches the rest of that page. currentDebt is
+ * what already goes to debt each month (defaults to the minimums).
+ */
+export function generatePersonalizedPlan(state, override) {
   const { debts, savingsGoals } = state;
-  const analysis = analyzeFinances(state);
+  const analysis = override ?? analyzeFinances(state);
   const { avgMonthlyIncome, totalNeeds, totalWants } = analysis;
 
   if (avgMonthlyIncome <= 0) return null;
@@ -167,8 +173,9 @@ export function generatePersonalizedPlan(state) {
 
   const totalMins = activeDebts.reduce((s, d) => s + d.minPayment, 0);
 
-  // Disposable = income - needs - recurring wants - debt minimums
-  const disposable = avgMonthlyIncome - totalNeeds - totalWants - totalMins;
+  // Disposable = income - needs - wants - what already goes to debt (at least the minimums)
+  const debtOut = Math.max(totalMins, override?.currentDebt ?? 0);
+  const disposable = avgMonthlyIncome - totalNeeds - totalWants - debtOut;
 
   // Active goals sorted by urgency (closest deadline first)
   const today = new Date();
@@ -223,7 +230,7 @@ export function generatePersonalizedPlan(state) {
     // formula — that formula ignored the other debts' minimums and the
     // snowball effect as they pay off, and could disagree with the numbers
     // shown everywhere else for the same strategy/payment.
-    const simBudget = totalMins + amount;
+    const simBudget = debtOut + amount;
     const sim = simulatePayoff(activeDebts, simBudget, STRATEGIES.AVALANCHE);
     const payoffEntry = sim?.debtPayoffOrder.find((d) => d.id === topDebt.id);
     const monthsToPayoff = payoffEntry ? payoffEntry.month : null;

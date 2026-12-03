@@ -87,6 +87,8 @@ export function detectRecurring(transactions, recurringItems = [], today = new D
   const groups = new Map();
   for (const t of transactions || []) {
     if (t.type !== 'expense' || !t.date || t.date < cutoff || !(t.amount > 0)) continue;
+    // Debt payments are already tracked on Debt payoff (due day and reminders).
+    if (t.category === 'Debt Payment' || t.debtId) continue;
     const key = normalizeMerchant(t.name);
     if (!key || tracked.has(key)) continue;
     if (!groups.has(key)) groups.set(key, []);
