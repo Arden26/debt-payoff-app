@@ -7,6 +7,15 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-03-split-five',
+    date: '2026-12-03',
+    title: 'Split calculator: rounded to $5',
+    items: [
+      'Each category now gets a round amount in steps of $5, and the total never goes over what you typed.',
+      'Anything under $5 that can’t be shared out shows as Leftover at the bottom of each breakdown.',
+    ],
+  },
+  {
     id: '2026-12-03-split-debt',
     date: '2026-12-03',
     title: 'Split calculator: new percentages and a Debt slice',

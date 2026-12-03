@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { PageHeader } from '../ui/layout.jsx';
 import { fmt } from '../../utils/formatters.js';
-import { BREAKDOWNS, parseAmount, splitAmount } from '../../utils/splitCalc.js';
+import { BREAKDOWNS, SPLIT_STEP, parseAmount, splitAmount } from '../../utils/splitCalc.js';
 import { cn } from '../../lib/utils.js';
 
 const DOT = {
@@ -24,7 +24,7 @@ export function SplitView() {
     <div className="space-y-6">
       <PageHeader
         title="Split calculator"
-        subtitle="Type an amount to see how each budget breakdown splits it. Nothing is saved."
+        subtitle={`Type an amount to see how each budget breakdown splits it, in steps of $${SPLIT_STEP}. Nothing is saved.`}
       />
 
       <div className="card p-5">
@@ -46,7 +46,7 @@ export function SplitView() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
         {BREAKDOWNS.map((b) => {
-          const parts = splitAmount(amount, b.shares);
+          const { parts, leftover } = splitAmount(amount, b.shares);
           return (
             <section key={b.id} className="card p-5 flex flex-col gap-4" aria-label={`${b.label} breakdown`}>
               <h3 className="font-display text-lg leading-tight tracking-tight text-foreground">{b.label}</h3>
@@ -67,11 +67,17 @@ export function SplitView() {
                       'ml-auto font-semibold tabular-nums',
                       p.percent === 0 ? 'text-muted-foreground' : 'text-foreground'
                     )}>
-                      {fmt.currencyExact(p.amount)}
+                      {fmt.currency(p.amount)}
                     </span>
                   </li>
                 ))}
               </ul>
+
+              <div className="mt-auto pt-3 border-t border-border flex items-center gap-2 text-sm">
+                <span className="w-2 h-2 rounded-full shrink-0 border border-muted-foreground/60" />
+                <span className="text-muted-foreground">Leftover</span>
+                <span className="ml-auto tabular-nums text-muted-foreground">{fmt.currencyExact(leftover)}</span>
+              </div>
             </section>
           );
         })}
