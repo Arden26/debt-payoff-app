@@ -9,6 +9,7 @@ const DOT = {
   income: 'bg-income',
   attention: 'bg-attention',
   primary: 'bg-primary',
+  debt: 'bg-plum-400',
 };
 
 /**

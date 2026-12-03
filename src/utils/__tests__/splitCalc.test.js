@@ -12,10 +12,10 @@ describe('split calculator', () => {
   });
 
   it('splits by each breakdown', () => {
-    expect(amounts(splitAmount(1000, byId('ideal')))).toEqual({ bills: 500, savings: 200, shopping: 150, everyday: 150 });
-    expect(amounts(splitAmount(1000, byId('conservative')))).toEqual({ bills: 700, savings: 100, shopping: 100, everyday: 100 });
-    expect(amounts(splitAmount(1000, byId('reconstruction')))).toEqual({ bills: 500, savings: 300, shopping: 100, everyday: 100 });
-    expect(amounts(splitAmount(1000, byId('emergency')))).toEqual({ bills: 800, savings: 100, shopping: 0, everyday: 100 });
+    expect(amounts(splitAmount(1000, byId('ideal')))).toEqual({ bills: 500, savings: 150, shopping: 100, everyday: 150, debt: 100 });
+    expect(amounts(splitAmount(1000, byId('conservative')))).toEqual({ bills: 600, savings: 150, shopping: 100, everyday: 150, debt: 0 });
+    expect(amounts(splitAmount(1000, byId('reconstruction')))).toEqual({ bills: 500, savings: 200, shopping: 50, everyday: 100, debt: 150 });
+    expect(amounts(splitAmount(1000, byId('emergency')))).toEqual({ bills: 800, savings: 0, shopping: 0, everyday: 200, debt: 0 });
   });
 
   it('parts always add back up to the amount, to the cent', () => {
@@ -29,7 +29,8 @@ describe('split calculator', () => {
   });
 
   it('never gives money to a 0% category', () => {
-    expect(amounts(splitAmount(0.07, byId('emergency'))).shopping).toBe(0);
+    const e = amounts(splitAmount(0.07, byId('emergency')));
+    expect([e.savings, e.shopping, e.debt]).toEqual([0, 0, 0]);
   });
 
   it('reads typed amounts', () => {
