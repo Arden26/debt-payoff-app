@@ -7,6 +7,18 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-03-suggested-limits',
+    date: '2026-12-03',
+    title: 'Suggested budget limits',
+    items: [
+      'Budget now suggests a limit for each category from what you’ve actually spent over the last 3 months, with the reason next to each one.',
+      'Bills are covered in full. Shopping and day-to-day are trimmed toward your plan from What you can afford, by no more than 25% at a time.',
+      'Tick the ones you want and confirm to replace your current limits. Nothing changes until you do.',
+      'Ways to cut costs: subscriptions, places you buy from often, spending that’s climbing, and what the money you free up does to your debt.',
+      'One button adds the money the new limits free up to your extra debt payment.',
+    ],
+  },
+  {
     id: '2026-12-03-category-suggestions',
     date: '2026-12-03',
     title: 'Spot transactions in the wrong category',
