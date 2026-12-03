@@ -7,6 +7,15 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-03-split-debt',
+    date: '2026-12-03',
+    title: 'Split calculator: new percentages and a Debt slice',
+    items: [
+      'A new Debt category for extra debt payments, on top of the minimums in Bills.',
+      'Ideal 50/15/10/15/10, Conservative 60/15/10/15/0, Reconstruction 50/20/5/10/15 and Emergency 80/0/0/20/0 (Bills / Savings / Shopping / Day-to-day / Debt).',
+    ],
+  },
+  {
     id: '2026-12-03-split',
     date: '2026-12-03',
     title: 'Split calculator',

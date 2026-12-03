@@ -8,14 +8,15 @@ export const SPLIT_CATEGORIES = [
   { id: 'savings',  label: 'Savings',              tone: 'income' },
   { id: 'shopping', label: 'Shopping',             tone: 'attention' },
   { id: 'everyday', label: 'Day-to-day expenses',  tone: 'primary' },
+  { id: 'debt',     label: 'Debt',                 tone: 'debt' },
 ];
 
-/** Percentages per category. Each breakdown adds up to 100. */
+/** Percentages per category. Each breakdown adds up to 100. Debt is extra debt payments, on top of minimums in Bills. */
 export const BREAKDOWNS = [
-  { id: 'ideal',          label: 'Ideal',          shares: { bills: 50, savings: 20, shopping: 15, everyday: 15 } },
-  { id: 'conservative',   label: 'Conservative',   shares: { bills: 70, savings: 10, shopping: 10, everyday: 10 } },
-  { id: 'reconstruction', label: 'Reconstruction', shares: { bills: 50, savings: 30, shopping: 10, everyday: 10 } },
-  { id: 'emergency',      label: 'Emergency',      shares: { bills: 80, savings: 10, shopping: 0,  everyday: 10 } },
+  { id: 'ideal',          label: 'Ideal',          shares: { bills: 50, savings: 15, shopping: 10, everyday: 15, debt: 10 } },
+  { id: 'conservative',   label: 'Conservative',   shares: { bills: 60, savings: 15, shopping: 10, everyday: 15, debt: 0 } },
+  { id: 'reconstruction', label: 'Reconstruction', shares: { bills: 50, savings: 20, shopping: 5,  everyday: 10, debt: 15 } },
+  { id: 'emergency',      label: 'Emergency',      shares: { bills: 80, savings: 0,  shopping: 0,  everyday: 20, debt: 0 } },
 ];
 
 /** Reads a typed amount like "$1,250.50" as a number of dollars, or 0 if it isn't one. */
