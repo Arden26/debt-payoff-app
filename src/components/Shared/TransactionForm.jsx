@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { buildMerchantMemory, recallCategory } from '../../utils/insights.js';
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../../utils/categoryConfig.js';
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, getCategoryConfig } from '../../utils/categoryConfig.js';
+import { buildCategoryHistory, suggestCategory } from '../../utils/categorySuggest.js';
 import { todayISO } from '../../utils/formatters.js';
 import { DEBT_CATEGORY, matchDebt } from '../../utils/debtLink.js';
 
@@ -33,6 +34,14 @@ export function TransactionForm({ initialValues, onSave, onCancel }) {
       return next;
     });
   };
+
+  // Suggested category from the name, notes and any bank details (offline, see categorySuggest.js).
+  const history = useMemo(() => buildCategoryHistory(state.transactions), [state.transactions]);
+  const suggestion = useMemo(() => {
+    if (!values.name.trim()) return null;
+    const s = suggestCategory(values, { history, debts: state.debts });
+    return s && s.confidence >= 0.45 && s.category !== values.category ? s : null;
+  }, [values, history, state.debts]);
 
   const cats = values.type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
   const isDebt = values.type === 'expense' && values.category === DEBT_CATEGORY;
@@ -99,6 +108,21 @@ export function TransactionForm({ initialValues, onSave, onCancel }) {
 
         <div className="col-span-2">
           <label className="label">Category</label>
+          {suggestion && (
+            <div className="mb-2 flex items-center gap-2 rounded-xl bg-muted/50 px-3 py-2 text-xs">
+              <span className="flex-1 min-w-0 text-muted-foreground">
+                Looks like <span className="font-semibold text-foreground">{getCategoryConfig(suggestion.category, values.type).icon} {suggestion.category}</span>
+                <span className="block truncate">{suggestion.reasons[0]}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => { categoryTouched.current = true; setValues((v) => ({ ...v, category: suggestion.category })); }}
+                className="btn-secondary !py-1 !px-3 text-xs shrink-0"
+              >
+                Use it
+              </button>
+            </div>
+          )}
           <div className="grid grid-cols-3 gap-1.5">
             {cats.map((c) => (
               <button

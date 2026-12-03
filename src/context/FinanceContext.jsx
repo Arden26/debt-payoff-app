@@ -74,6 +74,28 @@ export function reducer(state, action) {
       });
       return { ...state, debts, transactions: state.transactions.map((t) => (t.id === txn.id ? txn : t)) };
     }
+    // Category suggestions (see utils/categorySuggest.js): accept for a group of transactions.
+    // Marked as your own choice, so syncs and the suggestions learn from it. Moving history into
+    // or out of Debt Payment links it to its debt without changing the balance, like an import.
+    case 'RECATEGORIZE': {
+      const ids = new Set(action.ids || []);
+      if (!ids.size || !action.category) return state;
+      let debts = state.debts;
+      const transactions = state.transactions.map((t) => {
+        if (!ids.has(t.id) || t.category === action.category) return t;
+        debts = reversePayment(debts, t);
+        const { debtId, ...rest } = t; // eslint-disable-line no-unused-vars
+        const res = applyPayment(debts, { ...rest, category: action.category, categoryEdited: true, categoryConfirmed: true }, { apply: false });
+        debts = res.debts;
+        return res.txn;
+      });
+      return { ...state, debts, transactions };
+    }
+    // "Keep": the category is right, stop suggesting a change.
+    case 'CONFIRM_CATEGORY': {
+      const ids = new Set(action.ids || []);
+      return { ...state, transactions: state.transactions.map((t) => (ids.has(t.id) ? { ...t, categoryConfirmed: true } : t)) };
+    }
     case 'DELETE_TRANSACTION': {
       const old = state.transactions.find((t) => t.id === action.id);
       return {

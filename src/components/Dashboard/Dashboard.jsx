@@ -2,7 +2,8 @@ import { useMemo, useRef, useEffect } from 'react';
 import { Chart, BarController, BarElement, CategoryScale, LinearScale, Tooltip, Legend } from 'chart.js';
 import { Plus, ArrowRight, ChevronRight } from 'lucide-react';
 import { useFinance, useSelectors } from '../../context/FinanceContext.jsx';
-import { fmt, monthISO } from '../../utils/formatters.js';
+import { fmt, monthISO, addDays, toISODate } from '../../utils/formatters.js';
+import { findCategoryFixes } from '../../utils/categorySuggest.js';
 import { getCategoryConfig } from '../../utils/categoryConfig.js';
 import { Card, CardContent } from '../ui/card.jsx';
 import { Button } from '../ui/button.jsx';
@@ -35,6 +36,11 @@ export function Dashboard({ onNavigate, onQuickAdd }) {
   // Bills, subscriptions, debt due days and savings deadlines — the same list the
   // reminder notifications use, so this always matches what you'd be notified about.
   const upcoming = useMemo(() => getUpcomingReminders(state, { withinDays: 14 }), [state]);
+  // Only recent ones here (last 30 days); Activity → To review shows the full year.
+  const categoryFixes = useMemo(
+    () => findCategoryFixes(state.transactions, { debts: state.debts, since: addDays(toISODate(new Date()), -30) }),
+    [state.transactions, state.debts]
+  );
 
   const recent = [...state.transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
 
@@ -67,6 +73,14 @@ export function Dashboard({ onNavigate, onQuickAdd }) {
       key: 'bank-deposits',
       title: '🏦 Bank deposits to check',
       detail: `${state.bankInbox.length} deposit${state.bankInbox.length !== 1 ? 's' : ''} waiting: income or not?`,
+      badge: 'To review',
+      go: 'transactions',
+      review: true,
+    }] : []),
+    ...(categoryFixes.length > 0 ? [{
+      key: 'category-fixes',
+      title: '🏷️ Categories to check',
+      detail: `${categoryFixes.length} recent merchant${categoryFixes.length !== 1 ? 's' : ''} look${categoryFixes.length === 1 ? 's' : ''} like the wrong category`,
       badge: 'To review',
       go: 'transactions',
       review: true,

@@ -7,6 +7,8 @@ import { EmptyState } from '../Shared/EmptyState.jsx';
 import { PageHeader, StatTile, MonthStepper } from '../ui/layout.jsx';
 import { ReviewPanel } from './ReviewPanel.jsx';
 import { findDuplicates } from '../../utils/cleanup.js';
+import { findCategoryFixes, REVIEW_DAYS } from '../../utils/categorySuggest.js';
+import { addDays, toISODate } from '../../utils/formatters.js';
 import { cn } from '../../lib/utils.js';
 import { fmt, monthISO } from '../../utils/formatters.js';
 import { getCategoryConfig, EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../../utils/categoryConfig.js';
@@ -28,7 +30,11 @@ export function TransactionsView() {
     () => findDuplicates(state.transactions, state.settings.keptDuplicates),
     [state.transactions, state.settings.keptDuplicates]
   );
-  const reviewCount = (state.bankInbox?.length || 0) + duplicates.length;
+  const categoryFixes = useMemo(
+    () => findCategoryFixes(state.transactions, { debts: state.debts, since: addDays(toISODate(new Date()), -REVIEW_DAYS) }),
+    [state.transactions, state.debts]
+  );
+  const reviewCount = (state.bankInbox?.length || 0) + duplicates.length + categoryFixes.length;
   const [showImport, setShowImport] = useState(false);
   const [editing, setEditing] = useState(null);
   const [filter, setFilter] = useState({ month: monthISO(new Date()), type: 'all', category: 'All', search: '' });
@@ -113,7 +119,7 @@ export function TransactionsView() {
         ))}
       </div>
 
-      {view === 'review' ? <div className="max-w-3xl"><ReviewPanel duplicates={duplicates} /></div> : (
+      {view === 'review' ? <div className="max-w-3xl"><ReviewPanel duplicates={duplicates} categoryFixes={categoryFixes} /></div> : (
       <>
       {/* Wide screens: totals and filters stay pinned on the left while the list scrolls. */}
       <div className="grid gap-6 xl:grid-cols-[300px_minmax(0,1fr)] xl:items-start">
