@@ -10,6 +10,8 @@
  *   request, so a code typed into the browser no longer grants access to anything.
  */
 
+import { plaidAllowed } from './plaid.js';
+
 export const COOKIE = 'fos_session';
 export const SESSION_DAYS = 60;
 const PBKDF2_ITERATIONS = 100000;
@@ -207,4 +209,11 @@ export async function canSignUp(db, env, email) {
   return Boolean(row);
 }
 
-export const publicAccount = (a) => ({ email: a.email, username: a.username ?? null, role: a.role, sessionId: a.sessionId });
+/** What the browser learns about the signed-in account. `plaid`: may connect banks directly. */
+export const publicAccount = (a, env = {}) => ({
+  email: a.email,
+  username: a.username ?? null,
+  role: a.role,
+  sessionId: a.sessionId,
+  plaid: plaidAllowed(env, a),
+});

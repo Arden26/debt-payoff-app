@@ -26,6 +26,27 @@ export function plaidConfigured(env) {
   return Boolean(env.PLAID_CLIENT_ID && env.PLAID_SECRET && plaidEnv(env));
 }
 
+/**
+ * Plaid charges the app owner for every connected bank, so direct bank connections are limited
+ * to the admin account (ADMIN_EMAIL) plus any emails listed in PLAID_ALLOWED_EMAILS
+ * (comma-separated). Everyone else adds bank data by importing a CSV from their bank.
+ */
+export function plaidAllowedEmails(env) {
+  return String(env.PLAID_ALLOWED_EMAILS || '')
+    .split(/[\s,;]+/)
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+export function plaidAllowed(env, account) {
+  if (!account) return false;
+  if (account.role === 'admin') return true;
+  const email = String(account.email || '').trim().toLowerCase();
+  if (!email) return false;
+  if (env.ADMIN_EMAIL && String(env.ADMIN_EMAIL).trim().toLowerCase() === email) return true;
+  return plaidAllowedEmails(env).includes(email);
+}
+
 export class PlaidError extends Error {
   constructor(body, status) {
     super(body?.error_message || `Plaid HTTP ${status}`);

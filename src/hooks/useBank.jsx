@@ -31,6 +31,7 @@ function loadPlaid() {
 
 const MESSAGES = {
   not_configured: 'Bank connections aren’t set up on the server yet.',
+  plaid_not_allowed: 'Direct bank connections aren’t available on this account. Import a CSV from your bank instead.',
   item_limit: 'You’ve reached the 10-bank limit of the free Plaid plan.',
   offline: 'Can’t reach Plaid. Check your connection and try again.',
   busy: 'Plaid is busy. Try again in a minute.',
@@ -40,7 +41,7 @@ const BankContext = createContext(null);
 
 export function BankProvider({ children }) {
   const { state, dispatch, synced } = useFinance();
-  const { expired } = useAuth();
+  const { expired, canConnectBanks } = useAuth();
   const stateRef = useRef(state);
   stateRef.current = state;
   const running = useRef(new Set());
@@ -129,9 +130,10 @@ export function BankProvider({ children }) {
   }, [api, dispatch]);
 
   const syncAll = useCallback(async ({ force = false } = {}) => {
+    if (!canConnectBanks) return; // the server would refuse; don't ask Plaid on every visit
     const links = stateRef.current.bankLinks.filter((l) => force ? l.status !== 'relink' : linkNeedsSync(l));
     for (const l of links) await syncOne(l.itemId); // one at a time: gentle on Plaid's rate limits
-  }, [syncOne]);
+  }, [syncOne, canConnectBanks]);
 
   /** Open Plaid Link. mode 'connect' adds a bank; 'reconnect' repairs an existing one. */
   const openLink = useCallback(async ({ linkToken, itemId, receivedRedirectUri }) => {
@@ -217,7 +219,7 @@ export function BankProvider({ children }) {
   }, [synced, syncAll]);
 
   return (
-    <BankContext.Provider value={{ connect, reconnect, remove, syncAll, syncOne, busy, error, clearError: () => setError(null) }}>
+    <BankContext.Provider value={{ canConnect: canConnectBanks, connect, reconnect, remove, syncAll, syncOne, busy, error, clearError: () => setError(null) }}>
       {children}
     </BankContext.Provider>
   );

@@ -7,11 +7,15 @@
  *   sync        { itemId, cursor, liabilities? } → { added, modified, removed, accounts, nextCursor, hasMore, liabilities? }
  *   remove      { itemId }                   → { ok }
  *
+ * Only accounts allowed by plaidAllowed() (the admin, plus PLAID_ALLOWED_EMAILS) can connect or
+ * sync banks; everyone else gets 403 { error: 'plaid_not_allowed' } and imports CSVs instead.
+ * Anyone can still `remove` a connection they already have, since that only stops costs.
+ *
  * Needs secrets PLAID_CLIENT_ID, PLAID_SECRET, PLAID_ENV (sandbox | production) and the
  * USAGE_DB D1 binding. Access tokens are stored encrypted and never sent to the browser.
  */
 import {
-  plaidConfigured, plaidEnv, plaidCall, PlaidError, RELINK_CODES, MAX_ITEMS_PER_SCOPE,
+  plaidConfigured, plaidEnv, plaidAllowed, plaidCall, PlaidError, RELINK_CODES, MAX_ITEMS_PER_SCOPE,
   encryptToken, decryptToken, plaidScope, ensureSchema, countItems, saveItem, getItem, deleteItem,
   syncTransactions, pickLiabilities,
 } from '../../server/plaid.js';
@@ -45,6 +49,7 @@ function plaidFailure(err) {
 
 export async function onRequestPost({ request, env, data: ctx }) {
   if (!plaidConfigured(env) || !env.USAGE_DB) return json({ error: 'not_configured' }, 503);
+  const allowed = plaidAllowed(env, ctx.account);
 
   const text = await request.text();
   if (text.length > MAX_BODY) return json({ error: 'too_large' }, 413);
@@ -52,6 +57,8 @@ export async function onRequestPost({ request, env, data: ctx }) {
   try { body = JSON.parse(text); } catch { return json({ error: 'bad_json' }, 400); }
 
   const { action } = body || {};
+  // Checked before anything reaches Plaid, so a blocked account can't create billable items.
+  if (!allowed && action !== 'remove') return json({ error: 'plaid_not_allowed' }, 403);
   const sessionId = ctx.account.sessionId;
   if (typeof sessionId !== 'string' || sessionId.length < 6 || sessionId.length > 128) {
     return json({ error: 'bad_session' }, 400);

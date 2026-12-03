@@ -32,7 +32,7 @@ export async function onRequest({ request, env, params }) {
 
   if (action === 'me') {
     const account = await accountFromRequest(db, request);
-    return account ? json({ account: publicAccount(account) }) : json({ error: 'auth' }, 401);
+    return account ? json({ account: publicAccount(account, env) }) : json({ error: 'auth' }, 401);
   }
 
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
@@ -53,7 +53,7 @@ export async function onRequest({ request, env, params }) {
         return json({ error: 'username_taken' }, 409);
       }
     }
-    return json({ account: publicAccount({ ...account, username }) });
+    return json({ account: publicAccount({ ...account, username }, env) });
   }
 
   if (action === 'logout') {
@@ -83,7 +83,7 @@ export async function onRequest({ request, env, params }) {
     }
     const token = await createSession(db, user.id);
     return json({
-      account: publicAccount({ email: user.email, username: user.username, role: user.role, sessionId: user.session_id }),
+      account: publicAccount({ email: user.email, username: user.username, role: user.role, sessionId: user.session_id }, env),
     }, 200, sessionCookie(token));
   }
 
@@ -117,7 +117,7 @@ export async function onRequest({ request, env, params }) {
     }
     await db.prepare('DELETE FROM invites WHERE email = ?1').bind(email).run();
     const token = await createSession(db, id);
-    return json({ account: { email, username, role: admin ? 'admin' : 'user', sessionId: spaceId } }, 200, sessionCookie(token));
+    return json({ account: publicAccount({ email, username, role: admin ? 'admin' : 'user', sessionId: spaceId }, env) }, 200, sessionCookie(token));
   }
 
   return json({ error: 'not_found' }, 404);
