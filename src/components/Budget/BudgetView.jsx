@@ -37,8 +37,11 @@ export function BudgetView() {
     setEditingLimit(null);
   };
 
-  const left = totalBudget - totalSpent;
-  const usedPct = totalBudget > 0 ? (totalSpent / totalBudget) * 100 : 0;
+  // Compare like with like: only spending in categories that have a limit counts against the budget.
+  const spentBudgeted = state.budgetCategories.reduce((s, c) => s + (limits[c.name].limit > 0 ? spentByCategory[c.name] || 0 : 0), 0);
+  const spentUnbudgeted = totalSpent - spentBudgeted;
+  const left = totalBudget - spentBudgeted;
+  const usedPct = totalBudget > 0 ? (spentBudgeted / totalBudget) * 100 : 0;
   // Categories with a limit or spending first, so the grid leads with what matters.
   const categories = [...state.budgetCategories].sort((a, b) => {
     const score = (c) => (limits[c.name].limit > 0 ? 2 : 0) + ((spentByCategory[c.name] || 0) > 0 ? 1 : 0);
@@ -61,8 +64,13 @@ export function BudgetView() {
 
       {/* Overall */}
       <div className="grid gap-3 grid-cols-3">
-        <StatTile label="Spent" value={fmt.currency(totalSpent)} tone="expense" />
-        <StatTile label="Budget" value={totalBudget > 0 ? fmt.currency(totalBudget) : '—'} sub={totalBudget > 0 ? null : 'no limits set'} tone="primary" />
+        <StatTile
+          label="Spent"
+          value={fmt.currency(totalSpent)}
+          sub={spentUnbudgeted > 0.5 && totalBudget > 0 ? `${fmt.currency(spentUnbudgeted)} no limit` : 'this month'}
+          tone="expense"
+        />
+        <StatTile label="Limits" value={totalBudget > 0 ? fmt.currency(totalBudget) : '—'} sub={totalBudget > 0 ? 'you’ve set' : 'none set yet'} tone="primary" />
         <StatTile
           label={left >= 0 ? 'Left' : 'Over'}
           value={totalBudget > 0 ? fmt.currency(Math.abs(left)) : '—'}
@@ -74,7 +82,7 @@ export function BudgetView() {
       {totalBudget > 0 && (
         <div className="h-2.5 bg-muted rounded-full overflow-hidden -mt-2">
           <div
-            className={`h-full rounded-full transition-all duration-700 ${totalSpent > totalBudget ? 'bg-destructive' : 'bg-primary'}`}
+            className={`h-full rounded-full transition-all duration-700 ${spentBudgeted > totalBudget ? 'bg-destructive' : 'bg-primary'}`}
             style={{ width: `${Math.min(100, usedPct)}%` }}
           />
         </div>

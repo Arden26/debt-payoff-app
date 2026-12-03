@@ -133,12 +133,12 @@ export function TransactionsView() {
           onChange={(e) => setFilter((f) => ({ ...f, search: e.target.value }))}
         />
         <select className="input w-auto xl:w-full text-sm py-1.5" value={filter.type} onChange={(e) => setFilter((f) => ({ ...f, type: e.target.value }))}>
-          <option value="all">All Types</option>
+          <option value="all">Income and expenses</option>
           <option value="income">Income</option>
           <option value="expense">Expenses</option>
         </select>
         <select className="input w-auto xl:w-full text-sm py-1.5" value={filter.category} onChange={(e) => setFilter((f) => ({ ...f, category: e.target.value }))}>
-          {ALL_CATS.map((c) => <option key={c}>{c}</option>)}
+          {ALL_CATS.map((c) => <option key={c} value={c}>{c === 'All' ? 'All categories' : c}</option>)}
         </select>
       </div>
 
