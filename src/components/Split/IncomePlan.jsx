@@ -79,11 +79,11 @@ function DebtMeters({ health }) {
   return (
     <div className="space-y-4">
       <Meter
-        label="Debt payments each month"
+        label={health.logged ? 'You pay toward debt each month' : 'Debt payments each month'}
         now={health.payments}
         max={health.maxPayments}
         ok={health.paymentsOk}
-        note={`Healthy for you · standard rule ${fmt.currency(health.outerPayments)}`}
+        note={`${health.logged ? 'From your logged payments' : 'Minimums + extra'} · minimums ${fmt.currency(health.minimums)} · standard rule ${fmt.currency(health.outerPayments)}`}
       />
       <Meter
         label="Total debt owed"
@@ -168,12 +168,14 @@ export function IncomePlan() {
                       const spent = p.spend[part.id] ?? 0;
                       const over = spent > part.amount + 0.5 && part.id !== 'savings' && part.id !== 'debt';
                       return (
-                        <tr key={part.id} className={cn(part.percent === 0 && 'text-muted-foreground')}>
+                        <tr key={part.id} className={cn(part.percent === 0 && !part.required && 'text-muted-foreground')}>
                           <td className="py-1.5">
                             <span className="flex items-center gap-2 min-w-0">
                               <span className={cn('w-2 h-2 rounded-full shrink-0', SPLIT_DOT[part.tone])} />
                               <span className="truncate">{part.label}</span>
-                              <span className="text-xs text-muted-foreground tabular-nums">{part.percent}%</span>
+                              <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+                                {part.required > 0 ? `min + ${part.percent}%` : `${part.percent}%`}
+                              </span>
                             </span>
                           </td>
                           <td className="py-1.5 text-right tabular-nums">{fmt.currency(p.week.parts[i].amount)}</td>
@@ -187,15 +189,20 @@ export function IncomePlan() {
                       );
                     })}
                     <tr className="text-muted-foreground border-t border-border">
-                      <td className="pt-2.5">Leftover</td>
+                      <td className="pt-2.5">Not split <span className="text-xs">(under $5)</span></td>
                       <td className="pt-2.5 text-right tabular-nums">{fmt.currencyExact(p.week.leftover)}</td>
                       <td className="pt-2.5 pl-3 text-right tabular-nums">{fmt.currencyExact(p.month.leftover)}</td>
                       {p.hasSpending && <td />}
                     </tr>
                   </tbody>
                 </table>
-                {p.hasSpending && (
-                  <p className="text-[11px] text-muted-foreground">“You spend” is your monthly average over the same weeks. Red means it’s above the plan.</p>
+                <p className="text-[11px] text-muted-foreground">
+                  {p.month.required > 0 && <>Debt minimums ({fmt.currency(p.paid.minimums)} a month) come off the top because they’re due either way; the rest is split by the percentages. </>}
+                  Every row is a whole $5, so a few dollars stay unsplit.
+                  {p.hasSpending && ' “You spend” is your monthly average over the same weeks. Red means it’s above the plan.'}
+                </p>
+                {p.month.short > 0 && (
+                  <p className="text-xs text-expense">Your debt minimums are {fmt.currency(p.month.short)} a month more than this plans on.</p>
                 )}
               </CardContent>
             </Card>

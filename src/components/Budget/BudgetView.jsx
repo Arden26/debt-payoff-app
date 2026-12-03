@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { fmt, monthISO } from '../../utils/formatters.js';
 import { PageHeader, StatTile, MonthStepper } from '../ui/layout.jsx';
+import { effectiveBudgetLimit } from '../../utils/debtLink.js';
 
 export function BudgetView() {
   const { state, dispatch } = useFinance();
@@ -23,7 +24,12 @@ export function BudgetView() {
     return map;
   }, [state.transactions, month]);
 
-  const totalBudget = state.budgetCategories.reduce((s, c) => s + (c.limit || 0), 0);
+  // Debt Payment follows your debts (minimums + extra) until you set your own limit.
+  const limits = useMemo(
+    () => Object.fromEntries(state.budgetCategories.map((c) => [c.name, effectiveBudgetLimit(c, state)])),
+    [state.budgetCategories, state.debts, state.settings] // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const totalBudget = state.budgetCategories.reduce((s, c) => s + limits[c.name].limit, 0);
   const totalSpent = Object.values(spentByCategory).reduce((s, v) => s + v, 0);
 
   const saveLimit = (name, limit) => {
@@ -35,7 +41,7 @@ export function BudgetView() {
   const usedPct = totalBudget > 0 ? (totalSpent / totalBudget) * 100 : 0;
   // Categories with a limit or spending first, so the grid leads with what matters.
   const categories = [...state.budgetCategories].sort((a, b) => {
-    const score = (c) => ((c.limit || 0) > 0 ? 2 : 0) + ((spentByCategory[c.name] || 0) > 0 ? 1 : 0);
+    const score = (c) => (limits[c.name].limit > 0 ? 2 : 0) + ((spentByCategory[c.name] || 0) > 0 ? 1 : 0);
     return score(b) - score(a);
   });
 
@@ -78,9 +84,10 @@ export function BudgetView() {
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {categories.map((cat) => {
           const spent = spentByCategory[cat.name] || 0;
-          const limit = cat.limit || 0;
+          const { limit, auto } = limits[cat.name];
           const pct = limit > 0 ? Math.min(100, (spent / limit) * 100) : 0;
-          const isOver = limit > 0 && spent > limit;
+          // Paying more than your debts' minimums + extra is good, not overspending.
+          const isOver = limit > 0 && spent > limit && !auto;
           const hasSpending = spent > 0;
           const editing = editingLimit?.name === cat.name;
 
@@ -130,17 +137,18 @@ export function BudgetView() {
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className={isOver ? 'text-attention font-semibold' : 'text-muted-foreground'}>
                       {limit > 0
-                        ? isOver ? `${fmt.currency(spent - limit)} over` : `${fmt.currency(limit - spent)} left`
+                        ? isOver ? `${fmt.currency(spent - limit)} over`
+                          : spent > limit ? `${fmt.currency(spent - limit)} extra paid` : `${fmt.currency(limit - spent)} left`
                         : hasSpending ? 'No limit yet' : 'Nothing spent'}
                     </span>
                     <span className="flex items-center gap-1 text-muted-foreground">
-                      {limit > 0 && <span className="font-mono tabular-nums">of {fmt.currency(limit)}</span>}
+                      {limit > 0 && <span className="font-mono tabular-nums">of {fmt.currency(limit)}{auto ? ' (your debts)' : ''}</span>}
                       <button
                         onClick={() => setEditingLimit({ name: cat.name, limit: cat.limit })}
                         className="font-semibold hover:text-foreground px-2 py-1 -my-1 rounded-md hover:bg-muted transition-colors"
-                        aria-label={`${limit > 0 ? 'Edit' : 'Set'} ${cat.name} limit`}
+                        aria-label={`${limit > 0 && !auto ? 'Edit' : 'Set'} ${cat.name} limit`}
                       >
-                        {limit > 0 ? 'Edit' : 'Set limit'}
+                        {limit > 0 && !auto ? 'Edit' : 'Set limit'}
                       </button>
                     </span>
                   </div>

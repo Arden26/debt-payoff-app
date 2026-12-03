@@ -9,6 +9,8 @@ export const EXPENSE_CATEGORIES = [
   { name: 'Personal',      icon: '💆', color: '#A88BB0' },
   { name: 'Education',     icon: '📚', color: '#A3976A' },
   { name: 'Subscriptions', icon: '🔄', color: '#94A35C' },
+  { name: 'Debt Payment',  icon: '💳', color: '#9A7AB8' },
+  { name: 'Savings',       icon: '🏦', color: '#5E9C8F' },
   { name: 'Other',         icon: '📦', color: '#948A7C' },
 ];
 

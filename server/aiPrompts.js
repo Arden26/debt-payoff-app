@@ -8,7 +8,7 @@
 
 export const EXPENSE_CATEGORIES = [
   'Housing', 'Food', 'Transport', 'Entertainment', 'Healthcare', 'Shopping',
-  'Utilities', 'Personal', 'Education', 'Subscriptions', 'Other',
+  'Utilities', 'Personal', 'Education', 'Subscriptions', 'Debt Payment', 'Other',
 ];
 export const INCOME_CATEGORIES = ['Salary', 'Freelance', 'Investment', 'Gift', 'Refund', 'Other'];
 const STRATEGIES = ['avalanche', 'snowball', 'hybrid'];

@@ -1,6 +1,6 @@
 import { addDays, toISODate } from './formatters.js';
-import { debtBudget } from './insights.js';
-import { BREAKDOWNS, splitAmount } from './splitCalc.js';
+import { BREAKDOWNS, splitAmount, SPLIT_STEP } from './splitCalc.js';
+import { debtPaymentSummary, isDebtPayment } from './debtLink.js';
 
 /**
  * "What you can afford": a budget and a healthy-debt limit worked out from the person's own data
@@ -12,7 +12,10 @@ import { BREAKDOWNS, splitAmount } from './splitCalc.js';
  *  3. Spending: what actually went to bills, shopping and day-to-day over the same weeks.
  *  4. Plan: the split breakdown that fits that spending, steadiness and debt.
  *  5. Healthy debt: the 20/10 rule on the safe income, tightened by what's actually left after
- *     bills and day-to-day. The plain 20/10 rule on average income is the outer limit.
+ *     bills and day-to-day, but never below the minimums you already owe each month (they're due
+ *     either way). The plain 20/10 rule on average income is the outer limit.
+ *  6. Debt minimums are required, so they come off the top of the plan before it's split; the
+ *     Debt slice is extra on top of them.
  */
 
 export const INCOME_WEEKS = 13;
@@ -93,7 +96,8 @@ export function spendingAverage(transactions, weeks, today = new Date()) {
   const start = addDays(end, -(weeks * 7 - 1));
   for (const t of transactions || []) {
     if (t.type !== 'expense' || !t.date || t.date < start || t.date > end) continue;
-    out[SPEND_GROUP[t.category] ?? 'everyday'] += t.amount || 0;
+    // Same rule as everywhere else: a payment linked to a debt is a debt payment.
+    out[isDebtPayment(t) ? 'debt' : SPEND_GROUP[t.category] ?? 'everyday'] += t.amount || 0;
   }
   for (const k of Object.keys(out)) out[k] = (out[k] / weeks) * WEEKS_PER_MONTH;
   return out;
@@ -102,14 +106,21 @@ export function spendingAverage(transactions, weeks, today = new Date()) {
 /**
  * Healthy debt for this income: payment and balance ceilings, and how today's debts compare.
  * `room` (optional) is what's left each month after bills, day-to-day and a little savings;
- * payments above it would squeeze essentials even if they pass the 10% rule.
+ * payments above it would squeeze essentials even if they pass the 10% rule. Room never takes
+ * the limit below the minimums you owe (they're due regardless), so it can't come out as $0
+ * while you have payments to make.
+ * `paid` is { minimums, planned, monthly } from debtPaymentSummary; without it, payments are
+ * minimums + extra.
  */
-export function debtHealth(monthlyIncome, debts, settings, { room = Infinity, outerIncome = monthlyIncome } = {}) {
+export function debtHealth(monthlyIncome, debts, settings, { room = Infinity, outerIncome = monthlyIncome, paid } = {}) {
   const active = (debts || []).filter((d) => parseFloat(d.balance) > 0);
-  const payments = debtBudget(settings, active);
+  const summary = paid ?? debtPaymentSummary({ debts: active, settings, transactions: [] }, { weeks: 0 });
+  const payments = summary.monthly;
   const balance = active.reduce((s, d) => s + (parseFloat(d.balance) || 0), 0);
   const ruleMax = monthlyIncome * DEBT_PAYMENT_LIMIT;
-  const maxPayments = Math.max(0, Math.min(ruleMax, room, outerIncome * DEBT_PAYMENT_LIMIT));
+  const outerMax = outerIncome * DEBT_PAYMENT_LIMIT;
+  const floor = Math.min(ruleMax, outerMax, summary.minimums);
+  const maxPayments = Math.max(0, floor, Math.min(ruleMax, room, outerMax));
   const maxBalance = Math.max(0, Math.min(
     monthlyIncome * 12 * DEBT_BALANCE_LIMIT,
     maxPayments * PAYOFF_MONTHS,
@@ -117,16 +128,41 @@ export function debtHealth(monthlyIncome, debts, settings, { room = Infinity, ou
   ));
   return {
     payments,
+    minimums: summary.minimums,
+    planned: summary.planned,
+    logged: Boolean(summary.logged),
     balance,
     maxPayments,
     maxBalance,
+    room,
     limitedByRoom: room < ruleMax,
-    outerPayments: outerIncome * DEBT_PAYMENT_LIMIT,
+    outerPayments: outerMax,
     outerBalance: outerIncome * 12 * DEBT_BALANCE_LIMIT,
     paymentsOk: payments <= maxPayments + 0.005,
     balanceOk: balance <= maxBalance + 0.005,
     hasDebts: active.length > 0,
     highInterest: active.some((d) => (parseFloat(d.apr) || 0) >= 20),
+  };
+}
+
+/** Rounds up to the split step so the rest of the plan stays in whole $5 steps. */
+const stepUp = (n) => Math.ceil(n / SPLIT_STEP - 1e-9) * SPLIT_STEP;
+const stepDown = (n) => Math.floor(n / SPLIT_STEP + 1e-9) * SPLIT_STEP;
+
+/**
+ * Splits `amount` by the breakdown after taking the required debt minimums off the top. The
+ * Debt row is the minimums plus its own share. Returns splitAmount's shape plus `required`
+ * and `short` (how much the minimums are above the amount, if they are).
+ */
+export function splitWithMinimums(amount, shares, minimums) {
+  const need = minimums > 0 ? stepUp(minimums) : 0;
+  const required = Math.min(need, stepDown(Math.max(0, amount)));
+  const split = splitAmount(Math.max(0, amount - required), shares);
+  return {
+    ...split,
+    parts: split.parts.map((p) => (p.id === 'debt' ? { ...p, required, amount: p.amount + required } : p)),
+    required,
+    short: Math.max(0, minimums - amount),
   };
 }
 
@@ -171,12 +207,15 @@ export function buildIncomePlan(state, { today = new Date(), planId } = {}) {
   const spend = spendingAverage(state.transactions, avg.weeks, today);
   const hasSpending = spend.bills + spend.everyday + spend.shopping > 0;
   const room = hasSpending ? planMonthly * (1 - MIN_SAVINGS_SHARE) - spend.bills - spend.everyday : Infinity;
-  const health = debtHealth(planMonthly, state.debts, state.settings, { room, outerIncome: avg.monthly });
+  // One source for debt payments: what you've logged over the same weeks (matches "You spend"),
+  // or minimums + extra when nothing's logged yet.
+  const paid = debtPaymentSummary(state, { weeks: avg.weeks, today });
+  const health = debtHealth(planMonthly, state.debts, state.settings, { room, outerIncome: avg.monthly, paid });
 
   const recommended = recommendPlan({ planMonthly, spend, steadiness, health });
   const chosen = plan(planId) ?? plan(recommended.id);
-  const week = splitAmount(planWeekly, chosen.shares);
-  const month = splitAmount(planMonthly, chosen.shares);
+  const week = splitWithMinimums(planWeekly, chosen.shares, paid.minimums / WEEKS_PER_MONTH);
+  const month = splitWithMinimums(planMonthly, chosen.shares, paid.minimums);
 
   const why = [];
   const weeksText = `${avg.weeks} week${avg.weeks === 1 ? '' : 's'}`;
@@ -187,9 +226,26 @@ export function buildIncomePlan(state, { today = new Date(), planId } = {}) {
     why.push(`You’ve spent about ${usd(spend.bills)} a month on bills and ${usd(spend.everyday)} on day-to-day.`);
   }
   why.push(recommended.reason);
-  why.push(health.limitedByRoom
-    ? `Healthy debt payments: up to ${usd(health.maxPayments)} a month, which is what’s left after bills, day-to-day and 5% savings (the 10% rule would allow ${usd(planMonthly * DEBT_PAYMENT_LIMIT)}).`
-    : `Healthy debt payments: up to ${usd(health.maxPayments)} a month (10% of planned income). Healthy total owed: up to ${usd(health.maxBalance)}.`);
+  if (paid.minimums > 0) {
+    why.push(month.short > 0
+      ? `Your debt minimums are ${usd(paid.minimums)} a month, ${usd(month.short)} more than the ${usd(planMonthly)} this plans on, so all of it goes to them first.`
+      : `Your debt minimums, ${usd(paid.minimums)} a month, are required, so they come off the top before the rest is split. The Debt row is those minimums plus its ${chosen.shares.debt}% for extra payments.`);
+  }
+  if (health.hasDebts) {
+    why.push(paid.logged
+      ? `You’ve paid about ${usd(paid.actual)} a month toward debt over the same weeks (minimums ${usd(paid.minimums)}${paid.planned > paid.minimums ? `, minimums + extra ${usd(paid.planned)}` : ''}).`
+      : `No debt payments logged in these weeks yet, so this uses your minimums + extra, ${usd(paid.planned)} a month. Use Pay on Debt payoff, or pick the debt when you add a Debt Payment.`);
+  }
+  const ruleText = `10% of planned income is ${usd(planMonthly * DEBT_PAYMENT_LIMIT)}`;
+  if (health.limitedByRoom && health.room <= health.maxPayments + 0.005 && health.minimums > 0) {
+    why.push(health.room > 0
+      ? `Healthy debt payments: up to ${usd(health.maxPayments)} a month. After bills, day-to-day and 5% savings only ${usd(health.room)} is left, but your minimums are due either way (${ruleText}).`
+      : `Healthy debt payments: up to ${usd(health.maxPayments)} a month (${ruleText}). Bills and day-to-day already use more than you bring in, so cutting those is what frees up room for debt.`);
+  } else if (health.limitedByRoom) {
+    why.push(`Healthy debt payments: up to ${usd(health.maxPayments)} a month, which is what’s left after bills, day-to-day and 5% savings (${ruleText}).`);
+  } else {
+    why.push(`Healthy debt payments: up to ${usd(health.maxPayments)} a month (10% of planned income). Healthy total owed: up to ${usd(health.maxBalance)}.`);
+  }
 
   return {
     ready: true,
@@ -200,6 +256,7 @@ export function buildIncomePlan(state, { today = new Date(), planId } = {}) {
     spend,
     hasSpending,
     health,
+    paid,
     recommendedId: recommended.id,
     plan: chosen,
     week,

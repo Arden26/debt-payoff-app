@@ -1,5 +1,7 @@
 import { monthlyEquivalent, monthISO } from './formatters.js';
 import { biweeklyToMonthly, simulatePayoff, STRATEGIES } from './debtCalc.js';
+import { incomeAverage } from './incomePlan.js';
+import { debtPaymentSummary, isDebtPayment } from './debtLink.js';
 
 // Categories that count as "needs" (essentials)
 const NEEDS_CATS = new Set(['Housing', 'Food', 'Transport', 'Healthcare', 'Utilities']);
@@ -21,27 +23,22 @@ export function analyzeFinances(state) {
   }
 
   // ── Income ──────────────────────────────────────────────────────────────────
-  // Sum income from transactions for each past month
-  const monthlyIncomeSamples = months.map((m) =>
-    transactions
-      .filter((t) => t.type === 'income' && t.date?.startsWith(m))
-      .reduce((s, t) => s + (t.amount || 0), 0)
-  );
+  // The same income figure as the split calculator and Healthy debt: the last 13 weeks of logged
+  // income. The amount typed on Debt payoff is only used until some income is logged.
+  const logged = incomeAverage(transactions);
+  const txAvgIncome = logged.entries > 0 ? logged.monthly : 0;
 
   // Also add recurring income (monthly equivalent)
   const recurringIncome = recurringItems
     .filter((r) => r.isActive && r.type === 'income')
     .reduce((s, r) => s + monthlyEquivalent(r.amount, r.frequency), 0);
 
-  const txAvgIncome = monthlyIncomeSamples.reduce((s, v) => s + v, 0) / 3;
-
-  // Prefer: settings income (manual) > transaction average > recurring income
   let settingsIncome = parseFloat(settings.monthlyIncome) || 0;
   if (settings.paySchedule === 'biweekly' && settingsIncome > 0) {
     settingsIncome = biweeklyToMonthly(settingsIncome);
   }
-  const avgMonthlyIncome = settingsIncome || txAvgIncome || recurringIncome;
-  const incomeSource = settingsIncome ? 'settings' : txAvgIncome > 0 ? 'transactions' : recurringIncome > 0 ? 'recurring' : 'none';
+  const avgMonthlyIncome = txAvgIncome || settingsIncome || recurringIncome;
+  const incomeSource = txAvgIncome > 0 ? 'transactions' : settingsIncome ? 'settings' : recurringIncome > 0 ? 'recurring' : 'none';
 
   // ── Expense breakdown by category (3-month avg) ─────────────────────────────
   const catTotals = {}; // { category: total over 3 months }
@@ -49,7 +46,8 @@ export function analyzeFinances(state) {
   // From transactions
   months.forEach((m) => {
     transactions
-      .filter((t) => t.type === 'expense' && t.date?.startsWith(m))
+      // Debt payments are counted once, below, not as spending.
+      .filter((t) => t.type === 'expense' && t.date?.startsWith(m) && !isDebtPayment(t))
       .forEach((t) => {
         const c = t.category || 'Other';
         catTotals[c] = (catTotals[c] || 0) + (t.amount || 0);
@@ -94,9 +92,9 @@ export function analyzeFinances(state) {
   }, 0) / 3;
 
   // ── Debt payments ────────────────────────────────────────────────────────────
-  const totalDebtMinimums = debts.reduce((s, d) => s + (parseFloat(d.minPayment) || 0), 0);
-  const extraDebtPayment = parseFloat(settings.extraDebtPayment) || 0;
-  const currentDebtPayment = totalDebtMinimums + extraDebtPayment;
+  // Same figure as Healthy debt: logged payments when there are some, otherwise minimums + extra
+  // for debts that still have a balance.
+  const currentDebtPayment = debtPaymentSummary(state, { weeks: 13 }).monthly;
 
   // ── 50/30/20 targets ─────────────────────────────────────────────────────────
   const targetNeeds = avgMonthlyIncome * 0.5;

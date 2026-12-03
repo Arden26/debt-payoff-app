@@ -160,7 +160,14 @@ describe('buildIncomePlan', () => {
     expect(p.plan.id).toBe('ideal');
     expect(p.health.maxPayments).toBeCloseTo(433.33, 1);
     expect(p.health.paymentsOk).toBe(true);
-    expect(p.month.parts.find((x) => x.id === 'bills').amount).toBe(2165);
+    // The $150 minimum comes off the top, then the rest is split 50/15/10/15/10.
+    expect(p.month.required).toBe(150);
+    expect(p.month.parts.find((x) => x.id === 'bills').amount).toBe(2090);
+    const debt = p.month.parts.find((x) => x.id === 'debt');
+    expect(debt.required).toBe(150);
+    expect(debt.amount).toBeGreaterThan(150);
+    const total = p.month.parts.reduce((s, x) => s + x.amount, 0) + p.month.leftover;
+    expect(total).toBeCloseTo(p.planMonthly, 1);
     expect(p.why.length).toBeGreaterThanOrEqual(3);
   });
 
@@ -178,6 +185,42 @@ describe('buildIncomePlan', () => {
     expect(p.health.limitedByRoom).toBe(true);
     expect(p.health.maxPayments).toBeLessThan(4333.33 * 0.1);
     expect(p.recommendedId).toBe('emergency');
+  });
+
+  it('never zeroes healthy debt payments when bills leave no room, and uses one debt figure', () => {
+    // Bills and day-to-day above income (like an Emergency month), with real debt payments logged.
+    const state = {
+      transactions: [
+        ...weekly(13, 700),
+        { type: 'expense', category: 'Housing', amount: 2200 * 3, date: END },
+        { type: 'expense', category: 'Food', amount: 1700 * 3, date: END },
+        { type: 'expense', category: 'Debt Payment', name: 'Debt Payment: Card', amount: 2100 * 3, date: END, debtId: 'c' },
+      ],
+      debts: [{ id: 'c', name: 'Card', balance: 5000, minPayment: 1400, apr: 25 }],
+      settings: {},
+    };
+    const p = buildIncomePlan(state, { today: TODAY });
+    expect(p.recommendedId).toBe('emergency');
+    expect(p.health.maxPayments).toBeGreaterThan(0);
+    expect(p.health.maxBalance).toBeGreaterThan(0);
+    // "You pay" on Healthy debt matches "You spend" in the table.
+    expect(p.health.payments).toBeCloseTo(p.spend.debt, 6);
+    expect(p.health.logged).toBe(true);
+    // Emergency has 0% for Debt, but the minimums are still planned for.
+    const debt = p.month.parts.find((x) => x.id === 'debt');
+    expect(debt.percent).toBe(0);
+    expect(debt.amount).toBe(1400);
+  });
+
+  it('flags minimums that are more than the plan', () => {
+    const state = {
+      transactions: weekly(13, 100),
+      debts: [{ id: 'c', name: 'Card', balance: 5000, minPayment: 900 }],
+      settings: {},
+    };
+    const p = buildIncomePlan(state, { today: TODAY });
+    expect(p.month.short).toBeGreaterThan(0);
+    expect(p.month.parts.reduce((s, x) => s + x.amount, 0)).toBeLessThanOrEqual(p.planMonthly);
   });
 
   it('lets you look at another plan', () => {

@@ -33,16 +33,26 @@ describe('analyzeFinances', () => {
     expect(a.targetWants).toBeCloseTo(780, 6);
   });
 
-  it('falls back to 3-month transaction average, ignoring the current month', () => {
-    const tx = [
-      { type: 'income', date: '2024-05-01', amount: 3000 },
-      { type: 'income', date: '2024-04-01', amount: 3000 },
-      { type: 'income', date: '2024-03-01', amount: 3000 },
-      { type: 'income', date: '2024-06-01', amount: 99999 },
-    ];
-    const a = analyzeFinances(base({ transactions: tx }));
+  it('uses logged income (last 13 weeks, same as the split calculator) before the typed amount', () => {
+    // Weekly pay of $750 for 13 weeks up to "today" (2024-06-15).
+    const tx = Array.from({ length: 13 }, (_, i) => {
+      const d = new Date(2024, 5, 15 - 7 * i);
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      return { type: 'income', date: iso, amount: 750 };
+    });
+    const a = analyzeFinances(base({ transactions: tx, settings: { monthlyIncome: '9999' } }));
     expect(a.incomeSource).toBe('transactions');
-    expect(a.avgMonthlyIncome).toBe(3000);
+    expect(a.avgMonthlyIncome).toBeCloseTo((750 * 52) / 12, 6);
+  });
+
+  it('does not count debt payments as spending (they are counted once as debt)', () => {
+    const a = analyzeFinances(base({
+      settings: { monthlyIncome: '4000' },
+      debts: [{ id: 'c', name: 'Card', balance: 1000, minPayment: 100 }],
+      transactions: [{ type: 'expense', category: 'Debt Payment', debtId: 'c', date: '2024-05-02', amount: 300 }],
+    }));
+    expect(a.totalWants).toBe(0);
+    expect(a.currentDebtPayment).toBeGreaterThan(0);
   });
 
   it('falls back to recurring income', () => {
@@ -77,7 +87,7 @@ describe('analyzeFinances', () => {
   it('computes debt payment, savings average and cash remaining', () => {
     const a = analyzeFinances(base({
       settings: { monthlyIncome: '4000', extraDebtPayment: '100' },
-      debts: [{ minPayment: '50' }, { minPayment: 75 }],
+      debts: [{ balance: 100, minPayment: '50' }, { balance: '200', minPayment: 75 }, { balance: 0, minPayment: 500 }],
       transactions: [{ type: 'expense', category: 'Savings', date: '2024-05-02', amount: 300 }],
     }));
     expect(a.currentDebtPayment).toBe(225);
