@@ -7,6 +7,16 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-03-split',
+    date: '2026-12-03',
+    title: 'Split calculator',
+    items: [
+      'Type an amount and see how it splits across Bills, Savings, Shopping and Day-to-day expenses.',
+      'All four breakdowns side by side: Ideal, Conservative, Reconstruction and Emergency.',
+      'It only does the maths: nothing is logged as income or a transaction. Find it under More (on a phone) or in the sidebar.',
+    ],
+  },
+  {
     id: '2026-12-01-review-bulk',
     date: '2026-12-01',
     title: 'Review bank deposits faster',

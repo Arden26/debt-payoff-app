@@ -2,7 +2,7 @@ import { useState } from 'react';
 import {
   Home, ArrowUpDown, PieChart, PiggyBank,
   CreditCard, RefreshCw, Settings2,
-  Download, Upload, Trash2, LogOut, ChevronRight, Plus, Menu
+  Download, Upload, Trash2, LogOut, ChevronRight, Plus, Menu, Divide
 } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { useAuth } from '../../hooks/useAuth.jsx';
@@ -25,6 +25,7 @@ const BOTTOM_RIGHT = [
 const SECONDARY_NAV = [
   { id: 'savings',       label: 'Savings Goals', Icon: PiggyBank,    desc: 'Track savings targets' },
   { id: 'subscriptions', label: 'Recurring',     Icon: RefreshCw,    desc: 'Bills & subscriptions' },
+  { id: 'split',         label: 'Split calculator', Icon: Divide,    desc: 'See how to split an amount' },
   { id: 'settings',      label: 'Settings',      Icon: Settings2,    desc: 'Look & feel, AI, reminders, backup' },
 ];
 
@@ -36,6 +37,7 @@ const ALL_NAV = [
   { id: 'debt',          label: 'Debt Payoff',  Icon: CreditCard },
   { id: 'savings',       label: 'Savings',      Icon: PiggyBank },
   { id: 'subscriptions', label: 'Recurring',    Icon: RefreshCw },
+  { id: 'split',         label: 'Split',        Icon: Divide },
 ];
 
 // ── Sync status: motion means busy, stillness means settled ──────────────────
