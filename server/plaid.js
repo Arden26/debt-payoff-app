@@ -169,7 +169,48 @@ export function pickTransaction(t, accountTypes = {}) {
     pending: Boolean(t.pending),
     category: t.personal_finance_category?.primary || null,
     detailed: t.personal_finance_category?.detailed || null,
+    details: pickDetails(t),
   };
+}
+
+const str = (v, max = 120) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined);
+
+/**
+ * The extra facts a bank sends with each transaction, trimmed to what helps a person read their
+ * activity (and the category suggestions). Empty values are left out to keep saved data small.
+ * Account and routing numbers, coordinates and logos never leave the server.
+ */
+export function pickDetails(t) {
+  const loc = t.location || {};
+  const meta = t.payment_meta || {};
+  const pfc = t.personal_finance_category || {};
+  // The counterparty Plaid is most sure about: usually the merchant, or the app that paid it.
+  const parties = Array.isArray(t.counterparties) ? t.counterparties.filter(Boolean) : [];
+  const party = parties.find((c) => c.type === 'merchant') || parties[0] || {};
+  // Square, PayPal, Venmo, Amazon Marketplace…: how it was paid, when that isn't the merchant.
+  const via = parties.find((c) => c !== party && ['payment_app', 'payment_terminal', 'marketplace'].includes(c.type));
+  const channel = ['online', 'in store', 'other'].includes(t.payment_channel) ? t.payment_channel : undefined;
+  const out = {
+    merchant: str(t.merchant_name, 80) || str(party.name, 80),
+    description: str(t.original_description, 200) || str(t.name, 200),
+    bankCategory: str(pfc.primary, 60),
+    bankDetailed: str(pfc.detailed, 80),
+    bankConfidence: str(pfc.confidence_level, 20),
+    paymentChannel: channel,
+    counterpartyType: str(party.type, 40),
+    paidVia: str(via?.name, 60),
+    website: str(t.website, 100) || str(party.website, 100),
+    authorizedDate: /^\d{4}-\d{2}-\d{2}$/.test(t.authorized_date || '') && t.authorized_date !== t.date ? t.authorized_date : undefined,
+    city: str(loc.city, 60),
+    region: str(loc.region, 40),
+    country: str(loc.country, 10),
+    paymentMethod: str(meta.payment_method, 40),
+    paymentProcessor: str(meta.payment_processor, 40),
+    checkNumber: str(t.check_number, 20),
+    currency: t.iso_currency_code && t.iso_currency_code !== 'USD' ? str(t.iso_currency_code, 5) : str(t.unofficial_currency_code, 10),
+  };
+  for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
+  return out;
 }
 
 /** Flatten /liabilities/get into { [accountId]: { apr, minPayment, dueDate } }. */
@@ -221,6 +262,8 @@ export async function syncTransactions(env, accessToken, cursor, fetchImpl = fet
           access_token: accessToken,
           cursor: next || undefined,
           count: SYNC_PAGE_SIZE,
+          // The bank's own text for each line (e.g. "SQ *BLUE BOTTLE 0423 OAKLAND CA").
+          options: { include_original_description: true },
         }, fetchImpl);
         added.push(...(page.added || []));
         modified.push(...(page.modified || []));
