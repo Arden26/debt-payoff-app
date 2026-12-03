@@ -87,11 +87,18 @@ export function IncomeSettings({ income, onChange, debts, strategy }) {
         </p>
       )}
 
+      {totalMins > 0 && (
+        <div className="flex items-baseline justify-between gap-3 text-sm">
+          <span className="text-slate-500">Minimums due each month</span>
+          <span className="font-semibold tabular-nums">{formatCurrency(totalMins)}</span>
+        </div>
+      )}
+
       {/* Extra payment slider */}
       {monthlyIncome > 0 && (
         <div>
           <div className="flex justify-between items-center mb-1">
-            <label className="label mb-0">Extra Monthly Payment</label>
+            <label className="label mb-0">Extra each month, on top of minimums</label>
             <span className="text-sm font-semibold text-blue-600">
               +{formatCurrency(extraPayment)}/mo
             </span>
@@ -108,6 +115,9 @@ export function IncomeSettings({ income, onChange, debts, strategy }) {
             <span>$0</span>
             <span>{formatCurrency(monthlyIncome * 0.5)}</span>
           </div>
+          {totalMins > 0 && (
+            <p className="text-xs text-slate-400 mt-1">The payoff plan uses {formatCurrency(totalBudget)} a month: minimums + this extra.</p>
+          )}
           {sliderImpact && (sliderImpact.monthsSaved > 0 || sliderImpact.interestSaved > 0) && (
             <p className="text-xs text-emerald-600 bg-emerald-50 rounded-lg px-2.5 py-1.5 mt-2">
               That extra {formatCurrency(extraPayment)}/mo pays debt off{' '}
@@ -118,14 +128,10 @@ export function IncomeSettings({ income, onChange, debts, strategy }) {
         </div>
       )}
 
-      {/* 50/30/20 breakdown now lives only in the Spending Analysis card
-          below (SmartAdvice) — it covers the same ground using actual
-          transaction data instead of a static income-only estimate, so
-          keeping a second, independently-computed copy here just risked
-          showing a different number for the same thing. */}
+      {/* How this income breaks down lives on What you can afford, so there's one copy of it. */}
       {monthlyIncome > 0 && (
         <p className="text-xs text-slate-400">
-          See the Spending Analysis below for how this income breaks down against the 50/30/20 guideline.
+          See <a href="#/afford" className="underline underline-offset-2 hover:text-foreground">What you can afford</a> for where this income goes and what to cut to pay debt faster.
         </p>
       )}
     </div>

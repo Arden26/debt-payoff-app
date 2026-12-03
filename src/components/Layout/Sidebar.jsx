@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   Home, ArrowUpDown, PieChart, PiggyBank,
-  CreditCard, RefreshCw, Settings2,
+  CreditCard, RefreshCw, Settings2, Scale,
   Download, Upload, Trash2, LogOut, ChevronRight, Plus, Menu, Divide
 } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
@@ -25,7 +25,8 @@ const BOTTOM_RIGHT = [
 const SECONDARY_NAV = [
   { id: 'savings',       label: 'Savings Goals', Icon: PiggyBank,    desc: 'Track savings targets' },
   { id: 'subscriptions', label: 'Recurring',     Icon: RefreshCw,    desc: 'Bills & subscriptions' },
-  { id: 'split',         label: 'Split calculator', Icon: Divide,    desc: 'See how to split an amount' },
+  { id: 'afford',        label: 'What you can afford', Icon: Scale, desc: 'Your month, a suggested budget, healthy debt' },
+  { id: 'split',         label: 'Split calculator', Icon: Divide,    desc: 'Split any amount by percentages' },
   { id: 'settings',      label: 'Settings',      Icon: Settings2,    desc: 'Look & feel, AI, reminders, backup' },
 ];
 
@@ -37,6 +38,7 @@ const ALL_NAV = [
   { id: 'debt',          label: 'Debt Payoff',  Icon: CreditCard },
   { id: 'savings',       label: 'Savings',      Icon: PiggyBank },
   { id: 'subscriptions', label: 'Recurring',    Icon: RefreshCw },
+  { id: 'afford',        label: 'Afford',       Icon: Scale },
   { id: 'split',         label: 'Split',        Icon: Divide },
 ];
 
