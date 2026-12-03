@@ -7,6 +7,17 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-03-income-plan',
+    date: '2026-12-03',
+    title: 'What you can afford, from your income',
+    items: [
+      'The split calculator now works out what you can afford from your last 3 months of income, spending and debts, and updates as you log more.',
+      'If your pay swings week to week, it plans on a bit less than your average to keep a cushion.',
+      'It recommends the breakdown that fits you, and shows each category per week and per month next to what you actually spend.',
+      'Healthy debt: a payment and balance limit made for your income, with the reasons spelled out. It’s also on Today and on Debt payoff.',
+    ],
+  },
+  {
     id: '2026-12-03-split-five',
     date: '2026-12-03',
     title: 'Split calculator: rounded to $5',

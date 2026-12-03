@@ -3,14 +3,7 @@ import { PageHeader } from '../ui/layout.jsx';
 import { fmt } from '../../utils/formatters.js';
 import { BREAKDOWNS, SPLIT_STEP, parseAmount, splitAmount } from '../../utils/splitCalc.js';
 import { cn } from '../../lib/utils.js';
-
-const DOT = {
-  expense: 'bg-expense',
-  income: 'bg-income',
-  attention: 'bg-attention',
-  primary: 'bg-primary',
-  debt: 'bg-plum-400',
-};
+import { IncomePlan, SPLIT_DOT as DOT } from './IncomePlan.jsx';
 
 /**
  * Split calculator: type an amount and see how each budget breakdown shares it out.
@@ -82,6 +75,8 @@ export function SplitView() {
           );
         })}
       </div>
+
+      <IncomePlan />
     </div>
   );
 }
