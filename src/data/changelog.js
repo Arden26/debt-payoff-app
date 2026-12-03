@@ -7,6 +7,20 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-03-debt-linked',
+    date: '2026-12-03',
+    title: 'Debt payments now count everywhere',
+    items: [
+      'A Debt Payment in Activity now asks which debt it paid, and comes off that debt’s balance. Edit or delete it and the balance goes back.',
+      'Your past debt payments were linked to their debts automatically. Balances weren’t changed.',
+      'Each debt shows what you’ve paid this month, and its reminder stops once the minimum is paid.',
+      'What you can afford: debt minimums come off the top, so an Emergency plan still covers them, and the healthy debt limit is never $0.',
+      'Healthy debt, the Spending Analysis and the split table all use the same debt figure: what you’ve actually paid.',
+      'Debt payoff uses the income you log. The typed monthly income is only used until you log some.',
+      'Budget has Debt Payment and Savings categories. Debt Payment follows your minimums + extra until you set your own limit.',
+    ],
+  },
+  {
     id: '2026-12-03-income-plan',
     date: '2026-12-03',
     title: 'What you can afford, from your income',

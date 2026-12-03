@@ -11,6 +11,7 @@
  *   - savings goals with a deadline
  */
 import { daysUntil, todayISO } from './formatters.js';
+import { debtPaidStats } from './debtLink.js';
 
 /**
  * Compute the next occurrence of a given day-of-month as a local
@@ -74,6 +75,8 @@ export function getUpcomingReminders(state, { withinDays = 14 } = {}) {
     .filter((d) => d.dueDay && parseFloat(d.balance) > 0)
     .forEach((d) => {
       const dueDate = nextDueDateForDay(d.dueDay);
+      // Already paid at least the minimum this month (linked payments): nothing to remind about.
+      if (dueDate.slice(0, 7) === todayISO().slice(0, 7) && debtPaidStats(d, state.transactions).minMet) return;
       const days = daysUntil(dueDate);
       if (days <= withinDays) {
         items.push({

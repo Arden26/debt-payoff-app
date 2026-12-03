@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatCurrency, DEBT_COLORS } from '../utils/debtCalc.js';
+import { useFinance } from '../context/FinanceContext.jsx';
+import { debtPaidStats } from '../utils/debtLink.js';
 
 export function DebtList({ debts, onEdit, onDelete, onPay }) {
+  const { state } = useFinance();
   const [celebrating, setCelebrating] = useState(null);
   const prevPaidOffIds = useRef(null); // null until the first run has recorded a baseline
 
@@ -45,6 +48,8 @@ export function DebtList({ debts, onEdit, onDelete, onPay }) {
         const paidPct = original > 0 ? Math.min(100, (paid / original) * 100) : 0;
         const color = DEBT_COLORS[i % DEBT_COLORS.length];
         const isFullyPaid = balance === 0;
+        // Payments linked to this debt (Pay button, Activity, bank, recurring).
+        const stats = debtPaidStats(debt, state.transactions);
 
         return (
           <div key={debt.id} className="debt-item group !items-start">
@@ -84,6 +89,14 @@ export function DebtList({ debts, onEdit, onDelete, onPay }) {
                   {!isFullyPaid && `min ${formatCurrency(debt.minPayment)}/mo`}
                   {!isFullyPaid && debt.dueDay && ` · due ${ordinal(debt.dueDay)}`}
                 </span>
+                {(stats.total > 0 || !isFullyPaid) && (
+                  <span className="whitespace-nowrap basis-full">
+                    <span className={stats.minMet ? 'text-emerald-600 font-medium' : ''}>
+                      Paid {formatCurrency(stats.month)} this month{stats.minMet ? ' ✓' : ''}
+                    </span>
+                    {stats.total > stats.month && ` · ${formatCurrency(stats.total)} logged in total`}
+                  </span>
+                )}
 
             {/* Actions — min 44px hit area per touch-target guidelines, even
                 though the icon itself stays small/compact visually. */}

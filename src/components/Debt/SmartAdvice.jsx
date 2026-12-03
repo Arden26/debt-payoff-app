@@ -170,7 +170,7 @@ export function SmartAdvice({ debts, monthlyBudget, strategy }) {
           <h3 className="font-semibold text-slate-800 flex items-center gap-2">
             🧠 Spending Analysis
           </h3>
-          {incomeSource !== 'settings' && incomeSource !== 'none' && (
+          {incomeSource === 'transactions' && (
             <span className="text-xs text-slate-400 bg-slate-50 px-2 py-0.5 rounded-full">
               Last 3 months avg
             </span>
@@ -187,7 +187,7 @@ export function SmartAdvice({ debts, monthlyBudget, strategy }) {
         <div className="space-y-2.5">
           <SpendingRow label="Needs" sublabel="housing, food, transport…" amount={totalNeeds} target={targetNeeds} targetLabel="50% target" pct={needsPct} color="bg-blue-400" over={needsOver} />
           <SpendingRow label="Wants" sublabel="entertainment, shopping…" amount={totalWants} target={targetWants} targetLabel="30% target" pct={wantsPct} color="bg-violet-400" over={wantsOver} />
-          <SpendingRow label="Debt Payments" sublabel="minimums + extra" amount={currentDebtPayment} target={targetDebtSavings * 0.5} targetLabel="" pct={debtPct} color="bg-rose-400" over={false} />
+          <SpendingRow label="Debt Payments" sublabel="logged, or minimums + extra" amount={currentDebtPayment} target={targetDebtSavings * 0.5} targetLabel="" pct={debtPct} color="bg-rose-400" over={false} />
           {avgMonthlySavings > 0 && (
             <SpendingRow label="Savings" sublabel="" amount={avgMonthlySavings} pct={savePct} color="bg-emerald-400" over={false} />
           )}

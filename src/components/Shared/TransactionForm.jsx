@@ -3,6 +3,7 @@ import { useFinance } from '../../context/FinanceContext.jsx';
 import { buildMerchantMemory, recallCategory } from '../../utils/insights.js';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../../utils/categoryConfig.js';
 import { todayISO } from '../../utils/formatters.js';
+import { DEBT_CATEGORY, matchDebt } from '../../utils/debtLink.js';
 
 const defaults = () => ({ type: 'expense', name: '', amount: '', date: todayISO(), category: 'Food', notes: '' });
 
@@ -34,6 +35,11 @@ export function TransactionForm({ initialValues, onSave, onCancel }) {
   };
 
   const cats = values.type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+  const isDebt = values.type === 'expense' && values.category === DEBT_CATEGORY;
+  const debts = state.debts || [];
+  // Which debt this pays: the one picked, else the one its name points to.
+  const guessed = useMemo(() => (isDebt && values.debtId === undefined ? matchDebt({ ...values, debtId: undefined }, debts) : null), [isDebt, values, debts]);
+  const debtChoice = values.debtId ?? guessed?.id ?? '';
 
   const validate = () => {
     const e = {};
@@ -47,7 +53,10 @@ export function TransactionForm({ initialValues, onSave, onCancel }) {
     e.preventDefault();
     const errs = validate();
     if (Object.keys(errs).length) { setErrors(errs); return; }
-    onSave({ ...values, amount: parseFloat(values.amount) });
+    const out = { ...values, amount: parseFloat(values.amount) };
+    if (isDebt) out.debtId = debtChoice; // '' = not linked to a debt
+    else delete out.debtId;
+    onSave(out);
   };
 
   return (
@@ -108,6 +117,25 @@ export function TransactionForm({ initialValues, onSave, onCancel }) {
             ))}
           </div>
         </div>
+
+        {isDebt && debts.length > 0 && (
+          <div className="col-span-2">
+            <label className="label">Which debt?</label>
+            <select className="input" value={debtChoice} onChange={(e) => setValues((v) => ({ ...v, debtId: e.target.value }))}>
+              <option value="">Not linked to a debt</option>
+              {debts.map((d) => (
+                <option key={d.id} value={d.id}>{d.name}</option>
+              ))}
+            </select>
+            <p className="text-xs text-slate-400 mt-0.5">
+              {debtChoice
+                ? (debts.find((d) => d.id === debtChoice)?.bankAccountId
+                  ? 'Counts as paid on this debt. Its balance comes from your bank.'
+                  : 'Counts as paid on this debt and comes off its balance.')
+                : 'Pick the debt so it counts towards its payoff.'}
+            </p>
+          </div>
+        )}
 
         <div className="col-span-2">
           <label className="label">Notes (optional)</label>

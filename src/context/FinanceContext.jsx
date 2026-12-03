@@ -8,11 +8,12 @@ import { STRATEGIES } from '../utils/debtCalc.js';
 import { applyBankSync } from '../utils/bankSync.js';
 import { klarnaBalance } from '../utils/klarna.js';
 import { mergeDuplicate, isReviewableIncome } from '../utils/cleanup.js';
+import { applyPayment, reversePayment, linkExistingPayments, unlinkDebt, matchDebt, isDebtPayment } from '../utils/debtLink.js';
 
 // ─── Initial State ────────────────────────────────────────────────────────────
 
 const INITIAL_STATE = {
-  transactions: [],       // { id, type, name, amount, date, category, notes }
+  transactions: [],       // { id, type, name, amount, date, category, notes, debtId?, debtApplied? }
   recurringItems: [],     // { id, name, amount, frequency, nextDate, category, type, color, isActive }
   savingsGoals: [],       // { id, name, targetAmount, currentAmount, deadline, color, icon }
   debts: [],              // { id, name, balance, apr, minPayment, dueDay, bankAccountId?, klarnaKey? }
@@ -48,24 +49,39 @@ function sanitize(payload) {
   return out;
 }
 
-function reducer(state, action) {
+export function reducer(state, action) {
   switch (action.type) {
     // Transactions
-    case 'ADD_TRANSACTION':
-      return { ...state, transactions: [{ ...action.payload, id: generateId() }, ...state.transactions] };
-    case 'UPDATE_TRANSACTION':
+    case 'ADD_TRANSACTION': {
+      // A debt payment is linked to its debt and taken off the balance (see utils/debtLink.js).
+      const { debts, txn } = applyPayment(state.debts, { ...action.payload, id: generateId() });
+      return { ...state, debts, transactions: [txn, ...state.transactions] };
+    }
+    case 'UPDATE_TRANSACTION': {
+      const old = state.transactions.find((t) => t.id === action.payload.id);
+      if (!old) return state;
+      // Remember that the person re-categorised a bank transaction, so syncs and
+      // future bank imports of the same merchant use their choice.
+      const edited = old.source === 'bank' && action.payload.category !== old.category;
+      const payload = edited ? { ...action.payload, categoryEdited: true } : action.payload;
+      // Put the old payment back on its debt, then apply the edited one.
+      // A payment that was linked without moving the balance (history, bank-tracked debts)
+      // keeps it that way while it stays on the same debt. Linking it to a debt is a choice
+      // the person makes now, so then it comes off the balance.
+      const sameDebt = Boolean(old.debtId) && old.debtId === payload.debtId;
+      const { debts, txn } = applyPayment(reversePayment(state.debts, old), payload, {
+        apply: !(sameDebt && !(old.debtApplied > 0)),
+      });
+      return { ...state, debts, transactions: state.transactions.map((t) => (t.id === txn.id ? txn : t)) };
+    }
+    case 'DELETE_TRANSACTION': {
+      const old = state.transactions.find((t) => t.id === action.id);
       return {
         ...state,
-        transactions: state.transactions.map((t) => {
-          if (t.id !== action.payload.id) return t;
-          // Remember that the person re-categorised a bank transaction, so syncs and
-          // future bank imports of the same merchant use their choice.
-          const edited = t.source === 'bank' && action.payload.category !== t.category;
-          return edited ? { ...action.payload, categoryEdited: true } : action.payload;
-        }),
+        debts: old ? reversePayment(state.debts, old) : state.debts,
+        transactions: state.transactions.filter((t) => t.id !== action.id),
       };
-    case 'DELETE_TRANSACTION':
-      return { ...state, transactions: state.transactions.filter((t) => t.id !== action.id) };
+    }
 
     // Recurring Items
     case 'ADD_RECURRING':
@@ -80,23 +96,23 @@ function reducer(state, action) {
     case 'MARK_RECURRING_PAID': {
       const item = state.recurringItems.find((r) => r.id === action.id);
       if (!item) return state;
+      const { debts, txn } = applyPayment(state.debts, {
+        id: generateId(),
+        type: item.type === 'income' ? 'income' : 'expense',
+        name: item.name,
+        amount: item.amount,
+        date: item.nextDate,
+        category: item.category,
+        notes: '',
+        ...(item.debtId ? { debtId: item.debtId } : {}),
+      });
       return {
         ...state,
+        debts,
         recurringItems: state.recurringItems.map((r) =>
           r.id === action.id ? { ...r, nextDate: nextOccurrence(r) } : r
         ),
-        transactions: [
-          {
-            id: generateId(),
-            type: item.type === 'income' ? 'income' : 'expense',
-            name: item.name,
-            amount: item.amount,
-            date: item.nextDate,
-            category: item.category,
-            notes: '',
-          },
-          ...state.transactions,
-        ],
+        transactions: [txn, ...state.transactions],
       };
     }
 
@@ -142,29 +158,26 @@ function reducer(state, action) {
     case 'UPDATE_DEBT':
       return { ...state, debts: state.debts.map((d) => d.id === action.payload.id ? action.payload : d) };
     case 'DELETE_DEBT':
-      return { ...state, debts: state.debts.filter((d) => d.id !== action.id) };
-    case 'MAKE_DEBT_PAYMENT': {
-      const { debtId, debtName, amount, date, notes } = action;
+      // Its payments stay in Activity; they just stop pointing at a debt that's gone.
       return {
         ...state,
-        debts: state.debts.map((d) =>
-          d.id === debtId
-            ? { ...d, balance: Math.max(0, toCents(parseFloat(d.balance) - amount)) }
-            : d
-        ),
-        transactions: [
-          {
-            id: generateId(),
-            type: 'expense',
-            name: `Debt Payment: ${debtName}`,
-            amount,
-            date: date || todayISO(),
-            category: 'Debt Payment',
-            notes: notes || '',
-          },
-          ...state.transactions,
-        ],
+        debts: state.debts.filter((d) => d.id !== action.id),
+        transactions: unlinkDebt(state.transactions, action.id),
+        recurringItems: state.recurringItems.map((r) => (r.debtId === action.id ? { ...r, debtId: undefined } : r)),
       };
+    case 'MAKE_DEBT_PAYMENT': {
+      const { debtId, debtName, amount, date, notes } = action;
+      const { debts, txn } = applyPayment(state.debts, {
+        id: generateId(),
+        type: 'expense',
+        name: `Debt Payment: ${debtName}`,
+        amount,
+        date: date || todayISO(),
+        category: 'Debt Payment',
+        notes: notes || '',
+        debtId,
+      });
+      return { ...state, debts, transactions: [txn, ...state.transactions] };
     }
 
     // Budget Categories
@@ -188,8 +201,19 @@ function reducer(state, action) {
       };
     }
     case 'BANK_SYNC_APPLIED': {
-      const next = applyBankSync(state, action, generateId);
+      let next = applyBankSync(state, action, generateId);
       if (next === state) return state;
+      // New bank debt payments: link each to its debt, and take it off debts whose balance
+      // isn't already coming from the bank.
+      const before = new Set(state.transactions.map((t) => t.id));
+      let linkedDebts = next.debts;
+      const linkedTxns = next.transactions.map((t) => {
+        if (before.has(t.id) || !isDebtPayment(t) || t.debtId !== undefined || !matchDebt(t, linkedDebts)) return t;
+        const r = applyPayment(linkedDebts, t);
+        linkedDebts = r.debts;
+        return r.txn;
+      });
+      next = { ...next, debts: linkedDebts, transactions: linkedTxns };
       // Pay-in-4 Klarna debts shrink as their instalments show up in the bank feed.
       const debts = next.debts.map((d) => {
         if (!d.klarnaKey) return d;
@@ -276,8 +300,24 @@ function reducer(state, action) {
     }
 
     // Duplicates (see utils/cleanup.js)
-    case 'MERGE_DUPLICATE':
-      return { ...state, transactions: mergeDuplicate(state.transactions, action.group) };
+    case 'MERGE_DUPLICATE': {
+      const transactions = mergeDuplicate(state.transactions, action.group);
+      // A dropped copy of a debt payment gives back what it took off the debt, unless the
+      // kept copy hadn't been applied (then the kept copy takes over that effect).
+      const kept = new Map(transactions.map((t) => [t.id, t]));
+      const dropped = state.transactions.filter((t) => !kept.has(t.id) && t.debtApplied > 0);
+      let debts = state.debts;
+      let next = transactions;
+      for (const t of dropped) {
+        const keeper = transactions.find((k) => action.group.items.some((i) => i.id === k.id));
+        if (keeper && keeper.debtId === t.debtId && !(keeper.debtApplied > 0)) {
+          next = next.map((k) => (k.id === keeper.id ? { ...k, debtApplied: t.debtApplied } : k));
+        } else {
+          debts = reversePayment(debts, t);
+        }
+      }
+      return { ...state, debts, transactions: next };
+    }
     case 'KEEP_DUPLICATE':
       return {
         ...state,
@@ -295,21 +335,27 @@ function reducer(state, action) {
     // Hydrate from storage
     case 'HYDRATE': {
       const data = sanitize(action.payload);
-      return {
+      // Older data: link past debt payments to their debts, and add budget categories that
+      // didn't exist yet (Debt Payment, Savings). Nothing is removed.
+      const saved = data.budgetCategories.length ? data.budgetCategories : INITIAL_STATE.budgetCategories;
+      const names = new Set(saved.map((c) => c.name));
+      const budgetCategories = [...saved, ...INITIAL_STATE.budgetCategories.filter((c) => !names.has(c.name))];
+      return linkExistingPayments({
         ...INITIAL_STATE,
         ...data,
         settings: { ...INITIAL_STATE.settings, ...data.settings },
-        budgetCategories: data.budgetCategories.length ? data.budgetCategories : INITIAL_STATE.budgetCategories,
-      };
+        budgetCategories,
+      });
     }
 
     case 'IMPORT_TRANSACTIONS': {
-      const imported = action.payload.map((t) => ({
+      // Imported history is linked to debts but doesn't move balances (they already include it).
+      const imported = action.payload.map((t) => applyPayment(state.debts, {
         ...t,
         id: generateId(),
         category: t.category || 'Other',
         notes: t.notes || '',
-      }));
+      }, { apply: false }).txn);
       return { ...state, transactions: [...imported, ...state.transactions] };
     }
 

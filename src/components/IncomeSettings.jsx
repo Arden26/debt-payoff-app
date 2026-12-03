@@ -1,12 +1,20 @@
+import { useMemo } from 'react';
 import { formatCurrency, formatMonths, biweeklyToMonthly, simulatePayoff } from '../utils/debtCalc.js';
+import { useFinance } from '../context/FinanceContext.jsx';
+import { incomeAverage } from '../utils/incomePlan.js';
 
 export function IncomeSettings({ income, onChange, debts, strategy }) {
   const set = (field) => (e) =>
     onChange((prev) => ({ ...prev, [field]: e.target.value }));
 
+  const { state } = useFinance();
+  // Income you log (Add → Income) is the one source the whole app uses. The typed amount
+  // below only stands in until there is some.
+  const logged = useMemo(() => incomeAverage(state.transactions), [state.transactions]);
   const rawAmount = parseFloat(income.monthlyIncome) || 0;
-  const monthlyIncome =
+  const typedMonthly =
     income.paySchedule === 'biweekly' ? biweeklyToMonthly(rawAmount) : rawAmount;
+  const monthlyIncome = logged.entries > 0 ? logged.monthly : typedMonthly;
 
   const extraPayment = parseFloat(income.extraDebtPayment) || 0;
   // simulatePayoff takes what goes to debts each month: all minimums plus the extra payment.
@@ -29,7 +37,15 @@ export function IncomeSettings({ income, onChange, debts, strategy }) {
 
   return (
     <div className="space-y-4">
-      {/* Income input */}
+      {logged.entries > 0 && (
+        <div className="flex items-baseline justify-between gap-3 rounded-xl bg-emerald-50 px-3 py-2">
+          <span className="text-sm text-emerald-700">Your income, from what you’ve logged</span>
+          <span className="font-semibold text-emerald-700 tabular-nums whitespace-nowrap">{formatCurrency(logged.monthly)}/mo</span>
+        </div>
+      )}
+
+      {/* Income input: only used until income is logged */}
+      {logged.entries === 0 && (
       <div className="grid grid-cols-2 gap-2">
         <div>
           <label className="label">
@@ -59,8 +75,13 @@ export function IncomeSettings({ income, onChange, debts, strategy }) {
         </div>
       </div>
 
+      )}
+      {logged.entries === 0 && (
+        <p className="text-xs text-slate-400 -mt-2">Log your income (Add → Income) and the app uses that instead.</p>
+      )}
+
       {/* Monthly equivalent for biweekly */}
-      {income.paySchedule === 'biweekly' && rawAmount > 0 && (
+      {logged.entries === 0 && income.paySchedule === 'biweekly' && rawAmount > 0 && (
         <p className="text-xs text-slate-400 -mt-2">
           ≈ {formatCurrency(monthlyIncome)}/mo (26 checks ÷ 12)
         </p>
