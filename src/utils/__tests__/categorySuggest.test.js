@@ -133,3 +133,19 @@ it('confidenceLabel', () => {
   expect(confidenceLabel(0.65)).toBe('Likely');
   expect(confidenceLabel(0.5)).toBe('Maybe');
 });
+
+describe('with real bank details (server/plaid.js → bankSync)', () => {
+  it('reads the description Plaid sends when the name is unhelpful', async () => {
+    const { pickTransaction } = await import('../../../server/plaid.js');
+    const { toAppTransaction } = await import('../bankSync.js');
+    const raw = pickTransaction({
+      transaction_id: 'x1', account_id: 'a1', amount: 12.5, date: '2026-11-20', name: 'SQ *J&M 8812',
+      original_description: 'SQ *J&M 8812 STARBUCKS RESERVE SEATTLE WA', pending: false,
+      personal_finance_category: { primary: 'GENERAL_MERCHANDISE', detailed: 'GENERAL_MERCHANDISE_OTHER_GENERAL_MERCHANDISE', confidence_level: 'LOW' },
+    }, { a1: 'depository' });
+    const t = { id: 'b1', ...toAppTransaction(raw) };
+    expect(t.category).toBe('Shopping');
+    const fixes = findCategoryFixes([t]);
+    expect(fixes[0]).toMatchObject({ from: 'Shopping', to: 'Food' });
+  });
+});

@@ -328,7 +328,9 @@ export function findCategoryFixes(transactions, { debts = [], since = null } = {
     if (!s || s.category === t.category) continue;
     const current = t.category || 'Other';
     const level = current === 'Other' ? 'uncategorized' : isOwnChoice(t) ? 'own' : 'bank';
-    if (s.confidence < THRESHOLDS[level]) continue;
+    // The bank said it wasn't sure: treat its pick like "Other".
+    const unsure = level === 'bank' && ['LOW', 'UNKNOWN'].includes(bankDetails(t).bankConfidence);
+    if (s.confidence < THRESHOLDS[unsure ? 'uncategorized' : level]) continue;
 
     const key = `${t.type}:${merchantKey(t) || plainText(t.name)}:${current}>${s.category}`;
     const g = groups.get(key) || {

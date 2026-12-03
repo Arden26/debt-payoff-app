@@ -5,7 +5,7 @@ import { useStorage } from '../hooks/useStorage.js';
 import { useAuth } from '../hooks/useAuth.jsx';
 import { useReminders } from '../hooks/useReminders.js';
 import { STRATEGIES } from '../utils/debtCalc.js';
-import { applyBankSync } from '../utils/bankSync.js';
+import { applyBankSync, applyBankDetails } from '../utils/bankSync.js';
 import { klarnaBalance } from '../utils/klarna.js';
 import { mergeDuplicate, isReviewableIncome } from '../utils/cleanup.js';
 import { applyPayment, reversePayment, linkExistingPayments, unlinkDebt, matchDebt, isDebtPayment } from '../utils/debtLink.js';
@@ -220,6 +220,15 @@ export function reducer(state, action) {
           itemId: action.itemId, institution: action.institution || 'Bank', accounts: [],
           cursor: '', lastSync: null, status: 'ok', error: null, ignoredAccounts: [],
         }],
+      };
+    }
+    // A one-off re-read of a bank's history that only fills in details on existing transactions.
+    case 'BANK_DETAILS_APPLIED': {
+      const next = applyBankDetails(state, action);
+      if (!action.done) return next;
+      return {
+        ...next,
+        bankLinks: next.bankLinks.map((l) => (l.itemId === action.itemId ? { ...l, detailsVersion: action.done } : l)),
       };
     }
     case 'BANK_SYNC_APPLIED': {

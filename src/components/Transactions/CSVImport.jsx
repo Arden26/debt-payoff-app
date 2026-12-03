@@ -128,7 +128,7 @@ export function CSVImport({ onClose }) {
   };
 
   const doImport = () => {
-    const toImport = preview.filter((_, i) => selected[i]);
+    const toImport = preview.filter((_, i) => selected[i]).map(({ _raw, ...t }) => t);
     if (toImport.length === 0) return;
     dispatch({ type: 'IMPORT_TRANSACTIONS', payload: toImport });
     onClose();
