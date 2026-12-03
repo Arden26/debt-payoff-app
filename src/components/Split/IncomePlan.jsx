@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { Card, CardContent } from '../ui/card.jsx';
-import { CardHead, StatTile } from '../ui/layout.jsx';
+import { CardHead, PageHeader, StatTile } from '../ui/layout.jsx';
 import { fmt } from '../../utils/formatters.js';
 import { BREAKDOWNS } from '../../utils/splitCalc.js';
-import { buildIncomePlan, INCOME_WEEKS } from '../../utils/incomePlan.js';
+import { buildIncomePlan, INCOME_WEEKS, SPEND_GROUP } from '../../utils/incomePlan.js';
+import { generatePersonalizedPlan } from '../../utils/smartStrategy.js';
+import { simulatePayoff, formatMonths } from '../../utils/debtCalc.js';
+import { debtBudget } from '../../utils/insights.js';
 import { cn } from '../../lib/utils.js';
 
 /** Dot / bar colour for each split category tone. */
@@ -19,7 +22,7 @@ export const SPLIT_DOT = {
 const STEADINESS = {
   steady: 'Steady pay',
   variable: 'Pay varies',
-  irregular: 'Pay swings a lot',
+  irregular: 'Pay changes a lot',
   new: 'Still learning',
 };
 
@@ -57,9 +60,9 @@ function Meter({ label, now, max, ok, note }) {
     <div className="space-y-1.5">
       <div className="flex items-baseline justify-between gap-3 text-sm">
         <span className="text-foreground">{label}</span>
-        <span className="tabular-nums text-right">
+        <span className="tabular-nums text-right whitespace-nowrap">
           <span className={cn('font-semibold', ok ? 'text-foreground' : 'text-expense')}>{fmt.currency(now)}</span>
-          <span className="text-muted-foreground"> of {fmt.currency(max)}</span>
+          <span className="text-muted-foreground"> / {fmt.currency(max)}</span>
         </span>
       </div>
       <div className="h-2 rounded-full bg-muted overflow-hidden">
@@ -79,145 +82,323 @@ function DebtMeters({ health }) {
   return (
     <div className="space-y-4">
       <Meter
-        label={health.logged ? 'You pay toward debt each month' : 'Debt payments each month'}
+        label={health.logged ? 'You pay each month' : 'Your payments each month'}
         now={health.payments}
         max={health.maxPayments}
         ok={health.paymentsOk}
-        note={`${health.logged ? 'From your logged payments' : 'Minimums + extra'} · minimums ${fmt.currency(health.minimums)} · standard rule ${fmt.currency(health.outerPayments)}`}
+        note={`${health.logged ? 'Average of what you logged' : 'Minimums + extra'} · healthy limit ${fmt.currency(health.maxPayments)}`}
       />
       <Meter
-        label="Total debt owed"
+        label="You owe in total"
         now={health.balance}
         max={health.maxBalance}
         ok={health.balanceOk}
-        note={`Healthy for you · standard rule ${fmt.currency(health.outerBalance)}`}
+        note={`Healthy limit ${fmt.currency(health.maxBalance)}`}
       />
     </div>
   );
 }
 
-/** Full section for the bottom of the split calculator. */
-export function IncomePlan() {
+/** "Your month": average income, where it went, and what's left. */
+function MonthOverview({ o }) {
+  const rows = [
+    { label: 'Bills', sub: 'rent, utilities, transport, subscriptions…', amount: o.bills, tone: 'expense' },
+    { label: 'Day-to-day', sub: 'food and everything else', amount: o.everyday, tone: 'primary' },
+    { label: 'Shopping & fun', sub: 'shopping, entertainment, personal', amount: o.shopping, tone: 'attention' },
+    { label: 'Debt payments', sub: o.debtLogged ? 'what you logged' : 'minimums + extra (nothing logged yet)', amount: o.debt, tone: 'debt' },
+    { label: 'Savings', sub: 'added to goals', amount: o.savings, tone: 'income' },
+  ].filter((r) => r.amount > 0.5 || r.label === 'Debt payments');
+  const short = o.left < 0;
+  return (
+    <Card>
+      <CardContent className="pt-5 space-y-4">
+        <CardHead eyebrow="What actually happened · monthly average" title="Your month" />
+        <div className="flex items-baseline justify-between gap-3 text-sm">
+          <span className="text-foreground font-semibold">Income</span>
+          <span className="font-semibold tabular-nums text-income">{fmt.currency(o.income)}</span>
+        </div>
+        <ul className="space-y-2.5">
+          {rows.map((r) => (
+            <li key={r.label} className="flex items-baseline gap-2 text-sm">
+              <span className={cn('w-2 h-2 rounded-full shrink-0 self-center', SPLIT_DOT[r.tone])} />
+              <span className="min-w-0">
+                <span className="text-foreground">{r.label}</span>
+                <span className="block text-[11px] text-muted-foreground">{r.sub}</span>
+              </span>
+              <span className="ml-auto tabular-nums text-foreground whitespace-nowrap">− {fmt.currency(r.amount)}</span>
+            </li>
+          ))}
+        </ul>
+        <div className={cn('flex items-baseline justify-between gap-3 pt-3 border-t border-border text-sm font-semibold', short ? 'text-expense' : 'text-income')}>
+          <span>{short ? 'Short each month' : 'Left each month'}</span>
+          <span className="tabular-nums">{short ? '− ' : ''}{fmt.currency(Math.abs(o.left))}</span>
+        </div>
+        <p className="text-[11px] text-muted-foreground">
+          {short
+            ? 'You’ve been spending more than you bring in. The gap usually comes from savings, credit or money you had before.'
+            : 'This is what’s free after everything above. The suggestions below say where it would help most.'}
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Spare money: where it should go. Short: which costs to cut first, and what that does for debt. */
+function NextSteps({ p }) {
+  const { state } = useFinance();
+  const o = p.overview;
+
+  const advice = useMemo(() => {
+    const wantsBreakdown = Object.fromEntries(
+      Object.entries(p.byCategory).filter(([c]) => (SPEND_GROUP[c] ?? 'everyday') !== 'bills' && c !== 'Savings')
+    );
+    const plan = generatePersonalizedPlan(state, {
+      avgMonthlyIncome: o.income,
+      totalNeeds: o.bills,
+      totalWants: o.everyday + o.shopping,
+      wantsBreakdown,
+      currentDebt: o.debt,
+    });
+    // Each cut sent to debt instead: how much sooner and how much interest it saves.
+    const debts = (state.debts || []).filter((d) => parseFloat(d.balance) > 0);
+    const budget = Math.max(o.debt, debtBudget(state.settings, debts));
+    const base = debts.length && budget > 0 ? simulatePayoff(debts, budget, state.settings.debtStrategy) : null;
+    const cuts = (plan?.cuts || []).map((c) => {
+      if (!base || c.cutAmount <= 0) return c;
+      const better = simulatePayoff(debts, budget + c.cutAmount, state.settings.debtStrategy);
+      return better ? {
+        ...c,
+        monthsSaved: Math.max(0, base.payoffMonths - better.payoffMonths),
+        interestSaved: Math.max(0, Math.round(base.totalInterest - better.totalInterest)),
+      } : c;
+    });
+    return { plan, cuts };
+  }, [state, p, o]);
+
+  const { plan, cuts } = advice;
+  if (!plan) return null;
+  const totalCut = cuts.reduce((s, c) => s + c.cutAmount, 0);
+
+  return (
+    <Card>
+      <CardContent className="pt-5 space-y-4">
+        <CardHead eyebrow="What to do next" title={o.left < 0 ? 'Close the gap, then pay debt faster' : 'Where your spare money should go'} />
+
+        {plan.allocations.length > 0 && (
+          <div className="space-y-2">
+            <p className="text-sm text-muted-foreground">
+              You have about <b className="text-foreground">{fmt.currency(plan.disposable)}</b> a month spare. In this order:
+            </p>
+            <ol className="space-y-2">
+              {plan.allocations.map((a, i) => (
+                <li key={`${a.type}-${a.id}`} className="flex items-start gap-3 rounded-xl border border-border px-3 py-2.5">
+                  <span className="w-5 h-5 rounded-full bg-muted text-[11px] font-semibold flex items-center justify-center shrink-0 mt-0.5">{i + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-sm font-semibold text-foreground truncate">
+                        {a.type === 'debt' ? `Extra on ${a.name}` : `Save for ${a.name}`}
+                      </span>
+                      <span className="text-sm font-semibold tabular-nums whitespace-nowrap">{fmt.currency(a.amount)}/mo</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {a.reason}
+                      {a.monthsToPayoff ? ` Paid off in about ${formatMonths(a.monthsToPayoff)}.` : ''}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+            {plan.leftover > 20 && (
+              <p className="text-xs text-muted-foreground">{fmt.currency(plan.leftover)} a month is still free after that: an emergency fund is a good home for it.</p>
+            )}
+          </div>
+        )}
+
+        {plan.allocations.length === 0 && plan.disposable > 0 && (
+          <p className="text-sm text-muted-foreground">
+            You have about {fmt.currency(plan.disposable)} a month spare. Add a debt or a savings goal and this suggests where to put it.
+          </p>
+        )}
+
+        {cuts.length > 0 && (
+          <div className="space-y-2">
+            <div className="eyebrow">{o.left < 0 ? 'Cut these first' : 'To pay debt faster, cut these'}</div>
+            <ul className="divide-y divide-border">
+              {cuts.map((c) => (
+                <li key={c.category} className="flex items-start justify-between gap-3 py-2">
+                  <div className="min-w-0">
+                    <div className="text-sm text-foreground">{c.category}</div>
+                    <div className="text-[11px] text-muted-foreground">
+                      You spend {fmt.currency(c.currentAvg)} a month. Spend {fmt.currency(c.currentAvg - c.cutAmount)} instead.
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="text-sm font-semibold tabular-nums">−{fmt.currency(c.cutAmount)}/mo</div>
+                    {c.monthsSaved > 0 && (
+                      <div className="text-[11px] text-income">debt-free {formatMonths(c.monthsSaved)} sooner</div>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <p className="text-[11px] text-muted-foreground">
+              Together that’s {fmt.currency(totalCut)} a month.
+              {o.left < 0
+                ? ` It closes ${totalCut >= -o.left ? 'the whole' : `${Math.round((totalCut / -o.left) * 100)}% of the`} ${fmt.currency(-o.left)} gap.`
+                : ' Add it to your extra debt payment on Debt payoff to see the new payoff date.'}
+            </p>
+          </div>
+        )}
+
+        {plan.timeline.length > 0 && (
+          <div className="space-y-1.5 pt-1">
+            <div className="eyebrow">If you follow this</div>
+            {plan.timeline.map((e) => (
+              <div key={e.label} className="flex items-center gap-2.5 text-xs">
+                <span className={cn('w-1.5 h-1.5 rounded-full shrink-0', e.type === 'debt' ? 'bg-plum-400' : 'bg-income')} />
+                <span className="flex-1 text-foreground">{e.label}</span>
+                <span className="text-muted-foreground">{e.date}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Suggested budget per week and per month, next to actual spending. */
+function BudgetTable({ p, setPlanId }) {
+  return (
+    <Card>
+      <CardContent className="pt-5 space-y-4">
+        <CardHead eyebrow="What to aim for" title="Suggested budget" />
+        <p className="text-sm text-muted-foreground -mt-1">{p.recommendedReason}</p>
+        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Budget breakdown">
+          {BREAKDOWNS.map((b) => {
+            const active = b.id === p.plan.id;
+            return (
+              <button
+                key={b.id}
+                role="radio"
+                aria-checked={active}
+                onClick={() => setPlanId(b.id === p.recommendedId ? null : b.id)}
+                className={cn(
+                  'px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors',
+                  active ? 'border-primary/50 bg-primary/10 text-foreground' : 'border-border text-muted-foreground hover:text-foreground'
+                )}
+              >
+                {b.label}
+                {b.id === p.recommendedId && <span className="ml-1 text-income">★ suggested</span>}
+              </button>
+            );
+          })}
+        </div>
+
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-[10.5px] font-mono uppercase tracking-wider text-muted-foreground align-bottom">
+              <th className="text-left font-medium pb-2">Category</th>
+              <th className="text-right font-medium pb-2 whitespace-nowrap">Plan/wk</th>
+              <th className="text-right font-medium pb-2 pl-3 whitespace-nowrap">Plan/mo</th>
+              {p.hasSpending && <th className="text-right font-medium pb-2 pl-3 whitespace-nowrap">Spent/mo</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {p.month.parts.map((part, i) => {
+              const spent = part.id === 'debt' ? p.overview.debt : p.spend[part.id] ?? 0;
+              const over = spent > part.amount + 0.5 && part.id !== 'savings' && part.id !== 'debt';
+              return (
+                <tr key={part.id} className={cn(part.percent === 0 && !part.required && 'text-muted-foreground')}>
+                  <td className="py-1.5">
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span className={cn('w-2 h-2 rounded-full shrink-0', SPLIT_DOT[part.tone])} />
+                      <span className="min-w-0">
+                        <span className="block truncate">{part.label}</span>
+                        <span className="block text-[11px] text-muted-foreground tabular-nums">
+                          {part.required > 0
+                            ? `minimums${part.percent ? ` + ${part.percent}% extra` : ''}`
+                            : `${part.percent}% of what’s left`}
+                        </span>
+                      </span>
+                    </span>
+                  </td>
+                  <td className="py-1.5 text-right tabular-nums">{fmt.currency(p.week.parts[i].amount)}</td>
+                  <td className="py-1.5 pl-3 text-right tabular-nums font-semibold">{fmt.currency(part.amount)}</td>
+                  {p.hasSpending && (
+                    <td className={cn('py-1.5 pl-3 text-right tabular-nums', over ? 'text-expense' : 'text-muted-foreground')}>
+                      {fmt.currency(spent)}
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <ul className="text-[11px] text-muted-foreground space-y-1 list-disc pl-4">
+          <li>The plan shares out {fmt.currency(p.planMonthly)} a month ({fmt.currency(p.planWeekly)} a week), the income it plans on.</li>
+          {p.month.required > 0 && <li>Your debt minimums ({fmt.currency(p.paid.minimums)} a month) are set aside first because they’re due either way. The percentages split what’s left.</li>}
+          <li>Each amount is rounded down to $5, so up to a few dollars ({fmt.currency(p.month.leftover)} this month) isn’t assigned.</li>
+          {p.hasSpending && <li>“Spent/mo” is your monthly average over the same weeks. Red means above the plan.</li>}
+        </ul>
+        {p.month.short > 0 && (
+          <p className="text-xs text-expense">Your debt minimums are {fmt.currency(p.month.short)} a month more than this plans on.</p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** The "What you can afford" page. */
+export function AffordView() {
   const [planId, setPlanId] = useState(null); // null: follow the recommendation
   const p = useIncomePlan(planId);
 
   return (
-    <section className="space-y-4" aria-labelledby="income-plan-title">
-      <div className="pt-2">
-        <div className="eyebrow">Based on your income</div>
-        <h2 id="income-plan-title" className="font-display text-2xl tracking-tight text-foreground mt-0.5">What you can afford</h2>
-        <p className="text-sm text-muted-foreground mt-1">
-          Worked out from your last 3 months of income, spending and debts. It updates as you log more.
-        </p>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="What you can afford"
+        subtitle="Worked out from the income, spending and debt payments you’ve logged in the last 13 weeks. It updates as you log more."
+      />
 
       {!p.ready ? <NoIncome /> : (
         <>
-          <div className="grid grid-cols-3 gap-3">
-            <StatTile label="Average / week" value={fmt.currency(p.avg.weekly)} sub={`${fmt.currency(p.avg.monthly)} / month`} tone="income" />
-            <StatTile
-              label="Plan on / week"
-              value={fmt.currency(p.planWeekly)}
-              sub={STEADINESS[p.steadiness.label]}
-              tone={p.steadiness.label === 'steady' ? 'income' : 'attention'}
-              colorValue
-            />
-            <StatTile label="Plan on / month" value={fmt.currency(p.planMonthly)} sub={p.avg.partial ? `${p.avg.weeks} wk of data` : '13 wk of data'} tone="muted" />
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-3">
+              <StatTile label="You earn (average)" value={`${fmt.currency(p.avg.weekly)}/wk`} sub={`${fmt.currency(p.avg.monthly)} a month on average`} tone="income" />
+              <StatTile
+                label="Plan on"
+                value={`${fmt.currency(p.planWeekly)}/wk`}
+                sub={`${fmt.currency(p.planMonthly)} a month`}
+                tone={p.steadiness.label === 'steady' ? 'income' : 'attention'}
+                colorValue
+              />
+            </div>
+            <p className="text-xs text-muted-foreground"><b className="text-foreground font-semibold">{STEADINESS[p.steadiness.label]}.</b> {p.planOnText}</p>
+            <p className={cn('text-[11px]', p.avg.partial ? 'text-attention' : 'text-muted-foreground')}>
+              {coverage(p.avg)}{p.avg.partial && '. It gets more accurate as you log more weeks.'}
+            </p>
           </div>
-          <p className={cn('text-xs', p.avg.partial ? 'text-attention' : 'text-muted-foreground')}>
-            {coverage(p.avg)}{p.avg.partial && '. It gets more accurate as you log more weeks.'}
-          </p>
 
           <div className="grid gap-4 lg:grid-cols-2 items-start">
-            <Card>
-              <CardContent className="pt-5 space-y-4">
-                <CardHead eyebrow="Spend, save, pay" title="Your budget" />
-                <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Budget breakdown">
-                  {BREAKDOWNS.map((b) => {
-                    const active = b.id === p.plan.id;
-                    return (
-                      <button
-                        key={b.id}
-                        role="radio"
-                        aria-checked={active}
-                        onClick={() => setPlanId(b.id === p.recommendedId ? null : b.id)}
-                        className={cn(
-                          'px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors',
-                          active ? 'border-primary/50 bg-primary/10 text-foreground' : 'border-border text-muted-foreground hover:text-foreground'
-                        )}
-                      >
-                        {b.label}
-                        {b.id === p.recommendedId && <span className="ml-1 text-income">★</span>}
-                      </button>
-                    );
-                  })}
-                </div>
-                <p className="text-[11px] text-muted-foreground -mt-2">★ Recommended for you</p>
+            <MonthOverview o={p.overview} />
+            <BudgetTable p={p} setPlanId={setPlanId} />
+          </div>
 
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-[10.5px] font-mono uppercase tracking-wider text-muted-foreground">
-                      <th className="text-left font-medium pb-2">Category</th>
-                      <th className="text-right font-medium pb-2">Week</th>
-                      <th className="text-right font-medium pb-2 pl-3">Month</th>
-                      {p.hasSpending && <th className="text-right font-medium pb-2 pl-3">You spend</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {p.month.parts.map((part, i) => {
-                      const spent = p.spend[part.id] ?? 0;
-                      const over = spent > part.amount + 0.5 && part.id !== 'savings' && part.id !== 'debt';
-                      return (
-                        <tr key={part.id} className={cn(part.percent === 0 && !part.required && 'text-muted-foreground')}>
-                          <td className="py-1.5">
-                            <span className="flex items-center gap-2 min-w-0">
-                              <span className={cn('w-2 h-2 rounded-full shrink-0', SPLIT_DOT[part.tone])} />
-                              <span className="truncate">{part.label}</span>
-                              <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
-                                {part.required > 0 ? `min + ${part.percent}%` : `${part.percent}%`}
-                              </span>
-                            </span>
-                          </td>
-                          <td className="py-1.5 text-right tabular-nums">{fmt.currency(p.week.parts[i].amount)}</td>
-                          <td className="py-1.5 pl-3 text-right tabular-nums font-semibold">{fmt.currency(part.amount)}</td>
-                          {p.hasSpending && (
-                            <td className={cn('py-1.5 pl-3 text-right tabular-nums', over ? 'text-expense' : 'text-muted-foreground')}>
-                              {fmt.currency(spent)}
-                            </td>
-                          )}
-                        </tr>
-                      );
-                    })}
-                    <tr className="text-muted-foreground border-t border-border">
-                      <td className="pt-2.5">Not split <span className="text-xs">(under $5)</span></td>
-                      <td className="pt-2.5 text-right tabular-nums">{fmt.currencyExact(p.week.leftover)}</td>
-                      <td className="pt-2.5 pl-3 text-right tabular-nums">{fmt.currencyExact(p.month.leftover)}</td>
-                      {p.hasSpending && <td />}
-                    </tr>
-                  </tbody>
-                </table>
-                <p className="text-[11px] text-muted-foreground">
-                  {p.month.required > 0 && <>Debt minimums ({fmt.currency(p.paid.minimums)} a month) come off the top because they’re due either way; the rest is split by the percentages. </>}
-                  Every row is a whole $5, so a few dollars stay unsplit.
-                  {p.hasSpending && ' “You spend” is your monthly average over the same weeks. Red means it’s above the plan.'}
-                </p>
-                {p.month.short > 0 && (
-                  <p className="text-xs text-expense">Your debt minimums are {fmt.currency(p.month.short)} a month more than this plans on.</p>
-                )}
-              </CardContent>
-            </Card>
-
+          <div className="grid gap-4 lg:grid-cols-2 items-start">
             <Card>
               <CardContent className="pt-5 space-y-4">
                 <CardHead eyebrow="For your income" title="Healthy debt" />
                 <DebtMeters health={p.health} />
                 {!p.health.hasDebts && <p className="text-xs text-muted-foreground">No debts in the app right now.</p>}
                 <p className="text-[11px] text-muted-foreground leading-relaxed">
-                  Your limit starts from the 20/10 rule (payments up to 10% of take-home pay, total owed up to 20% of a year’s),
-                  then comes down if your pay swings or your bills leave less room. A guide, not financial advice.
+                  Healthy means payments of up to 10% of the income this plans on, and owing no more than you could clear in
+                  2 years at that rate. The common 20/10 rule on your full average allows {fmt.currency(p.health.outerPayments)} a month
+                  and {fmt.currency(p.health.outerBalance)} in total. A guide, not financial advice.
                 </p>
               </CardContent>
             </Card>
+            <NextSteps p={p} />
           </div>
 
           <Card>
@@ -230,7 +411,7 @@ export function IncomePlan() {
           </Card>
         </>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -241,18 +422,21 @@ export function IncomePlan() {
 export function DebtHealthCard({ onOpen, hideWhenEmpty = false, className }) {
   const p = useIncomePlan(null);
   if (!p.ready && hideWhenEmpty) return null;
-  const open = onOpen ?? (() => { window.location.hash = '/split'; });
+  const open = onOpen ?? (() => { window.location.hash = '/afford'; });
 
   return (
     <Card className={className}>
       <CardContent className="pt-5 space-y-4">
-        <CardHead eyebrow="Based on your income" title="Healthy debt" action="Details" onAction={open} />
+        <CardHead eyebrow="Based on your income" title="Healthy debt" action="What you can afford" onAction={open} />
         {!p.ready ? <NoIncome /> : (
           <>
             <div className="text-sm text-muted-foreground">
-              You bring in about{' '}
-              <span className="font-semibold text-foreground tabular-nums">{fmt.currency(p.avg.weekly)}</span> a week.
-              Suggested plan: <span className="font-semibold text-foreground">{p.plan.label}</span>.
+              You earn about{' '}
+              <span className="font-semibold text-foreground tabular-nums">{fmt.currency(p.avg.weekly)}</span> a week
+              ({fmt.currency(p.avg.monthly)} a month).
+              {p.overview.left < 0
+                ? <> You’ve been spending <span className="font-semibold text-expense">{fmt.currency(-p.overview.left)}</span> a month more than that.</>
+                : <> About <span className="font-semibold text-foreground">{fmt.currency(p.overview.left)}</span> a month is left after spending and debt.</>}
               <span className={cn('block text-[11px] mt-0.5', p.avg.partial && 'text-attention')}>
                 {STEADINESS[p.steadiness.label]} · {coverage(p.avg)}
               </span>

@@ -10,7 +10,6 @@ import { Summary } from '../Summary.jsx';
 import { ExportButtons } from '../ExportButtons.jsx';
 import { simulatePayoff, STRATEGIES, generateId, formatCurrency } from '../../utils/debtCalc.js';
 import { Modal } from '../Shared/Modal.jsx';
-import { SmartAdvice } from './SmartAdvice.jsx';
 import { CoachCard } from '../AI/CoachCard.jsx';
 import { DebtSuggestions } from '../Bank/DebtSuggestions.jsx';
 import { PageHeader, CardHead } from '../ui/layout.jsx';
@@ -96,7 +95,7 @@ export function DebtView() {
           </section>
 
           <section className="order-2 card p-4 md:p-5 min-w-0">
-            <CardHead eyebrow="Each month" title="Budget" className="mb-3" />
+            <CardHead eyebrow="Each month" title="What you put toward debt" className="mb-3" />
             <IncomeSettings income={income} onChange={setIncome} debts={debts} strategy={strategy} />
           </section>
 
@@ -115,7 +114,6 @@ export function DebtView() {
           </section>
 
           <div className="order-5 md:col-span-2 min-w-0"><CoachCard /></div>
-          <div className="order-6 md:col-span-2 min-w-0"><SmartAdvice debts={debts} monthlyBudget={monthlyBudget} strategy={strategy} /></div>
         </div>
 
         <div className="order-3 md:col-span-2 xl:col-span-1 xl:sticky xl:top-6 space-y-4 min-w-0">

@@ -3,7 +3,7 @@ import { PageHeader } from '../ui/layout.jsx';
 import { fmt } from '../../utils/formatters.js';
 import { BREAKDOWNS, SPLIT_STEP, parseAmount, splitAmount } from '../../utils/splitCalc.js';
 import { cn } from '../../lib/utils.js';
-import { IncomePlan, SPLIT_DOT as DOT } from './IncomePlan.jsx';
+import { SPLIT_DOT as DOT } from './IncomePlan.jsx';
 
 /**
  * Split calculator: type an amount and see how each budget breakdown shares it out.
@@ -17,7 +17,7 @@ export function SplitView() {
     <div className="space-y-6">
       <PageHeader
         title="Split calculator"
-        subtitle={`Type an amount to see how each budget breakdown splits it, in steps of $${SPLIT_STEP}. Nothing is saved.`}
+        subtitle={`Type any amount, like a paycheck, to see how each breakdown would share it out. Amounts are rounded down to $${SPLIT_STEP}. Nothing is saved.`}
       />
 
       <div className="card p-5">
@@ -68,7 +68,7 @@ export function SplitView() {
 
               <div className="mt-auto pt-3 border-t border-border flex items-center gap-2 text-sm">
                 <span className="w-2 h-2 rounded-full shrink-0 border border-muted-foreground/60" />
-                <span className="text-muted-foreground">Leftover</span>
+                <span className="text-muted-foreground">Not assigned (under ${SPLIT_STEP})</span>
                 <span className="ml-auto tabular-nums text-muted-foreground">{fmt.currencyExact(leftover)}</span>
               </div>
             </section>
@@ -76,7 +76,14 @@ export function SplitView() {
         })}
       </div>
 
-      <IncomePlan />
+      <a href="#/afford" className="card p-5 flex items-center gap-3 hover:border-foreground/20 transition-colors">
+        <div className="min-w-0 flex-1">
+          <div className="eyebrow">Based on your income</div>
+          <div className="font-display text-lg text-foreground">What you can afford</div>
+          <p className="text-sm text-muted-foreground">Your month, a suggested budget from your own spending, and healthy debt.</p>
+        </div>
+        <span aria-hidden="true" className="text-muted-foreground">→</span>
+      </a>
     </div>
   );
 }
