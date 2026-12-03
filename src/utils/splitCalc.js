@@ -25,22 +25,32 @@ export function parseAmount(text) {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
+/** Each category gets a whole multiple of this many dollars. */
+export const SPLIT_STEP = 5;
+
 /**
- * Splits `amount` by the breakdown's percentages, to the cent. Rounding leftovers go to the
- * categories that lost the most to rounding, so the parts always add back up to the amount.
- * Returns [{ ...category, percent, amount }] in SPLIT_CATEGORIES order.
+ * Splits `amount` by the breakdown's percentages in whole steps of `step` dollars ($5 by
+ * default), never handing out more than the amount. Each category first gets its share rounded
+ * down to a step; spare steps then go to the categories that lost the most to rounding (never to
+ * a 0% one). What can't make a whole step (under `step` in total) is the leftover.
+ * Returns { parts: [{ ...category, percent, amount }] in SPLIT_CATEGORIES order, leftover }.
  */
-export function splitAmount(amount, shares) {
+export function splitAmount(amount, shares, step = SPLIT_STEP) {
   const cents = Math.round((Number(amount) || 0) * 100);
+  const unit = Math.round(step * 100);
+  const units = Math.floor(cents / unit);
   const parts = SPLIT_CATEGORIES.map((c, i) => {
     const percent = shares[c.id] ?? 0;
-    const exact = (cents * percent) / 100;
-    return { ...c, percent, cents: Math.floor(exact), frac: exact - Math.floor(exact), i };
+    const exact = (units * percent) / 100;
+    return { ...c, percent, units: Math.floor(exact), frac: exact - Math.floor(exact), i };
   });
-  let left = cents - parts.reduce((s, p) => s + p.cents, 0);
+  let spare = units - parts.reduce((s, p) => s + p.units, 0);
   [...parts]
     .filter((p) => p.percent > 0)
     .sort((a, b) => b.frac - a.frac || a.i - b.i)
-    .forEach((p) => { if (left > 0) { p.cents += 1; left -= 1; } });
-  return parts.map(({ id, label, tone, percent, cents: c }) => ({ id, label, tone, percent, amount: c / 100 }));
+    .forEach((p) => { if (spare > 0) { p.units += 1; spare -= 1; } });
+  return {
+    parts: parts.map(({ id, label, tone, percent, units: u }) => ({ id, label, tone, percent, amount: (u * unit) / 100 })),
+    leftover: (cents - units * unit) / 100,
+  };
 }

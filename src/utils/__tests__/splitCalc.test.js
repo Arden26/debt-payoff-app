@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { BREAKDOWNS, SPLIT_CATEGORIES, parseAmount, splitAmount } from '../splitCalc.js';
 
 const byId = (id) => BREAKDOWNS.find((b) => b.id === id).shares;
-const amounts = (parts) => Object.fromEntries(parts.map((p) => [p.id, p.amount]));
+const amounts = ({ parts }) => Object.fromEntries(parts.map((p) => [p.id, p.amount]));
+const cents = (n) => Math.round(n * 100);
 
 describe('split calculator', () => {
   it('every breakdown adds up to 100%', () => {
@@ -18,18 +19,33 @@ describe('split calculator', () => {
     expect(amounts(splitAmount(1000, byId('emergency')))).toEqual({ bills: 800, savings: 0, shopping: 0, everyday: 200, debt: 0 });
   });
 
-  it('parts always add back up to the amount, to the cent', () => {
-    for (const amount of [0.01, 0.07, 1, 33.33, 99.99, 1234.57, 2187.43]) {
+  it('gives each category a multiple of $5 and keeps what is left under $5', () => {
+    const r = splitAmount(1234.57, byId('ideal'));
+    expect(amounts(r)).toEqual({ bills: 615, savings: 185, shopping: 125, everyday: 185, debt: 120 });
+    expect(r.leftover).toBe(4.57);
+  });
+
+  it('never hands out more than the amount, and the parts plus leftover add back up', () => {
+    for (const amount of [0, 0.01, 4.99, 5, 7, 33.33, 99.99, 1234.57, 2187.43]) {
       for (const b of BREAKDOWNS) {
-        const parts = splitAmount(amount, b.shares);
-        const total = parts.reduce((s, p) => s + Math.round(p.amount * 100), 0);
-        expect(total).toBe(Math.round(amount * 100));
+        const r = splitAmount(amount, b.shares);
+        const given = r.parts.reduce((s, p) => s + cents(p.amount), 0);
+        for (const p of r.parts) expect(cents(p.amount) % 500).toBe(0);
+        expect(r.leftover).toBeGreaterThanOrEqual(0);
+        expect(r.leftover).toBeLessThan(5);
+        expect(given + cents(r.leftover)).toBe(cents(amount));
       }
     }
   });
 
+  it('can split to the cent with a smaller step', () => {
+    const r = splitAmount(1234.57, byId('ideal'), 0.01);
+    expect(r.leftover).toBe(0);
+    expect(r.parts.reduce((s, p) => s + cents(p.amount), 0)).toBe(123457);
+  });
+
   it('never gives money to a 0% category', () => {
-    const e = amounts(splitAmount(0.07, byId('emergency')));
+    const e = amounts(splitAmount(9.99, byId('emergency')));
     expect([e.savings, e.shopping, e.debt]).toEqual([0, 0, 0]);
   });
 
