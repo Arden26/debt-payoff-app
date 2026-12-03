@@ -189,6 +189,17 @@ export function reducer(state, action) {
         ),
       };
 
+    // Several limits at once, e.g. confirmed suggestions: { limits: { [name]: amount } }
+    case 'SET_BUDGET_LIMITS': {
+      const limits = action.payload?.limits || {};
+      return {
+        ...state,
+        budgetCategories: state.budgetCategories.map((c) =>
+          Object.prototype.hasOwnProperty.call(limits, c.name) ? { ...c, limit: Math.max(0, parseFloat(limits[c.name]) || 0) } : c
+        ),
+      };
+    }
+
     // Bank connections (Plaid)
     case 'BANK_LINK_ADDED': {
       if (state.bankLinks.some((l) => l.itemId === action.itemId)) return state;

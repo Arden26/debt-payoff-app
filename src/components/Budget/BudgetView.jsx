@@ -3,6 +3,8 @@ import { useFinance } from '../../context/FinanceContext.jsx';
 import { fmt, monthISO } from '../../utils/formatters.js';
 import { PageHeader, StatTile, MonthStepper } from '../ui/layout.jsx';
 import { effectiveBudgetLimit } from '../../utils/debtLink.js';
+import { suggestLimits } from '../../utils/limitSuggest.js';
+import { LimitSuggestions } from './LimitSuggestions.jsx';
 
 export function BudgetView() {
   const { state, dispatch } = useFinance();
@@ -28,6 +30,15 @@ export function BudgetView() {
   const limits = useMemo(
     () => Object.fromEntries(state.budgetCategories.map((c) => [c.name, effectiveBudgetLimit(c, state)])),
     [state.budgetCategories, state.debts, state.settings] // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  // Suggested limits from what you actually spend (last 13 weeks), shown above the grid.
+  const suggestions = useMemo(
+    () => suggestLimits(state),
+    [state.transactions, state.debts, state.settings, state.budgetCategories, state.recurringItems] // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const suggestedFor = useMemo(
+    () => Object.fromEntries(suggestions.rows.map((r) => [r.name, r])),
+    [suggestions]
   );
   const totalBudget = state.budgetCategories.reduce((s, c) => s + limits[c.name].limit, 0);
   const totalSpent = Object.values(spentByCategory).reduce((s, v) => s + v, 0);
@@ -80,6 +91,8 @@ export function BudgetView() {
         </div>
       )}
 
+      <LimitSuggestions suggestions={suggestions} />
+
       {/* Categories */}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {categories.map((cat) => {
@@ -120,6 +133,16 @@ export function BudgetView() {
                     }}
                     onBlur={(e) => saveLimit(cat.name, e.target.value)}
                   />
+                  {suggestedFor[cat.name] && suggestedFor[cat.name].suggested !== cat.limit && (
+                    <button
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => saveLimit(cat.name, suggestedFor[cat.name].suggested)}
+                      className="text-xs font-semibold text-primary hover:underline whitespace-nowrap"
+                      title={suggestedFor[cat.name].reason}
+                    >
+                      Use {fmt.currency(suggestedFor[cat.name].suggested)}
+                    </button>
+                  )}
                   <button onMouseDown={(e) => e.preventDefault()} onClick={() => setEditingLimit(null)} aria-label="Cancel" className="text-xs text-muted-foreground hover:text-foreground px-2">✕</button>
                 </div>
               ) : (
