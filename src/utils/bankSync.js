@@ -8,7 +8,7 @@
 import { buildMerchantMemory, recallCategory } from './insights.js';
 
 // Plaid personal_finance_category.primary → app expense category
-const EXPENSE_MAP = {
+export const EXPENSE_MAP = {
   FOOD_AND_DRINK: 'Food',
   GENERAL_MERCHANDISE: 'Shopping',
   TRANSPORTATION: 'Transport',
@@ -24,7 +24,7 @@ const EXPENSE_MAP = {
   GOVERNMENT_AND_NON_PROFIT: 'Other',
 };
 
-const DETAILED_MAP = {
+export const DETAILED_MAP = {
   RENT_AND_UTILITIES_RENT: 'Housing',
   LOAN_PAYMENTS_MORTGAGE_PAYMENT: 'Housing',
   GENERAL_SERVICES_EDUCATION: 'Education',
@@ -113,7 +113,7 @@ export function applyBankSync(state, { itemId, result, at = Date.now() }, newId)
   ];
   const ctx = {
     hasCreditAccount: allAccounts.some((a) => a.type === 'credit'),
-    memory: buildMerchantMemory(state.transactions.filter((t) => t.source !== 'bank' || t.categoryEdited)),
+    memory: buildMerchantMemory(state.transactions.filter((t) => t.source !== 'bank' || t.categoryEdited || t.categoryConfirmed)),
   };
 
   let transactions = [...state.transactions];

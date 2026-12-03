@@ -1,25 +1,26 @@
 import { useMemo, useState } from 'react';
-import { Landmark, Copy, Check, X } from 'lucide-react';
+import { Landmark, Copy, Check, X, Tags } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
-import { INCOME_CATEGORIES } from '../../utils/categoryConfig.js';
+import { INCOME_CATEGORIES, EXPENSE_CATEGORIES, getCategoryConfig } from '../../utils/categoryConfig.js';
+import { confidenceLabel } from '../../utils/categorySuggest.js';
 import { fmt } from '../../utils/formatters.js';
 import { CardHead } from '../ui/layout.jsx';
 import { viewDeposits, depositsUpTo, DEPOSIT_SORTS } from '../../utils/cleanup.js';
 
 /**
- * Activity → To review: bank deposits waiting to be confirmed as income, and transactions
- * that look like they were recorded twice.
+ * Activity → To review: bank deposits waiting to be confirmed as income, transactions that look
+ * like they're in the wrong category, and transactions that look like they were recorded twice.
  */
-export function ReviewPanel({ duplicates }) {
+export function ReviewPanel({ duplicates, categoryFixes = [] }) {
   const { state } = useFinance();
   const inbox = state.bankInbox || [];
 
-  if (!inbox.length && !duplicates.length) {
+  if (!inbox.length && !duplicates.length && !categoryFixes.length) {
     return (
       <div className="card p-6 text-center space-y-1">
         <Check className="w-6 h-6 text-income mx-auto" />
         <p className="text-sm font-semibold text-foreground">All clear</p>
-        <p className="text-xs text-muted-foreground">No bank deposits to check and no duplicates found.</p>
+        <p className="text-xs text-muted-foreground">No bank deposits to check, no categories to fix and no duplicates found.</p>
       </div>
     );
   }
@@ -27,6 +28,7 @@ export function ReviewPanel({ duplicates }) {
   return (
     <div className="space-y-5">
       {inbox.length > 0 && <Deposits inbox={inbox} />}
+      {categoryFixes.length > 0 && <CategoryFixes groups={categoryFixes} />}
       {duplicates.length > 0 && <Duplicates groups={duplicates} />}
     </div>
   );
@@ -233,5 +235,104 @@ function Duplicates({ groups }) {
         })}
       </ul>
     </section>
+  );
+}
+
+/**
+ * Transactions that look like they're in the wrong category, grouped by merchant, with the
+ * category the app suggests and why. Change moves every transaction in the group; Keep says the
+ * current category is right. Either way the app remembers it for that merchant.
+ */
+function CategoryFixes({ groups }) {
+  const { dispatch } = useFinance();
+  const [showAll, setShowAll] = useState(false);
+  const sure = groups.filter((g) => g.confidence >= 0.8);
+  const sureCount = sure.reduce((n, g) => n + g.ids.length, 0);
+  const shown = showAll ? groups : groups.slice(0, 8);
+
+  return (
+    <section className="card p-4 md:p-5 space-y-3">
+      <CardHead eyebrow={`${groups.length} to check`} title="Categories that look wrong" />
+      <p className="text-xs text-muted-foreground -mt-1">
+        Suggested from the name, the bank’s description and how you’ve categorized the same place before.
+        Fixing these makes your budget, spending breakdown and limits accurate.
+      </p>
+      {sure.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-muted/40 p-2.5">
+          <span className="text-xs text-muted-foreground flex-1">
+            {sure.length} suggestions are very likely right ({sureCount} transaction{sureCount !== 1 ? 's' : ''}).
+          </span>
+          <button
+            onClick={() => sure.forEach((g) => dispatch({ type: 'RECATEGORIZE', ids: g.ids, category: g.to }))}
+            className="btn-primary !py-1 !px-3 text-xs"
+          >
+            Accept those {sure.length}
+          </button>
+        </div>
+      )}
+      <ul className="divide-y divide-border">
+        {shown.map((g) => <CategoryFixRow key={g.key} group={g} />)}
+      </ul>
+      {groups.length > shown.length && (
+        <button onClick={() => setShowAll(true)} className="text-xs font-semibold text-primary">
+          Show {groups.length - shown.length} more
+        </button>
+      )}
+    </section>
+  );
+}
+
+function CategoryFixRow({ group: g }) {
+  const { dispatch } = useFinance();
+  const [category, setCategory] = useState(g.to);
+  const cats = g.type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+  const from = getCategoryConfig(g.from, g.type);
+  const count = g.ids.length;
+  return (
+    <li className="py-3 space-y-2">
+      <div className="flex items-start gap-3">
+        <Tags className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
+        <div className="flex-1 min-w-0">
+          <div className="text-sm font-semibold text-foreground break-words">
+            {g.name}{count > 1 && <span className="text-muted-foreground font-normal"> × {count}</span>}
+          </div>
+          <div className="text-xs text-muted-foreground">
+            Now in <span className="font-medium text-foreground">{from.icon} {g.from}</span>
+            {' · '}{confidenceLabel(g.confidence)} <span className="font-medium text-foreground">{getCategoryConfig(g.to, g.type).icon} {g.to}</span>
+          </div>
+          <ul className="mt-0.5 text-[11px] text-muted-foreground list-disc pl-4">
+            {g.reasons.slice(0, 2).map((r) => <li key={r}>{r}</li>)}
+          </ul>
+        </div>
+        <span className={`text-sm font-semibold tabular-nums ${g.type === 'income' ? 'text-income' : 'text-foreground'}`}>
+          {g.type === 'income' ? '+' : '−'}{fmt.currencyExact(g.total)}
+        </span>
+      </div>
+      <div className="flex items-center gap-2 justify-end flex-wrap">
+        <select
+          aria-label={`New category for ${g.name}`}
+          className="input !py-1 text-xs w-auto"
+          value={category}
+          onChange={(e) => setCategory(e.target.value)}
+        >
+          {cats.map((c) => <option key={c.name} value={c.name}>{c.icon} {c.name}</option>)}
+        </select>
+        <button
+          onClick={() => dispatch({ type: 'CONFIRM_CATEGORY', ids: g.ids })}
+          className="btn-secondary !py-1 !px-3 text-xs flex items-center gap-1"
+          title={`${g.from} is right: stop suggesting a change`}
+        >
+          <X className="w-3.5 h-3.5" /> Keep {g.from}
+        </button>
+        <button
+          onClick={() => (category === g.from
+            ? dispatch({ type: 'CONFIRM_CATEGORY', ids: g.ids })
+            : dispatch({ type: 'RECATEGORIZE', ids: g.ids, category }))}
+          className="btn-primary !py-1 !px-3 text-xs flex items-center gap-1"
+        >
+          <Check className="w-3.5 h-3.5" /> Move {count > 1 ? `all ${count}` : ''} to {category}
+        </button>
+      </div>
+    </li>
   );
 }
