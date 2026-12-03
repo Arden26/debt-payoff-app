@@ -14,6 +14,7 @@ import { SmartAdvice } from './SmartAdvice.jsx';
 import { CoachCard } from '../AI/CoachCard.jsx';
 import { DebtSuggestions } from '../Bank/DebtSuggestions.jsx';
 import { PageHeader, CardHead } from '../ui/layout.jsx';
+import { DebtHealthCard } from '../Split/IncomePlan.jsx';
 import { todayISO } from '../../utils/formatters.js';
 import { debtBudget } from '../../utils/insights.js';
 
@@ -98,6 +99,8 @@ export function DebtView() {
             <CardHead eyebrow="Each month" title="Budget" className="mb-3" />
             <IncomeSettings income={income} onChange={setIncome} debts={debts} strategy={strategy} />
           </section>
+
+          <DebtHealthCard className="order-4 md:col-span-2 xl:col-span-1 min-w-0" />
 
           <section className="order-4 md:col-span-2 card p-4 md:p-5 min-w-0">
             <CardHead eyebrow="How extra money is spent" title="Strategy" className="mb-3" />

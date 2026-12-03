@@ -9,6 +9,7 @@ import { Button } from '../ui/button.jsx';
 import { Badge } from '../ui/badge.jsx';
 import { cn } from '../../lib/utils.js';
 import { StatTile, CardHead } from '../ui/layout.jsx';
+import { DebtHealthCard } from '../Split/IncomePlan.jsx';
 import { useTheme } from '../../hooks/useTheme.js';
 import { chartTheme, withAlpha } from '../../lib/chartTheme.js';
 import { getUpcomingReminders, REMINDER_KIND_ICON } from '../../utils/reminders.js';
@@ -313,6 +314,8 @@ export function Dashboard({ onNavigate, onQuickAdd }) {
 
           {/* AI coach */}
           {hasAnyData && <CoachCard onNavigate={onNavigate} />}
+
+          <DebtHealthCard hideWhenEmpty onOpen={() => onNavigate('split')} />
 
           {/* Cash flow chart */}
           <Card>
