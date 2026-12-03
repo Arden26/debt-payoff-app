@@ -103,6 +103,21 @@ export function spendingAverage(transactions, weeks, today = new Date()) {
   return out;
 }
 
+/** Average monthly spending per app category over the same weeks (debt payments left out). */
+export function categoryAverage(transactions, weeks, today = new Date()) {
+  const out = {};
+  if (!weeks) return out;
+  const end = toISODate(today);
+  const start = addDays(end, -(weeks * 7 - 1));
+  for (const t of transactions || []) {
+    if (t.type !== 'expense' || !t.date || t.date < start || t.date > end || isDebtPayment(t)) continue;
+    const c = t.category || 'Other';
+    out[c] = (out[c] || 0) + (t.amount || 0);
+  }
+  for (const k of Object.keys(out)) out[k] = (out[k] / weeks) * WEEKS_PER_MONTH;
+  return out;
+}
+
 /**
  * Healthy debt for this income: payment and balance ceilings, and how today's debts compare.
  * `room` (optional) is what's left each month after bills, day-to-day and a little savings;
@@ -168,16 +183,27 @@ export function splitWithMinimums(amount, shares, minimums) {
 
 const plan = (id) => BREAKDOWNS.find((b) => b.id === id);
 
+/** One sentence on what income the plan uses and why. */
+function planOnText(avg, steadiness, planWeekly, weeksText) {
+  if (steadiness.label === 'new') {
+    return `You’ve logged ${weeksText} of income, averaging ${usd(avg.weekly)} a week. That’s too soon to tell how steady your pay is, so this plans on ${pct(steadiness.cushion)} less: ${usd(planWeekly)} a week.`;
+  }
+  if (steadiness.cushion <= 0.005) {
+    return `Your pay averaged ${usd(avg.weekly)} a week over the last ${weeksText} and stayed about the same each week, so this plans on all of it.`;
+  }
+  return `Your pay averaged ${usd(avg.weekly)} a week over the last ${weeksText}, but it changes by about ${pct(avg.swing)} from week to week. To leave a cushion for slower weeks, this plans on ${usd(planWeekly)} a week, ${pct(steadiness.cushion)} under your average.`;
+}
+
 /** Picks the breakdown that fits, with the reason. */
 export function recommendPlan({ planMonthly, spend, steadiness, health }) {
   const billsShare = planMonthly > 0 ? spend.bills / planMonthly : 0;
   const essentialShare = planMonthly > 0 ? (spend.bills + spend.everyday) / planMonthly : 0;
 
   if (billsShare > 0.6 || essentialShare > 0.85) {
-    return { id: 'emergency', reason: `Bills and day-to-day costs take ${pct(essentialShare)} of your income, so Emergency keeps the essentials covered first.` };
+    return { id: 'emergency', reason: `Bills and day-to-day costs take ${pct(essentialShare)} of the income this plans on, so Emergency puts everything toward essentials first.` };
   }
   if (billsShare > 0.5) {
-    return { id: 'conservative', reason: `Bills take ${pct(billsShare)} of your income, more than the 50% the other plans allow, so Conservative fits.` };
+    return { id: 'conservative', reason: `Bills take ${pct(billsShare)} of the income this plans on. Ideal and Reconstruction only leave 50% for bills, so Conservative (60%) fits better.` };
   }
   if (health.hasDebts && (!health.balanceOk || !health.paymentsOk || health.highInterest)) {
     const why = !health.balanceOk
@@ -185,12 +211,12 @@ export function recommendPlan({ planMonthly, spend, steadiness, health }) {
       : !health.paymentsOk
         ? `your debt payments are above the healthy ${usd(health.maxPayments)} a month`
         : 'you have high-interest debt (20% APR or more)';
-    return { id: 'reconstruction', reason: `Reconstruction puts 15% toward debt and 20% to savings, because ${why}.` };
+    return { id: 'reconstruction', reason: `Reconstruction puts an extra 15% toward debt and 20% into savings, because ${why}.` };
   }
   if (steadiness.label === 'irregular') {
-    return { id: 'conservative', reason: 'Your income swings a lot week to week, so Conservative keeps more aside for bills.' };
+    return { id: 'conservative', reason: 'Your pay changes a lot from week to week, so Conservative keeps more aside for bills.' };
   }
-  return { id: 'ideal', reason: 'Your bills fit within half your income and your debt is in a healthy range, so Ideal fits.' };
+  return { id: 'ideal', reason: 'Your bills fit in half of your income and your debt is in a healthy range, so Ideal fits.' };
 }
 
 /**
@@ -219,11 +245,9 @@ export function buildIncomePlan(state, { today = new Date(), planId } = {}) {
 
   const why = [];
   const weeksText = `${avg.weeks} week${avg.weeks === 1 ? '' : 's'}`;
-  why.push(steadiness.label === 'new'
-    ? `You’ve logged ${weeksText} of income, averaging ${usd(avg.weekly)} a week. That’s too soon to tell how steady it is, so this plans on ${pct(steadiness.cushion)} less, ${usd(planWeekly)} a week.`
-    : `Your income averaged ${usd(avg.weekly)} a week over ${weeksText} and swings about ${pct(avg.swing)} week to week (${steadiness.label}), so this plans on ${usd(planWeekly)} a week${steadiness.cushion > 0.005 ? `, ${pct(steadiness.cushion)} under your average` : ''}.`);
+  why.push(planOnText(avg, steadiness, planWeekly, weeksText));
   if (hasSpending) {
-    why.push(`You’ve spent about ${usd(spend.bills)} a month on bills and ${usd(spend.everyday)} on day-to-day.`);
+    why.push(`Over the same weeks you spent about ${usd(spend.bills)} a month on bills and ${usd(spend.everyday)} on day-to-day costs.`);
   }
   why.push(recommended.reason);
   if (paid.minimums > 0) {
@@ -247,9 +271,27 @@ export function buildIncomePlan(state, { today = new Date(), planId } = {}) {
     why.push(`Healthy debt payments: up to ${usd(health.maxPayments)} a month (10% of planned income). Healthy total owed: up to ${usd(health.maxBalance)}.`);
   }
 
+  const byCategory = categoryAverage(state.transactions, avg.weeks, today);
+  // What actually happened each month on average, income first, then where it went.
+  const debtOut = paid.logged ? paid.actual : paid.planned;
+  const overview = {
+    income: avg.monthly,
+    bills: spend.bills,
+    everyday: spend.everyday,
+    shopping: spend.shopping,
+    savings: spend.savings,
+    debt: debtOut,
+    debtLogged: paid.logged,
+  };
+  overview.left = overview.income - overview.bills - overview.everyday - overview.shopping - overview.savings - overview.debt;
+
   return {
     ready: true,
     avg,
+    planOnText: planOnText(avg, steadiness, planWeekly, weeksText),
+    recommendedReason: recommended.reason,
+    byCategory,
+    overview,
     steadiness,
     planWeekly,
     planMonthly,

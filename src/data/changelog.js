@@ -18,6 +18,18 @@ export const CHANGELOG = [
     ],
   },
   {
+    id: '2026-12-03-afford-page',
+    date: '2026-12-03',
+    title: 'What you can afford has its own page',
+    items: [
+      'Find it in the menu. It now holds everything about where your income goes: the Spending Analysis and Personalized Plan from Debt payoff moved here, so there’s one set of numbers.',
+      'Your month: your average income, what went to bills, day-to-day, debt and savings, and what’s left or short.',
+      'A suggested budget per week and per month next to what you actually spend, with the reason it was picked.',
+      'What to do next: where spare money should go, or which costs to cut first and how much sooner you’d be debt-free.',
+      'Clearer labels on Today, Budget, Recurring and Debt payoff, so each number says what it is and for which period.',
+    ],
+  },
+  {
     id: '2026-12-03-debt-linked',
     date: '2026-12-03',
     title: 'Debt payments now count everywhere',

@@ -113,24 +113,24 @@ export function Dashboard({ onNavigate, onQuickAdd }) {
     ? { text: 'let’s begin.', cls: 'text-primary' }
     : monthNet >= 0
       ? { text: 'you’re ahead.', cls: 'text-income' }
-      : { text: 'a little over.', cls: 'text-expense' };
+      : { text: 'spending is ahead.', cls: 'text-expense' };
 
   // Side-panel cards: in the main flow on phones and tablets, in a right-hand column on
   // wide screens (rendered twice, each copy hidden at the other size).
   const glance = (
     <Section label="At a glance">
       <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
-        <StatTile label="Net worth" value={fmt.currency(netWorth)} sub="savings − debt" tone={netWorth >= 0 ? 'income' : 'expense'} />
+        <StatTile label="Net" value={fmt.currency(netWorth)} sub="saved − owed" tone={netWorth >= 0 ? 'income' : 'expense'} />
         <StatTile
-          label="Saving"
-          value={fmt.percent(savingsRate)}
-          sub="of income"
+          label="Kept"
+          value={monthIncome > 0 ? (savingsRate >= 0 ? fmt.percent(savingsRate) : 'None') : '—'}
+          sub={monthIncome > 0 ? (savingsRate >= 0 ? 'of this month’s pay' : 'spent it all') : 'no pay logged'}
           tone={savingsRate >= 20 ? 'income' : savingsRate >= 10 ? 'attention' : 'muted'}
         />
         <StatTile
           label="Debt"
           value={fmt.currency(totalDebt)}
-          sub={`${state.debts.length} account${state.debts.length !== 1 ? 's' : ''}`}
+          sub={`on ${state.debts.length} debt${state.debts.length !== 1 ? 's' : ''}`}
           tone={totalDebt > 0 ? 'expense' : 'income'}
           onClick={() => onNavigate('debt')}
         />
@@ -141,7 +141,7 @@ export function Dashboard({ onNavigate, onQuickAdd }) {
   const whereItWent = (
     <Card className="h-full">
       <CardContent className="pt-5 space-y-4">
-        <CardHead eyebrow="This month" title="Where it went" action="Budget" onAction={() => onNavigate('budget')} />
+        <CardHead eyebrow="This month" title="Where your money went" action="Budget" onAction={() => onNavigate('budget')} />
         {spendingByCategory.length > 0
           ? <SpendingBreakdown data={spendingByCategory} total={monthExpenses} />
           : <EmptyChart label="No expenses logged yet" />}
@@ -238,7 +238,7 @@ export function Dashboard({ onNavigate, onQuickAdd }) {
             </h1>
           </div>
         </header>
-        <MonthBalance income={monthIncome} expenses={monthExpenses} net={monthNet} />
+        <MonthBalance income={monthIncome} expenses={monthExpenses} net={monthNet} monthName={today.toLocaleDateString('en-US', { month: 'long' })} />
       </div>
 
       {!hasAnyData && (
@@ -329,7 +329,7 @@ export function Dashboard({ onNavigate, onQuickAdd }) {
           {/* AI coach */}
           {hasAnyData && <CoachCard onNavigate={onNavigate} />}
 
-          <DebtHealthCard hideWhenEmpty onOpen={() => onNavigate('split')} />
+          <DebtHealthCard hideWhenEmpty onOpen={() => onNavigate('afford')} />
 
           {/* Cash flow chart */}
           <Card>
@@ -402,7 +402,7 @@ function LinkButton({ onClick, children }) {
 }
 
 /** Money in (sage) and money out (peach) sharing one bar, meeting at a point. */
-function MonthBalance({ income, expenses, net }) {
+function MonthBalance({ income, expenses, net, monthName }) {
   const total = income + expenses;
   const inPct = total > 0 ? (income / total) * 100 : 50;
   return (
@@ -412,7 +412,9 @@ function MonthBalance({ income, expenses, net }) {
           <div className="font-display text-4xl leading-none tracking-tight text-foreground tabular-nums">
             {net < 0 && '−'}{fmt.currency(Math.abs(net))}
           </div>
-          <div className="eyebrow mt-2">{net >= 0 ? 'left this month' : 'over this month'}</div>
+          <div className="eyebrow mt-2">
+            {net >= 0 ? `left so far in ${monthName}` : `more out than in so far in ${monthName}`}
+          </div>
         </div>
       </div>
       <div className="relative h-2 flex gap-[3px]" role="img" aria-label={`Income ${fmt.currency(income)}, spending ${fmt.currency(expenses)}`}>
@@ -426,8 +428,8 @@ function MonthBalance({ income, expenses, net }) {
         )}
       </div>
       <div className="flex items-center justify-between font-mono text-[11px] text-muted-foreground tabular-nums">
-        <span className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-income" /> In <b className="text-foreground font-medium">{fmt.currency(income)}</b></span>
-        <span className="flex items-center gap-1.5">Out <b className="text-foreground font-medium">{fmt.currency(expenses)}</b> <span className="w-1.5 h-1.5 rounded-full bg-expense" /></span>
+        <span className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-income" /> Came in <b className="text-foreground font-medium">{fmt.currency(income)}</b></span>
+        <span className="flex items-center gap-1.5">Went out <b className="text-foreground font-medium">{fmt.currency(expenses)}</b> <span className="w-1.5 h-1.5 rounded-full bg-expense" /></span>
       </div>
     </div>
   );
@@ -512,7 +514,7 @@ function SpendingBreakdown({ data, total }) {
                 {isOver && <Badge variant="attention" className="!py-0">Over</Badge>}
               </span>
               <span className={cn('font-mono tabular-nums shrink-0', isOver ? 'text-attention' : 'text-muted-foreground')}>
-                {fmt.currency(amount)}{limit > 0 ? ` / ${fmt.currency(limit)}` : ` · ${fmt.percent(pct)}`}
+                {fmt.currency(amount)}{limit > 0 ? ` of ${fmt.currency(limit)} budget` : ` · ${fmt.percent(pct)} of spending`}
               </span>
             </div>
             <div className="h-1.5 bg-muted rounded-full overflow-hidden">

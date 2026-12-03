@@ -62,9 +62,9 @@ export function SubscriptionsView() {
       />
 
       <div className="grid grid-cols-3 gap-3">
-        <StatTile label="Out / month" value={fmt.currency(monthlyOut)} sub={`${fmt.currency(monthlyOut * 12)} a year`} tone="expense" />
-        <StatTile label="In / month" value={fmt.currency(monthlyIn)} sub={`${fmt.currency(monthlyIn * 12)} a year`} tone="income" colorValue />
-        <StatTile label="Net / month" value={fmt.currency(monthlyIn - monthlyOut)} tone={monthlyIn - monthlyOut >= 0 ? 'income' : 'destructive'} colorValue />
+        <StatTile label="Going out" value={fmt.currency(monthlyOut)} sub={`a month · ${fmt.currency(monthlyOut * 12)} a year`} tone="expense" />
+        <StatTile label="Coming in" value={fmt.currency(monthlyIn)} sub={`a month · ${fmt.currency(monthlyIn * 12)} a year`} tone="income" colorValue />
+        <StatTile label="Difference" value={fmt.currency(monthlyIn - monthlyOut)} sub="a month" tone={monthlyIn - monthlyOut >= 0 ? 'income' : 'destructive'} colorValue />
       </div>
 
       <DetectedRecurring />
@@ -202,8 +202,8 @@ function DetectedRecurring() {
       <div>
         <div className="eyebrow !text-attention">Found in your transactions</div>
         <p className="text-sm text-muted-foreground mt-1">
-          {found.length} repeating charge{found.length !== 1 ? 's' : ''} you aren't tracking, about{' '}
-          <b className="text-foreground">{fmt.currency(yearly)}/yr</b>. Still using them all?
+          {found.length} payment{found.length !== 1 ? 's' : ''} that repeat{found.length === 1 ? 's' : ''} but {found.length !== 1 ? 'aren’t' : 'isn’t'} in Recurring yet, about{' '}
+          <b className="text-foreground">{fmt.currency(yearly)} a year</b>. Track them to get reminders, or ignore any you’ve cancelled.
         </p>
       </div>
       <div className="divide-y divide-border">
