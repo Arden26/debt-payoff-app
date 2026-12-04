@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSwipeToClose } from '../lib/native.js';
 import { Plus, ChevronDown, ChevronLeft, ChevronRight, Check } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext.jsx';
 import { monthISO } from '../utils/formatters.js';
@@ -206,6 +207,7 @@ export function Budget() {
   const { state, dispatch } = useFinance();
   const [month, setMonth] = useState(monthISO(new Date()));
   const [editing, setEditing] = useState(null);
+  const limitRef = useSwipeToClose(() => setEditing(null), { enabled: Boolean(editing) });
   const b = useMemo(() => budgetOf(state, month), [state, month]);
   const suggestions = useMemo(() => suggestLimits(state), [state]);
   const suggested = useMemo(() => Object.fromEntries(suggestions.rows.map((r) => [r.name, r])), [suggestions]);
@@ -258,7 +260,7 @@ export function Budget() {
 
       {edit && (
         <div className="ev-limit-scrim" onClick={() => setEditing(null)}>
-          <form className={`ev-limit is-${edit.group}`} role="dialog" aria-label={`${edit.name} monthly limit`} onClick={(e) => e.stopPropagation()}
+          <form ref={limitRef} className={`ev-limit is-${edit.group}`} role="dialog" aria-label={`${edit.name} monthly limit`} onClick={(e) => e.stopPropagation()}
             onSubmit={(e) => { e.preventDefault(); save(edit.name, new FormData(e.currentTarget).get('limit')); }}>
             <h3><span className="ev-seal"><CatIcon name={edit.name} size={17} strokeWidth={2.4} /></span>{edit.name}</h3>
             <p>{money(edit.spent)} spent in {monthName}. How much should this envelope hold each month?</p>

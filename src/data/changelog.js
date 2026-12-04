@@ -7,6 +7,18 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-04-native-feel',
+    date: '2026-12-04',
+    title: 'Feels like an iPhone app',
+    items: [
+      'No more zooming in: tapping a field, double-tapping or pinching keeps the screen where it is, in every style.',
+      'Sheets slide up from the bottom and close with a swipe down, and they stay above the keyboard while you type.',
+      'The tab bar steps aside while the keyboard is up, and the field you are typing in stays in view.',
+      'Buttons dim when pressed, small buttons are easier to hit, and long presses no longer select text or pop up menus.',
+      'Switching tabs and tapping the keypad give a light tap you can feel (iOS 18 or later).',
+    ],
+  },
+  {
     id: '2026-12-04-tide-envelope',
     date: '2026-12-04',
     title: 'Two more looks: Tide and Envelope',

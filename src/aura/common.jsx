@@ -12,6 +12,7 @@ import { DEBT_CATEGORY, matchDebt } from '../utils/debtLink.js';
 import { defaultIncomeSource, incomeMode } from '../utils/incomeSource.js';
 import { todayISO, addDays } from '../utils/formatters.js';
 import { useCountUp } from '../lib/motion.js';
+import { useSwipeToClose } from '../lib/native.js';
 import { money } from './model.js';
 
 /** A dollar figure that glides to its value. */
@@ -226,10 +227,12 @@ export function AddSheet({ preset, onClose, onSaved, savedText = 'Saved' }) {
   useSheetKeys(flow, onClose);
   const [closing, setClosing] = useState(false);
   const close = () => { setClosing(true); setTimeout(onClose, 220); };
+  const sheetRef = useSwipeToClose(onClose);
 
   return (
     <div className={`ad-scrim${closing ? ' is-closing' : ''}`} onClick={close}>
       <div
+        ref={sheetRef}
         className={`ad-sheet${flow.saved ? ' is-saved' : ''}`}
         data-type={flow.type}
         role="dialog"
