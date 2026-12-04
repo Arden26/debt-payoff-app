@@ -21,6 +21,8 @@ const FONTS = {
   grotesk: "'Space Grotesk Variable', system-ui, sans-serif",
   spaceMono: "'Space Mono', ui-monospace, monospace",
   sora: "'Sora Variable', system-ui, sans-serif",
+  spartan: "'League Spartan Variable', system-ui, sans-serif",
+  poppins: "'Poppins', system-ui, sans-serif",
 };
 
 export const THEMES = [
@@ -157,6 +159,33 @@ export const THEMES = [
       backgroundImage: 'radial-gradient(50rem 35rem at 10% -5%, rgb(108 92 231 / 0.35), transparent 60%), radial-gradient(45rem 35rem at 100% 20%, rgb(79 227 193 / 0.18), transparent 60%), radial-gradient(40rem 30rem at 40% 110%, rgb(255 122 182 / 0.16), transparent 60%)',
       shadow: '0 8px 30px -12px rgb(0 0 0 / 0.7)',
       shadowLg: '0 30px 60px -20px rgb(0 0 0 / 0.8)',
+    },
+  },
+  {
+    id: 'mint',
+    name: 'Mint',
+    description: 'Fresh and friendly. Mint green, pale honeydew and deep teal, with soft round cards.',
+    fonts: { display: FONTS.spartan, sans: FONTS.poppins, mono: FONTS.poppins, hand: FONTS.spartan },
+    shape: { radius: '1.6rem', pill: '9999px', border: '1px', displayWeight: 600, displayTracking: '-0.015em', eyebrowTracking: '0.06em' },
+    light: {
+      background: '#F1FFF3', foreground: '#052224', card: '#FFFFFF', muted: '#DFF7E2', mutedForeground: '#47615E',
+      border: '#D2EDD7', input: '#BFE3C7', primary: '#00D09E', primaryForeground: '#052224',
+      destructive: '#D23A4E', destructiveForeground: '#FFFFFF', gold: '#996A00', heart: '#E0557C',
+      income: '#00916E', expense: '#0068FF',
+      hues: { sage: '#00B88C', fern: '#00A67E', gold: '#E5A72E', clay: '#E9555A', peach: '#3299FF', plum: '#7A6CF0' },
+      backgroundImage: 'linear-gradient(180deg, rgb(0 208 158 / 0.30) 0, rgb(0 208 158 / 0.12) 16rem, transparent 30rem)',
+      shadow: '0 2px 10px -4px rgb(5 34 36 / 0.10)',
+      shadowLg: '0 24px 48px -20px rgb(5 34 36 / 0.25)',
+    },
+    dark: {
+      background: '#031314', foreground: '#F1FFF3', card: '#0B2B2C', muted: '#0E3E3E', mutedForeground: '#9DC6BD',
+      border: '#174A48', input: '#1F5B57', primary: '#00D09E', primaryForeground: '#031314',
+      destructive: '#FF7A85', destructiveForeground: '#031314', gold: '#F5C451', heart: '#FF8FAB',
+      income: '#00D09E', expense: '#6DB6FE',
+      hues: { sage: '#00D09E', fern: '#3FDDB3', gold: '#F5C451', clay: '#FF7A85', peach: '#6DB6FE', plum: '#A99CFF' },
+      backgroundImage: 'radial-gradient(90rem 26rem at 50% -8rem, rgb(0 208 158 / 0.20), transparent 70%)',
+      shadow: '0 2px 10px -4px rgb(0 0 0 / 0.5)',
+      shadowLg: '0 24px 48px -20px rgb(0 0 0 / 0.7)',
     },
   },
 ];

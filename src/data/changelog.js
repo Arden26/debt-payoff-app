@@ -7,6 +7,15 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-04-mint-style',
+    date: '2026-12-04',
+    title: 'New style: Mint',
+    items: [
+      'A new look in Settings → Appearance: Mint, with fresh mint green, pale honeydew and deep teal, and soft round cards.',
+      'Like every style, it comes in Light, Dark, or System, which follows your phone or computer’s setting.',
+    ],
+  },
+  {
     id: '2026-12-04-safer-sync-and-plan',
     date: '2026-12-04',
     title: 'Safer syncing, backups, and one plan',
