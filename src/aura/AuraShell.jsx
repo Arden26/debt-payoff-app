@@ -24,7 +24,7 @@ const TABS = [
 const MORE = [
   { id: 'savings', label: 'Savings goals', desc: 'What you’re putting aside', Icon: PiggyBank },
   { id: 'subscriptions', label: 'Recurring', desc: 'Bills and subscriptions', Icon: RefreshCw },
-  { id: 'afford', label: 'What you can afford', desc: 'Your month and a suggested plan', Icon: Scale },
+  { id: 'plan', label: 'Your plan', desc: 'What you can afford, healthy debt, AI coach', Icon: Scale },
   { id: 'split', label: 'Split calculator', desc: 'Divide a paycheck', Icon: Divide },
   { id: 'settings', label: 'Settings', desc: 'Look, reminders, bank, backup', Icon: Settings2 },
 ];
@@ -84,7 +84,7 @@ export function AuraShell({ page, onNavigate, onAdd, tone = 'ok', children }) {
             <button key={id} aria-current={page === id ? 'page' : undefined} onClick={() => go(id)}>{label}</button>
           ))}
           <button className="au-more-desk" aria-current={inMore ? 'page' : undefined} aria-expanded={more} onClick={() => setMore((v) => !v)}>
-            {inMore ? MORE.find((m) => m.id === page).label.replace(' goals', '').replace('What you can afford', 'Afford').replace(' calculator', '') : 'More'}
+            {inMore ? MORE.find((m) => m.id === page).label.replace(' goals', '').replace('Your plan', 'Plan').replace(' calculator', '') : 'More'}
           </button>
         </nav>
         <button className="au-add" onClick={onAdd} aria-label="Add transaction"><Plus size={20} strokeWidth={2.2} /><span>Add</span></button>

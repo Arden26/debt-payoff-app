@@ -7,6 +7,17 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-04-one-plan',
+    date: '2026-12-04',
+    title: 'One Plan page',
+    items: [
+      'What you can afford, healthy debt, what to do with spare money and the AI coach are now one page: Your plan (under More).',
+      'Everything on it comes from one calculation, so its numbers always agree. The coach reads the same figures too, from the last 13 weeks.',
+      'Today keeps a short healthy-debt card that opens your plan. The coach moved from Today and Debt payoff to the Plan page.',
+      'The typed monthly income on Debt payoff is gone. The app uses the income you log, so there is only one income figure.',
+    ],
+  },
+  {
     id: '2026-12-04-numbers-agree',
     date: '2026-12-04',
     title: 'Numbers that agree everywhere',

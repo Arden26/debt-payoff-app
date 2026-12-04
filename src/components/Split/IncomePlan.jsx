@@ -4,8 +4,9 @@ import { Card, CardContent } from '../ui/card.jsx';
 import { CardHead, PageHeader, StatTile } from '../ui/layout.jsx';
 import { fmt } from '../../utils/formatters.js';
 import { BREAKDOWNS, choosePlan } from '../../utils/splitCalc.js';
-import { buildIncomePlan, INCOME_WEEKS, SPEND_GROUP } from '../../utils/incomePlan.js';
-import { generatePersonalizedPlan } from '../../utils/smartStrategy.js';
+import { buildIncomePlan, INCOME_WEEKS } from '../../utils/incomePlan.js';
+import { CoachCard } from '../AI/CoachCard.jsx';
+import { generatePersonalizedPlan, planOverride } from '../../utils/smartStrategy.js';
 import { simulatePayoff, formatMonths } from '../../utils/debtCalc.js';
 import { debtBudget } from '../../utils/insights.js';
 import { cn } from '../../lib/utils.js';
@@ -149,17 +150,7 @@ function NextSteps({ p }) {
   const o = p.overview;
 
   const advice = useMemo(() => {
-    const wantsBreakdown = Object.fromEntries(
-      Object.entries(p.byCategory).filter(([c]) => (SPEND_GROUP[c] ?? 'everyday') !== 'bills' && c !== 'Savings')
-    );
-    const plan = generatePersonalizedPlan(state, {
-      avgMonthlyIncome: o.income,
-      totalNeeds: o.bills,
-      totalWants: o.everyday + o.shopping,
-      wantsBreakdown,
-      totalSavings: o.savings,
-      currentDebt: o.debt,
-    });
+    const plan = generatePersonalizedPlan(state, planOverride(p));
     // Each cut sent to debt instead: how much sooner and how much interest it saves.
     const debts = (state.debts || []).filter((d) => parseFloat(d.balance) > 0);
     const budget = Math.max(o.debt, debtBudget(state.settings, debts));
@@ -355,8 +346,12 @@ function BudgetTable({ p, setPlanId }) {
   );
 }
 
-/** The "What you can afford" page. */
-export function AffordView() {
+/**
+ * Your plan: the one page for what you earn, where it goes, a budget split, healthy debt, what to
+ * do with spare money and the AI coach. Everything on it comes from one calculation
+ * (buildIncomePlan), so no two numbers here can disagree.
+ */
+export function PlanView() {
   // One plan for the whole app, saved with your settings (see chosenPlanId in utils/splitCalc.js).
   const { state, dispatch } = useFinance();
   const p = useIncomePlan();
@@ -365,11 +360,11 @@ export function AffordView() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="What you can afford"
-        subtitle="Worked out from the income, spending and debt payments you’ve logged in the last 13 weeks. It updates as you log more."
+        title="Your plan"
+        subtitle="What you can afford, healthy debt and what to do next, worked out from the income, spending and debt payments you’ve logged in the last 13 weeks. It updates as you log more."
       />
 
-      {!p.ready ? <NoIncome /> : (
+      {!p.ready ? <><NoIncome /><CoachCard /></> : (
         <>
           <div className="space-y-2">
             <div className="grid grid-cols-2 gap-3">
@@ -409,6 +404,8 @@ export function AffordView() {
             <NextSteps p={p} />
           </div>
 
+          <CoachCard />
+
           <Card>
             <CardContent className="pt-5 space-y-3">
               <CardHead eyebrow="How it’s worked out" title="Why these numbers" />
@@ -423,19 +420,22 @@ export function AffordView() {
   );
 }
 
+/** The old name of the Plan page. */
+export const AffordView = PlanView;
+
 /**
- * Compact card for the dashboard and debt page: income, suggested plan and healthy debt.
+ * Compact card for the dashboard: income, suggested plan and healthy debt.
  * `hideWhenEmpty` leaves it out until some income is logged.
  */
 export function DebtHealthCard({ onOpen, hideWhenEmpty = false, className }) {
   const p = useIncomePlan(null);
   if (!p.ready && hideWhenEmpty) return null;
-  const open = onOpen ?? (() => { window.location.hash = '/afford'; });
+  const open = onOpen ?? (() => { window.location.hash = '/plan'; });
 
   return (
     <Card className={className}>
       <CardContent className="pt-5 space-y-4">
-        <CardHead eyebrow="Based on your income" title="Healthy debt" action="What you can afford" onAction={open} />
+        <CardHead eyebrow="Based on your income" title="Healthy debt" action="Your plan" onAction={open} />
         {!p.ready ? <NoIncome /> : (
           <>
             <div className="text-sm text-muted-foreground">

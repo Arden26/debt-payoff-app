@@ -14,7 +14,7 @@ export const TABS = [
 export const MORE = [
   { id: 'savings', label: 'Savings goals', short: 'Savings', desc: 'What you’re putting aside', Icon: PiggyBank },
   { id: 'subscriptions', label: 'Recurring', short: 'Recurring', desc: 'Bills and subscriptions', Icon: RefreshCw },
-  { id: 'afford', label: 'What you can afford', short: 'Afford', desc: 'Your month and a suggested plan', Icon: Scale },
+  { id: 'plan', label: 'Your plan', short: 'Plan', desc: 'What you can afford, healthy debt, AI coach', Icon: Scale },
   { id: 'split', label: 'Split calculator', short: 'Split', desc: 'Divide a paycheck', Icon: Divide },
   { id: 'settings', label: 'Settings', short: 'Settings', desc: 'Look, reminders, bank, backup', Icon: Settings2 },
 ];

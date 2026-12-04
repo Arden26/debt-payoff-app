@@ -77,7 +77,6 @@ html[data-theme='aura'] .debt-item { border-color: transparent; background: var(
   html[data-theme='aura'] .debt-inputs > * { margin-top: 0; }
   html[data-theme='aura'] .debt-results { grid-column: span 2; position: static; }
   html[data-theme='aura'] .debt-strategy { grid-column: span 2; }
-  html[data-theme='aura'] :is(.debt-health, .debt-coach) { grid-column: span 1; order: 5; }
 }
 @media (min-width: 1280px) {
   html[data-theme='aura'] .debt-results > .grid:first-child { grid-template-columns: repeat(4, minmax(0, 1fr)); }

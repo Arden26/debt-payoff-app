@@ -29,7 +29,7 @@ const BOTTOM_RIGHT = [
 const SECONDARY_NAV = [
   { id: 'savings',       label: 'Savings Goals', Icon: PiggyBank,    desc: 'Track savings targets' },
   { id: 'subscriptions', label: 'Recurring',     Icon: RefreshCw,    desc: 'Bills & subscriptions' },
-  { id: 'afford',        label: 'What you can afford', Icon: Scale, desc: 'Your month, a suggested budget, healthy debt' },
+  { id: 'plan',          label: 'Your plan',     Icon: Scale,        desc: 'What you can afford, healthy debt, AI coach' },
   { id: 'split',         label: 'Split calculator', Icon: Divide,    desc: 'Split any amount by percentages' },
   { id: 'settings',      label: 'Settings',      Icon: Settings2,    desc: 'Look & feel, AI, reminders, backup' },
 ];
@@ -42,7 +42,7 @@ const ALL_NAV = [
   { id: 'debt',          label: 'Debt Payoff',  Icon: CreditCard },
   { id: 'savings',       label: 'Savings',      Icon: PiggyBank },
   { id: 'subscriptions', label: 'Recurring',    Icon: RefreshCw },
-  { id: 'afford',        label: 'Afford',       Icon: Scale },
+  { id: 'plan',          label: 'Plan',         Icon: Scale },
   { id: 'split',         label: 'Split',        Icon: Divide },
 ];
 

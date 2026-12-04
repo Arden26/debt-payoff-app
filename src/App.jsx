@@ -13,7 +13,7 @@ import { SavingsView } from './components/Savings/SavingsView.jsx';
 import { SubscriptionsView } from './components/Subscriptions/SubscriptionsView.jsx';
 import { DebtView } from './components/Debt/DebtView.jsx';
 import { SplitView } from './components/Split/SplitView.jsx';
-import { AffordView } from './components/Split/IncomePlan.jsx';
+import { PlanView } from './components/Split/IncomePlan.jsx';
 import { SettingsView } from './components/Settings/SettingsView.jsx';
 import { BankProvider } from './hooks/useBank.jsx';
 import { SaveBanner } from './components/Sync/SaveBanner.jsx';
@@ -159,9 +159,12 @@ function LoginPage() {
 
 // Each page has its own address (#/debt, #/budget…) so refresh keeps your place and the
 // browser / swipe-back gesture moves between pages.
-const PAGES = ['dashboard', 'transactions', 'budget', 'savings', 'subscriptions', 'debt', 'afford', 'split', 'settings'];
+const PAGES = ['dashboard', 'transactions', 'budget', 'savings', 'subscriptions', 'debt', 'plan', 'split', 'settings'];
+// Old addresses that moved: What you can afford is now part of the Plan page.
+const MOVED = { afford: 'plan' };
 const pageFromHash = () => {
-  const id = window.location.hash.replace(/^#\/?/, '');
+  const raw = window.location.hash.replace(/^#\/?/, '');
+  const id = MOVED[raw] ?? raw;
   return PAGES.includes(id) ? id : 'dashboard';
 };
 
@@ -196,7 +199,7 @@ function AppShell() {
     savings:       <SavingsView />,
     subscriptions: <SubscriptionsView />,
     debt:          <DebtView />,
-    afford:        <AffordView />,
+    plan:          <PlanView />,
     split:         <SplitView />,
     settings:      <SettingsView />,
   };

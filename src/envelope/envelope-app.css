@@ -73,7 +73,6 @@ html[data-theme='envelope'].dark { --stone-400: 150 152 162; --stone-500: 170 17
   html[data-theme='envelope'] .debt-inputs > * { margin-top: 0; }
   html[data-theme='envelope'] .debt-results { grid-column: span 2; position: static; }
   html[data-theme='envelope'] .debt-strategy { grid-column: span 2; }
-  html[data-theme='envelope'] :is(.debt-health, .debt-coach) { grid-column: span 1; order: 5; }
   html[data-theme='envelope'] .debt-results > .grid:first-child { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   html[data-theme='envelope'] .debt-strategy [role='radiogroup'] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   html[data-theme='envelope'] .debt-strategy [role='radiogroup'] > * { margin-top: 0; }

@@ -16,7 +16,6 @@ import { DebtHealthCard } from '../Split/IncomePlan.jsx';
 import { useTheme } from '../../hooks/useTheme.js';
 import { chartTheme, withAlpha } from '../../lib/chartTheme.js';
 import { getUpcomingReminders, REMINDER_KIND_ICON } from '../../utils/reminders.js';
-import { CoachCard } from '../AI/CoachCard.jsx';
 import { DesignHero } from './DesignHero.jsx';
 import { ProgressRing } from '../ui/ring.jsx';
 
@@ -374,10 +373,7 @@ export function Dashboard({ onNavigate, onQuickAdd }) {
 
           <div className="xl:hidden">{glance}</div>
 
-          {/* AI coach */}
-          {hasAnyData && <CoachCard onNavigate={onNavigate} />}
-
-          <DebtHealthCard hideWhenEmpty onOpen={() => onNavigate('afford')} />
+          <DebtHealthCard hideWhenEmpty onOpen={() => onNavigate('plan')} />
 
           {/* Cash flow chart */}
           <Card>

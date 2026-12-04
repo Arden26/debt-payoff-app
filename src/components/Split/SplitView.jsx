@@ -109,7 +109,7 @@ export function SplitView() {
 
           {minimumsNote && (
             <p className="text-sm text-muted-foreground">
-              Your debt minimums are {Math.round(income.minimumsShare * 100)}% of the income What you can afford plans on, so that part of any amount goes to them first and the rest is split by the percentages. That’s how What you can afford splits your pay too.
+              Your debt minimums are {Math.round(income.minimumsShare * 100)}% of the income your plan uses, so that part of any amount goes to them first and the rest is split by the percentages. That’s how your plan splits your pay too.
             </p>
           )}
 
@@ -117,7 +117,7 @@ export function SplitView() {
             <p className="text-sm text-muted-foreground">
               {view.fallback
                 ? 'No suggestion yet. Log your income (Add transaction → Income) and this shows the plan that fits you. Showing all plans for now.'
-                : <>{income.recommendedReason} This updates on its own as your income and spending change. <a href="#/afford" className="underline underline-offset-2 hover:text-foreground">See why</a></>}
+                : <>{income.recommendedReason} This updates on its own as your income and spending change. <a href="#/plan" className="underline underline-offset-2 hover:text-foreground">See why</a></>}
             </p>
           )}
         </div>
@@ -172,11 +172,11 @@ export function SplitView() {
         <PaycheckActions parts={splitPaycheck(amount, yourPlan.shares, income).parts} planLabel={yourPlan.label} />
       )}
 
-      <a href="#/afford" className="card p-5 flex items-center gap-3 hover:border-foreground/20 transition-colors">
+      <a href="#/plan" className="card p-5 flex items-center gap-3 hover:border-foreground/20 transition-colors">
         <div className="min-w-0 flex-1">
           <div className="eyebrow">Based on your income</div>
-          <div className="font-display text-lg text-foreground">What you can afford</div>
-          <p className="text-sm text-muted-foreground">Your month, a suggested budget from your own spending, and healthy debt.</p>
+          <div className="font-display text-lg text-foreground">Your plan</div>
+          <p className="text-sm text-muted-foreground">What you can afford, healthy debt and what to do with spare money.</p>
         </div>
         <span aria-hidden="true" className="text-muted-foreground">→</span>
       </a>

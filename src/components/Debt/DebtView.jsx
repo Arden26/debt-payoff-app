@@ -10,10 +10,8 @@ import { Summary } from '../Summary.jsx';
 import { ExportButtons } from '../ExportButtons.jsx';
 import { simulatePayoff, STRATEGIES, generateId, formatCurrency } from '../../utils/debtCalc.js';
 import { Modal } from '../Shared/Modal.jsx';
-import { CoachCard } from '../AI/CoachCard.jsx';
 import { DebtSuggestions } from '../Bank/DebtSuggestions.jsx';
 import { PageHeader, CardHead } from '../ui/layout.jsx';
-import { DebtHealthCard } from '../Split/IncomePlan.jsx';
 import { ProgressCard } from './ProgressCard.jsx';
 import { todayISO } from '../../utils/formatters.js';
 import { debtBudget } from '../../utils/insights.js';
@@ -101,8 +99,6 @@ export function DebtView({ header } = {}) {
             <IncomeSettings income={income} onChange={setIncome} debts={debts} strategy={strategy} />
           </section>
 
-          <DebtHealthCard className="debt-health order-4 md:col-span-2 xl:col-span-1 min-w-0" />
-
           <section className="debt-strategy order-4 md:col-span-2 card p-4 md:p-5 min-w-0">
             <CardHead eyebrow="How extra money is spent" title="Strategy" className="mb-3" />
             <StrategyPanel
@@ -114,8 +110,6 @@ export function DebtView({ header } = {}) {
               onAddExtra={editExtra}
             />
           </section>
-
-          <div className="debt-coach order-5 md:col-span-2 min-w-0"><CoachCard /></div>
         </div>
 
         <div className="debt-results order-3 md:col-span-2 xl:col-span-1 xl:sticky xl:top-6 space-y-4 min-w-0">

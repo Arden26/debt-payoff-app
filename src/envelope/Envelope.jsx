@@ -5,7 +5,6 @@ import { useFinance } from '../context/FinanceContext.jsx';
 import { monthISO } from '../utils/formatters.js';
 import { suggestLimits } from '../utils/limitSuggest.js';
 import { LimitSuggestions } from '../components/Budget/LimitSuggestions.jsx';
-import { CoachCard } from '../components/AI/CoachCard.jsx';
 import { DebtHealthCard } from '../components/Split/IncomePlan.jsx';
 import { Money, CatIcon, pctText, useMounted } from '../aura/common.jsx';
 import { money, compact, budgetOf } from '../aura/model.js';
@@ -136,7 +135,6 @@ export function Today({ model, go, onAdd }) {
 
     <div className="ev-classic-row">
       <DebtHealthCard />
-      <CoachCard />
     </div>
     </div>
   );
