@@ -54,3 +54,33 @@ export function splitAmount(amount, shares, step = SPLIT_STEP) {
     leftover: (cents - units * unit) / 100,
   };
 }
+
+/** Which plans the split calculator shows. Saved per person in settings.splitView / settings.splitPlan. */
+export const SPLIT_VIEWS = [
+  { id: 'all',       label: 'All plans' },
+  { id: 'suggested', label: 'Suggested' },
+  { id: 'pick',      label: 'Pick one' },
+];
+
+/**
+ * Works out which breakdowns to show from the saved view setting.
+ * - 'all' (default): every breakdown.
+ * - 'suggested': the one What you can afford recommends right now (`recommendedId`), so it follows
+ *   the recommendation as income and spending change. With no recommendation yet, falls back to all.
+ * - 'pick': the plan the person chose (`settings.splitPlan`), or Ideal if that isn't a known plan.
+ * Returns { mode, plans, pickedId, fallback } where fallback is true when 'suggested' had nothing to follow.
+ */
+export function resolveSplitView(settings, recommendedId) {
+  const s = settings || {};
+  const mode = SPLIT_VIEWS.some((v) => v.id === s.splitView) ? s.splitView : 'all';
+  const find = (id) => BREAKDOWNS.find((b) => b.id === id);
+  const pickedId = find(s.splitPlan) ? s.splitPlan : BREAKDOWNS[0].id;
+  if (mode === 'suggested') {
+    const rec = find(recommendedId);
+    return rec
+      ? { mode, plans: [rec], pickedId, fallback: false }
+      : { mode, plans: BREAKDOWNS, pickedId, fallback: true };
+  }
+  if (mode === 'pick') return { mode, plans: [find(pickedId)], pickedId, fallback: false };
+  return { mode, plans: BREAKDOWNS, pickedId, fallback: false };
+}
