@@ -1,0 +1,265 @@
+import { useMemo } from 'react';
+import { useFinance, useSelectors } from '../context/FinanceContext.jsx';
+import { monthISO, toISODate, addDays } from '../utils/formatters.js';
+import { getCategoryConfig } from '../utils/categoryConfig.js';
+import { getUpcomingReminders } from '../utils/reminders.js';
+import { effectiveBudgetLimit, debtPaidStats } from '../utils/debtLink.js';
+import { debtBudget } from '../utils/insights.js';
+import { simulatePayoff, getPriorityOrder, aprOn, STRATEGIES, STRATEGY_LABELS } from '../utils/debtCalc.js';
+import { debtProgress } from '../utils/debtProgress.js';
+import { buildIncomePlan, SPEND_GROUP } from '../utils/incomePlan.js';
+
+/**
+ * One set of numbers for the design previews. Everything here comes from the same helpers the
+ * rest of the app uses (countedIncome, debtLink, incomePlan, debtCalc), so a preview can never
+ * disagree with the real pages.
+ */
+
+const num = (v) => parseFloat(v) || 0;
+
+export const GROUPS = [
+  { id: 'bills', label: 'Bills' },
+  { id: 'everyday', label: 'Day-to-day' },
+  { id: 'shopping', label: 'Shopping' },
+  { id: 'savings', label: 'Savings' },
+  { id: 'debt', label: 'Debt' },
+];
+
+/** $1,234 / −$1,234 with a real minus sign; cents only when asked. */
+export function money(n, { cents = false, sign = false } = {}) {
+  const v = Number(n) || 0;
+  const abs = Math.abs(v).toLocaleString('en-US', {
+    minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 2 : 0,
+  });
+  const neg = v < 0 && Math.abs(v) >= (cents ? 0.005 : 0.5);
+  return `${neg ? '−' : sign && v > 0 ? '+' : ''}$${abs}`;
+}
+
+/** 12,400 → "12.4k" for tight spots. */
+export function compact(n) {
+  const v = Math.abs(Number(n) || 0);
+  const s = v >= 10000 ? `${(v / 1000).toFixed(v >= 100000 ? 0 : 1).replace(/\.0$/, '')}k` : Math.round(v).toLocaleString('en-US');
+  return `${n < 0 ? '−' : ''}$${s}`;
+}
+
+export function dueText(days) {
+  if (days < 0) return `${-days} day${days === -1 ? '' : 's'} late`;
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Tomorrow';
+  return `In ${days} days`;
+}
+
+function monthsText(n) {
+  if (!n || n <= 0) return 'now';
+  const y = Math.floor(n / 12);
+  const m = n % 12;
+  if (y === 0) return `${m} month${m === 1 ? '' : 's'}`;
+  if (m === 0) return `${y} year${y === 1 ? '' : 's'}`;
+  return `${y} yr ${m} mo`;
+}
+
+export function useStudioModel() {
+  const { state } = useFinance();
+  const { getMonthIncome, getMonthExpenses, getMonthTransactions } = useSelectors();
+
+  return useMemo(() => {
+    const now = new Date();
+    const ym = monthISO(now);
+    const todayIso = toISODate(now);
+    const monthIn = getMonthIncome(ym);
+    const monthOut = getMonthExpenses(ym);
+    const left = monthIn - monthOut;
+    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const daysLeft = daysInMonth - now.getDate() + 1;
+    const monthName = now.toLocaleDateString('en-US', { month: 'long' });
+    const hour = now.getHours();
+    const greeting = hour < 5 ? 'Still up' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+
+    const monthTx = getMonthTransactions(ym);
+    const expenses = monthTx.filter((t) => t.type === 'expense');
+
+    // ── Spending per day this month (for the month ribbon) ────────────────────
+    const byDay = Array.from({ length: daysInMonth }, (_, i) => ({ day: i + 1, out: 0, in: 0, due: [] }));
+    for (const t of monthTx) {
+      const d = Number(t.date?.slice(8, 10));
+      if (!d || !byDay[d - 1]) continue;
+      if (t.type === 'expense') byDay[d - 1].out += t.amount || 0;
+    }
+
+    // ── Coming up ─────────────────────────────────────────────────────────────
+    const upcoming = getUpcomingReminders(state, { withinDays: 14 }).map((r) => ({
+      ...r,
+      when: dueText(r.days),
+      weekday: new Date(r.dueDate + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short' }),
+      dateNum: Number(r.dueDate.slice(8, 10)),
+      monthShort: new Date(r.dueDate + 'T00:00:00').toLocaleDateString('en-US', { month: 'short' }),
+    }));
+    for (const r of upcoming) {
+      if (r.dueDate.startsWith(ym) && byDay[r.dateNum - 1]) byDay[r.dateNum - 1].due.push(r);
+    }
+    const dueSoonTotal = upcoming.filter((r) => r.kind !== 'promo' && r.kind !== 'savings').reduce((s, r) => s + (r.amount || 0), 0);
+
+    // ── Budget ────────────────────────────────────────────────────────────────
+    const spentBy = {};
+    for (const t of expenses) spentBy[t.category] = (spentBy[t.category] || 0) + (t.amount || 0);
+    const known = new Set(state.budgetCategories.map((c) => c.name));
+    const cats = [
+      ...state.budgetCategories.map((c) => {
+        const { limit, auto } = effectiveBudgetLimit(c, state);
+        return { name: c.name, icon: c.icon, color: c.color, limit, auto };
+      }),
+      ...Object.keys(spentBy).filter((n) => !known.has(n)).map((n) => ({ ...getCategoryConfig(n), limit: 0, auto: false })),
+    ].map((c) => {
+      const spent = spentBy[c.name] || 0;
+      const pct = c.limit > 0 ? (spent / c.limit) * 100 : null;
+      return {
+        ...c,
+        spent,
+        pct,
+        left: c.limit > 0 ? c.limit - spent : null,
+        over: c.limit > 0 && spent > c.limit + 0.005,
+        group: c.name === 'Debt Payment' ? 'debt' : SPEND_GROUP[c.name] ?? 'everyday',
+        count: expenses.filter((t) => t.category === c.name).length,
+      };
+    });
+    const active = cats.filter((c) => c.spent > 0 || c.limit > 0)
+      .sort((a, b) => Number(b.over) - Number(a.over) || (b.pct ?? -1) - (a.pct ?? -1) || b.spent - a.spent);
+    const quiet = cats.filter((c) => c.spent === 0 && c.limit === 0);
+    const limited = active.filter((c) => c.limit > 0);
+    const totalLimit = limited.reduce((s, c) => s + c.limit, 0);
+    const spentLimited = limited.reduce((s, c) => s + c.spent, 0);
+    const noLimitSpent = active.filter((c) => c.limit === 0).reduce((s, c) => s + c.spent, 0);
+    const overCats = active.filter((c) => c.over);
+    const expectedPct = (now.getDate() / daysInMonth) * 100; // where an even month would be today
+
+    // ── The five envelopes (the same groups a paycheck is split into) ────────
+    const income = buildIncomePlan(state, { today: now });
+    const groups = GROUPS.map((g) => {
+      const spent = cats.filter((c) => c.group === g.id).reduce((s, c) => s + c.spent, 0);
+      const part = income.ready ? income.month.parts.find((p) => p.id === g.id) : null;
+      const planned = part ? part.amount : cats.filter((c) => c.group === g.id).reduce((s, c) => s + c.limit, 0);
+      return {
+        ...g, spent, planned,
+        pct: planned > 0 ? (spent / planned) * 100 : null,
+        over: planned > 0 && spent > planned + 0.005,
+        left: planned - spent,
+        top: cats.filter((c) => c.group === g.id && c.spent > 0).sort((a, b) => b.spent - a.spent).slice(0, 3),
+      };
+    });
+
+    // ── Debt ──────────────────────────────────────────────────────────────────
+    const activeDebts = state.debts.filter((d) => num(d.balance) > 0);
+    const totalDebt = activeDebts.reduce((s, d) => s + num(d.balance), 0);
+    const strategy = state.settings.debtStrategy || STRATEGIES.AVALANCHE;
+    const budget = debtBudget(state.settings, state.debts);
+    const sim = activeDebts.length ? simulatePayoff(activeDebts, budget, strategy) : null;
+    const order = activeDebts.length ? getPriorityOrder(activeDebts.map((d) => ({
+      ...d, balance: num(d.balance), apr: num(aprOn(d, now)), minPayment: num(d.minPayment),
+    })), strategy) : [];
+    const rank = new Map(order.map((d, i) => [d.id, i]));
+    const progress = debtProgress(state, now);
+    const startTotal = Math.max(progress?.startTotal || 0, totalDebt);
+    const debts = activeDebts.map((d) => {
+      const stats = debtPaidStats(d, state.transactions, now);
+      const paidOff = sim?.debtPayoffOrder.find((p) => p.id === d.id);
+      const balance = num(d.balance);
+      const started = balance + stats.total;
+      return {
+        id: d.id, name: d.name, balance, apr: num(aprOn(d, now)), min: num(d.minPayment),
+        dueDay: d.dueDay, paidMonth: stats.month, paidTotal: stats.total, minMet: stats.minMet,
+        paidPct: started > 0 ? (stats.total / started) * 100 : 0,
+        share: totalDebt > 0 ? (balance / totalDebt) * 100 : 0,
+        freeDate: paidOff?.date ?? null, freeMonths: paidOff?.month ?? null,
+        rank: rank.get(d.id) ?? 99,
+        monthlyInterest: balance * (num(aprOn(d, now)) / 100 / 12),
+      };
+    }).sort((a, b) => a.rank - b.rank);
+    const curve = sim && !sim.neverEnds
+      ? [totalDebt, ...sim.months.map((m) => m.totalBalance)]
+      : [];
+    const debt = {
+      has: activeDebts.length > 0,
+      total: totalDebt,
+      debts,
+      budget,
+      extra: num(state.settings.extraDebtPayment),
+      strategy,
+      strategyLabel: { avalanche: 'Highest rate first', snowball: 'Smallest balance first' }[strategy] ?? STRATEGY_LABELS[strategy] ?? 'Your order',
+      freeDate: sim && !sim.neverEnds ? sim.payoffDate : null,
+      freeIn: sim && !sim.neverEnds ? monthsText(sim.payoffMonths) : null,
+      months: sim?.payoffMonths ?? null,
+      neverEnds: Boolean(sim?.neverEnds),
+      interest: sim?.totalInterest ?? 0,
+      monthlyInterest: debts.reduce((s, d) => s + d.monthlyInterest, 0),
+      curve,
+      paidPct: startTotal > 0 ? Math.max(0, ((startTotal - totalDebt) / startTotal) * 100) : 0,
+      startTotal,
+      progress,
+      paidThisMonth: debts.reduce((s, d) => s + d.paidMonth, 0),
+      focus: debts[0] ?? null,
+    };
+
+    // ── Recent activity ───────────────────────────────────────────────────────
+    const recent = [...state.transactions]
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+      .slice(0, 6)
+      .map((t) => {
+        const cfg = getCategoryConfig(t.category, t.type);
+        const yesterday = addDays(todayIso, -1);
+        return {
+          id: t.id, name: t.name, amount: t.amount || 0, type: t.type, category: t.category,
+          icon: cfg.icon, color: cfg.color,
+          group: t.type === 'income' ? 'savings' : t.category === 'Debt Payment' ? 'debt' : SPEND_GROUP[t.category] ?? 'everyday',
+          when: t.date === todayIso ? 'Today' : t.date === yesterday ? 'Yesterday'
+            : new Date(t.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+        };
+      });
+
+    // ── The one sentence that says how the month is going ─────────────────────
+    const perDay = left > 0 ? left / daysLeft : 0;
+    const biggest = active.filter((c) => c.spent > 0).sort((a, b) => b.spent - a.spent)[0];
+    let status = 'ok';
+    let headline;
+    let detail;
+    if (monthIn === 0 && monthOut === 0) {
+      status = 'empty';
+      headline = `Nothing logged in ${monthName} yet`;
+      detail = 'Add what came in or went out and this fills in.';
+    } else if (left < -0.5) {
+      status = 'over';
+      headline = `${money(-left)} more went out than came in`;
+      detail = biggest ? `${biggest.name} is the biggest part, ${money(biggest.spent)}.` : '';
+    } else {
+      status = monthIn > 0 && monthOut / monthIn > 0.85 ? 'tight' : 'ok';
+      headline = `${money(left)} left for ${daysLeft} day${daysLeft === 1 ? '' : 's'}`;
+      detail = `About ${money(perDay)} a day until ${monthName} ends.`;
+    }
+
+    const needs = [
+      ...upcoming.filter((r) => r.days <= 3).map((r) => ({
+        key: r.id, icon: r.kind === 'debt' ? '💳' : r.kind === 'savings' ? '🎯' : '📄',
+        title: r.name, detail: r.amount != null ? money(r.amount) : '', tag: r.when, tone: r.days < 0 ? 'bad' : 'warn', go: r.kind === 'debt' ? 'debt' : null,
+      })),
+      ...overCats.map((c) => ({
+        key: `over-${c.name}`, icon: c.icon, title: c.name,
+        detail: `${money(c.spent - c.limit)} over ${money(c.limit)}`, tag: `${Math.round(c.pct)}%`, tone: 'bad', go: 'budget',
+      })),
+    ];
+
+    return {
+      now, todayIso, monthName, daysLeft, daysInMonth, dayOfMonth: now.getDate(),
+      dateLong: now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }),
+      greeting,
+      monthIn, monthOut, left, perDay, status, headline, detail,
+      spentShare: monthIn > 0 ? monthOut / monthIn : monthOut > 0 ? Infinity : 0,
+      byDay,
+      upcoming: upcoming.slice(0, 6), dueSoonTotal,
+      needs,
+      budget: { active, quiet, totalLimit, spentLimited, noLimitSpent, overCats, expectedPct, hasLimits: limited.length > 0 },
+      groups, planReady: income.ready, planLabel: income.ready ? income.plan.label : null,
+      debt,
+      recent,
+      hasData: state.transactions.length > 0 || state.debts.length > 0,
+    };
+  }, [state, getMonthIncome, getMonthExpenses, getMonthTransactions]);
+}

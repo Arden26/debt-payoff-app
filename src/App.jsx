@@ -26,6 +26,7 @@ import { Card, CardContent } from './components/ui/card.jsx';
 import { Modal } from './components/Shared/Modal.jsx';
 import { TransactionForm } from './components/Shared/TransactionForm.jsx';
 import { BrandMark, ThemeToggle } from './components/Layout/Brand.jsx';
+import { Studio } from './studio/Studio.jsx';
 
 // ─── Sign-in screen ───────────────────────────────────────────────────────────
 
@@ -152,6 +153,7 @@ function LoginPage() {
 const PAGES = ['dashboard', 'transactions', 'budget', 'savings', 'subscriptions', 'debt', 'afford', 'split', 'settings'];
 const pageFromHash = () => {
   const id = window.location.hash.replace(/^#\/?/, '');
+  if (id === 'studio' || id.startsWith('studio/')) return 'studio'; // design preview, see src/studio
   return PAGES.includes(id) ? id : 'dashboard';
 };
 
@@ -168,6 +170,7 @@ function AppShell() {
   useEffect(() => {
     const onHash = () => {
       const go = () => { setPage(pageFromHash()); window.scrollTo({ top: 0 }); };
+      if (pageFromHash() === 'studio') { setPage('studio'); return; } // the preview handles its own pages
       // Styles with their own layout morph between pages (the header band reshapes, the
       // content slides) where the browser supports view transitions.
       if (document.documentElement.dataset.theme && document.startViewTransition && !reducedMotion()
@@ -195,6 +198,8 @@ function AppShell() {
     if (id === page) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     window.location.hash = id === 'dashboard' ? '' : `/${id}`; // hashchange updates the page
   }
+
+  if (page === 'studio') return <Studio />;
 
   return (
     <div className="flex min-h-screen">
