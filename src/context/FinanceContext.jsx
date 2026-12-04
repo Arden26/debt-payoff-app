@@ -6,11 +6,11 @@ import { useAuth } from '../hooks/useAuth.jsx';
 import { useReminders } from '../hooks/useReminders.js';
 import { STRATEGIES } from '../utils/debtCalc.js';
 import { applyBankSync, applyBankDetails } from '../utils/bankSync.js';
-import { klarnaBalance } from '../utils/klarna.js';
+import { linkKlarnaPayments, refreshKlarnaBalances } from '../utils/klarna.js';
 import { mergeDuplicate, isReviewableIncome } from '../utils/cleanup.js';
 import { countedIncome } from '../utils/incomeSource.js';
 import { mergeStates } from '../utils/syncMerge.js';
-import { recordDebtHistory, ensureDebtPlan, makeDebtPlan } from '../utils/debtProgress.js';
+import { recordDebtHistory, syncDebtPlan, makeDebtPlan } from '../utils/debtProgress.js';
 import { applyPayment, reversePayment, linkExistingPayments, unlinkDebt, matchDebt, isDebtPayment } from '../utils/debtLink.js';
 
 // ─── Initial State ────────────────────────────────────────────────────────────
@@ -262,14 +262,8 @@ export function reducer(state, action) {
         linkedDebts = r.debts;
         return r.txn;
       });
-      next = { ...next, debts: linkedDebts, transactions: linkedTxns };
-      // Pay-in-4 Klarna debts shrink as their instalments show up in the bank feed.
-      const debts = next.debts.map((d) => {
-        if (!d.klarnaKey) return d;
-        const left = klarnaBalance(d, next.transactions, todayISO());
-        return left == null || left === d.balance ? d : { ...d, balance: left };
-      });
-      return { ...next, debts };
+      // Klarna plans pick up their new charges in stampedReducer (refreshDerived).
+      return { ...next, debts: linkedDebts, transactions: linkedTxns };
     }
     case 'BANK_LINK_STATUS':
       return {
@@ -444,6 +438,11 @@ export function reducer(state, action) {
       return { ...state, transactions: [...imported, ...state.transactions] };
     }
 
+    // The app was opened or came back to the front: nothing to change here, but stampedReducer
+    // brings everything worked out from the data up to date (refreshDerived).
+    case 'REFRESH':
+      return state;
+
     // Start comparing progress against a fresh plan from today's debts and monthly amount.
     case 'RESET_DEBT_PLAN':
       return { ...state, debtPlan: makeDebtPlan(state) };
@@ -459,9 +458,23 @@ export function reducer(state, action) {
 // Every user change gets a timestamp so local and cloud copies can be reconciled (see
 // utils/syncMerge.js), and keeps the debt history and plan up to date (utils/debtProgress.js).
 function stampedReducer(state, action) {
-  const next = reducer(state, action);
-  if (next === state || action.type === 'HYDRATE') return next;
-  return { ...ensureDebtPlan(recordDebtHistory(next)), updatedAt: Date.now() };
+  const changed = reducer(state, action);
+  if (action.type === 'HYDRATE') return changed;
+  const next = refreshDerived(changed);
+  if (next === state) return state;
+  return { ...next, updatedAt: Date.now() };
+}
+
+/**
+ * Everything worked out from the data, kept current after every change and each time the app
+ * opens: Klarna plans linked to their payments and balances, this month's debt history, and a
+ * payoff plan that covers the debts you have now. Returns the same state when nothing changes.
+ */
+export function refreshDerived(state, today = new Date()) {
+  let next = linkKlarnaPayments(state);
+  next = refreshKlarnaBalances(next, todayISO());
+  next = recordDebtHistory(next, today);
+  return syncDebtPlan(next, today);
 }
 
 // ─── Context ──────────────────────────────────────────────────────────────────
@@ -579,9 +592,14 @@ export function FinanceProvider({ children }) {
     takeRemote(data);
   }, [fetchFromDB, setBase, takeRemote]);
 
+  // Each time the app is opened or comes back to the front, bring the suggestions and anything
+  // worked out from the data (Klarna payments, the payoff plan) up to date with the latest copy.
   useEffect(() => {
     if (!synced) return;
-    const onVisible = () => { if (document.visibilityState === 'visible') refresh(); };
+    dispatch({ type: 'REFRESH' });
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh().finally(() => dispatch({ type: 'REFRESH' }));
+    };
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onVisible);
     return () => {

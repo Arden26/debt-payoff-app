@@ -108,3 +108,121 @@ export function debtFromKlarna(plan) {
     klarnaCadence: plan.cadence,
   };
 }
+
+/** The amount and first-charge date a tracked Klarna debt's key stands for. */
+export function parseKlarnaKey(key) {
+  const m = /^klarna:([\d.]+):(\d{4}-\d{2}-\d{2})$/.exec(String(key || ''));
+  return m ? { amount: Number(m[1]), start: m[2] } : null;
+}
+
+/**
+ * The transactions that paid a tracked Klarna plan: charges of the plan's amount from its first
+ * charge on, about two weeks apart for pay-in-4 (four at most) or about a month apart for
+ * monthly plans. `taken` holds ids another plan already claimed.
+ */
+export function klarnaChargesFor(debt, transactions, taken = new Set()) {
+  const k = parseKlarnaKey(debt?.klarnaKey);
+  if (!k) return [];
+  const biweekly = debt.klarnaCadence === 'biweekly';
+  const maxGap = biweekly ? 20 : 35;
+  const charges = (transactions || [])
+    .filter((t) => isKlarna(t) && t.date && t.date >= k.start && !taken.has(t.id)
+      && Math.abs((Number(t.amount) || 0) - k.amount) < 0.005)
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const out = [];
+  for (const t of charges) {
+    const prev = out[out.length - 1];
+    if (!prev) {
+      if (toDay(t.date) - toDay(k.start) > 3) break; // the plan's first charge is missing
+      out.push(t);
+      continue;
+    }
+    const gap = toDay(t.date) - toDay(prev.date);
+    if (gap === 0) continue; // same-day duplicate
+    if (gap > maxGap) break;
+    out.push(t);
+    if (biweekly && out.length === 4) break;
+  }
+  return out;
+}
+
+/**
+ * Links each tracked Klarna debt to the payments already in your transactions, so "paid" and
+ * the progress bar count them, and fixes Klarna charges that were linked to the wrong Klarna
+ * plan by name. Links never move a balance here: a pay-in-4 balance comes from the charges
+ * themselves, and a monthly plan's balance is what you set when you added it.
+ * Returns the same state when nothing changes.
+ */
+export function linkKlarnaPayments(state) {
+  const debts = Array.isArray(state?.debts) ? state.debts : [];
+  const plans = debts.filter((d) => d.klarnaKey);
+  if (!plans.length) return state;
+  const txns = Array.isArray(state.transactions) ? state.transactions : [];
+  const byId = new Map(debts.map((d) => [d.id, d]));
+  const owner = new Map(); // txn id → debt id
+  const taken = new Set();
+  // Oldest plans first, so a shared amount goes to the plan that started first.
+  for (const d of [...plans].sort((a, b) => (a.klarnaKey.split(':')[2] || '').localeCompare(b.klarnaKey.split(':')[2] || ''))) {
+    for (const t of klarnaChargesFor(d, txns, taken)) {
+      taken.add(t.id);
+      owner.set(t.id, d.id);
+    }
+  }
+
+  let changed = false;
+  let nextDebts = debts;
+  const paid = new Map();
+  const transactions = txns.map((t) => {
+    const want = owner.get(t.id);
+    const current = t.debtId ? byId.get(t.debtId) : null;
+    let out = t;
+    if (want) {
+      // An explicit "not linked" choice ('') is kept; so is a link to a debt that isn't a Klarna plan.
+      if (t.debtId === '' || (current && !current.klarnaKey)) return t;
+      if (t.debtId !== want) {
+        if (t.debtApplied > 0 && current) {
+          nextDebts = nextDebts.map((d) => (d.id === current.id ? { ...d, balance: Math.round(((parseFloat(d.balance) || 0) + t.debtApplied) * 100) / 100 } : d));
+        }
+        out = { ...t, debtId: want, debtApplied: 0 };
+        changed = true;
+      }
+    } else if (isKlarna(t) && current?.klarnaKey) {
+      // Linked by name to a Klarna plan it isn't part of.
+      if (t.debtApplied > 0) return t; // came off that balance on purpose; leave it
+      const { debtId: _d, debtApplied: _a, ...rest } = t; // eslint-disable-line no-unused-vars
+      out = rest;
+      changed = true;
+    }
+    if (out.debtId) paid.set(out.debtId, (paid.get(out.debtId) || 0) + (Number(out.amount) || 0));
+    return out;
+  });
+
+  // Progress starts from the whole plan: what's left plus what's been paid.
+  nextDebts = nextDebts.map((d) => {
+    if (!d.klarnaKey) return d;
+    const k = parseKlarnaKey(d.klarnaKey);
+    const full = d.klarnaCadence === 'biweekly' && k
+      ? Math.round(k.amount * 4 * 100) / 100
+      : Math.round(((parseFloat(d.balance) || 0) + (paid.get(d.id) || 0)) * 100) / 100;
+    if ((parseFloat(d.originalBalance) || 0) + 0.005 >= full) return d;
+    changed = true;
+    return { ...d, originalBalance: full };
+  });
+  return changed ? { ...state, debts: nextDebts, transactions } : state;
+}
+
+/** Pay-in-4 balances from the charges so far (0 once all four are paid). Same state when unchanged. */
+export function refreshKlarnaBalances(state, today) {
+  let changed = false;
+  const debts = (state.debts || []).map((d) => {
+    if (!d.klarnaKey || d.klarnaCadence !== 'biweekly') return d;
+    const k = parseKlarnaKey(d.klarnaKey);
+    if (!k) return d;
+    const count = klarnaChargesFor(d, state.transactions).length;
+    const left = Math.round(Math.max(0, 4 - count) * k.amount * 100) / 100;
+    if (count === 0 || left === parseFloat(d.balance)) return d;
+    changed = true;
+    return { ...d, balance: left };
+  });
+  return changed ? { ...state, debts } : state;
+}

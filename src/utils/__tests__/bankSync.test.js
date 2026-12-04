@@ -145,10 +145,10 @@ describe('debt suggestions', () => {
       .toMatchObject({ balance: 500, apr: 27, minPayment: 40, dueDay: 5, bankAccountId: 'a1' });
   });
 
-  it('syncs about every 6 hours and never while a bank needs reconnecting', () => {
+  it('syncs again after 10 minutes away and never while a bank needs reconnecting', () => {
     expect(linkNeedsSync({ lastSync: null })).toBe(true);
-    expect(linkNeedsSync({ lastSync: 1 }, 7 * 3600e3)).toBe(true);
-    expect(linkNeedsSync({ lastSync: 1 }, 3600e3)).toBe(false);
+    expect(linkNeedsSync({ lastSync: 1 }, 11 * 60e3)).toBe(true);
+    expect(linkNeedsSync({ lastSync: 1 }, 5 * 60e3)).toBe(false);
     expect(linkNeedsSync({ lastSync: null, status: 'relink' })).toBe(false);
   });
 });

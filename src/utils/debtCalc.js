@@ -86,21 +86,23 @@ export function promoPlan(debt, today = new Date()) {
 export function simulatePayoff(debts, monthlyBudget, strategy) {
   if (!debts || debts.length === 0) return null;
 
-  const validDebts = debts.filter(
-    (d) => parseFloat(d.balance) > 0 && parseFloat(d.minPayment) > 0
-  );
+  // A debt with no minimum (a family loan, a card the bank reports $0 due on) is still owed:
+  // it's in the plan and gets extra money, it just has nothing due each month.
+  const validDebts = debts.filter((d) => parseFloat(d.balance) > 0);
   if (validDebts.length === 0) return null;
+  const anyMin = validDebts.some((d) => parseFloat(d.minPayment) > 0);
+  if (!anyMin && !(monthlyBudget > 0)) return null;
 
   // Clone into mutable state
   let state = validDebts.map((d) => ({
     id: d.id,
     name: d.name,
     balance: parseFloat(d.balance),
-    apr: parseFloat(d.apr),
-    regularApr: parseFloat(d.apr),
+    apr: parseFloat(d.apr) || 0,
+    regularApr: parseFloat(d.apr) || 0,
     promoApr: d.promoApr,
     promoEnd: d.promoEnd,
-    minPayment: parseFloat(d.minPayment),
+    minPayment: parseFloat(d.minPayment) || 0,
     totalInterestPaid: 0,
     paidOffMonth: null,
   }));
@@ -229,8 +231,8 @@ function simulateMinimumOnly(debts) {
   let state = debts.map((d) => ({
     ...d,
     balance: parseFloat(d.balance),
-    apr: parseFloat(d.apr),
-    minPayment: parseFloat(d.minPayment),
+    apr: parseFloat(d.apr) || 0,
+    minPayment: parseFloat(d.minPayment) || 0,
   }));
 
   let totalInterest = 0;

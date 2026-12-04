@@ -20,11 +20,6 @@ export function ProgressCard({ className }) {
   const canvasRef = useRef(null);
   const { theme } = useTheme();
 
-  const newDebts = useMemo(() => {
-    const ids = new Set(state.debtPlan?.debtIds || []);
-    return (state.debts || []).filter((d) => !ids.has(d.id) && parseFloat(d.balance) > 0);
-  }, [state.debtPlan, state.debts]);
-
   useEffect(() => {
     if (!canvasRef.current || !progress) return undefined;
     const ct = chartTheme();
@@ -113,13 +108,11 @@ export function ProgressCard({ className }) {
         <span>
           Plan from {dayLabel(progress.startedAt)}: {formatCurrency(progress.startTotal)} at {formatCurrency(progress.budget)}/mo, {STRATEGY_LABELS[progress.strategy] || 'your order'}, debt-free by {monthLabel(progress.finishPlanned)}.
         </span>
-        <button onClick={startOver} className="font-semibold text-primary hover:underline">Start a new plan</button>
+        <button onClick={startOver} className="font-semibold text-primary hover:underline">Restart from today</button>
       </div>
-      {newDebts.length > 0 && (
-        <p className="mt-2 text-xs text-muted-foreground">
-          {newDebts.map((d) => d.name).join(', ')} {newDebts.length === 1 ? 'was' : 'were'} added after this plan started, so {newDebts.length === 1 ? 'it isn’t' : 'they aren’t'} counted here. Start a new plan to include {newDebts.length === 1 ? 'it' : 'them'}.
-        </p>
-      )}
+      <p className="mt-2 text-xs text-muted-foreground">
+        The plan updates by itself when you add or remove a debt, or change the extra payment or strategy.
+      </p>
     </section>
   );
 }

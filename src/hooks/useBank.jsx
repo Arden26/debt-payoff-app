@@ -209,10 +209,11 @@ export function BankProvider({ children }) {
       .catch(() => setError(MESSAGES.offline));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Keep things fresh: once the cloud copy has loaded, and whenever the app comes back to the front.
+  // Keep things fresh: every time the app opens, and whenever it comes back to the front after a
+  // few minutes away, so suggestions (debts, Klarna plans, categories, limits) use the newest data.
   useEffect(() => {
     if (!synced) return;
-    syncAll();
+    syncAll({ force: true });
     const onVisible = () => { if (document.visibilityState === 'visible') syncAll(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);

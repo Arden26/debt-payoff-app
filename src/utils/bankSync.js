@@ -264,8 +264,11 @@ export function debtFromAccount(account) {
   };
 }
 
-/** Sync roughly every 6 hours while the app is used; liabilities (rates, minimums) once a day. */
-export const SYNC_EVERY_MS = 6 * 60 * 60 * 1000;
+/**
+ * Sync every time the app opens, and when it comes back to the front after 10 minutes or more
+ * (Plaid bills a connected bank per month, not per sync). Liabilities (rates, minimums) once a day.
+ */
+export const SYNC_EVERY_MS = 10 * 60 * 1000;
 export const LIABILITIES_EVERY_MS = 20 * 60 * 60 * 1000;
 
 export function linkNeedsSync(link, now = Date.now()) {
