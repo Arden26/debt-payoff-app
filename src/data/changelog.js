@@ -7,6 +7,16 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-04-split-view',
+    date: '2026-12-04',
+    title: 'Choose which split plans to show',
+    items: [
+      'The split calculator can now show all plans, just the one suggested for you, or one plan you pick.',
+      'Suggested follows What you can afford, so it switches on its own when your income or spending changes.',
+      'Change it anytime. Your choice is saved with your account, on every device.',
+    ],
+  },
+  {
     id: '2026-12-03-suggested-limits',
     date: '2026-12-03',
     title: 'Suggested budget limits',

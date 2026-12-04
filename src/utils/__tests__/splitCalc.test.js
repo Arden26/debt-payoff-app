@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { BREAKDOWNS, SPLIT_CATEGORIES, parseAmount, splitAmount } from '../splitCalc.js';
+import { BREAKDOWNS, SPLIT_CATEGORIES, parseAmount, resolveSplitView, splitAmount } from '../splitCalc.js';
 
 const byId = (id) => BREAKDOWNS.find((b) => b.id === id).shares;
 const amounts = ({ parts }) => Object.fromEntries(parts.map((p) => [p.id, p.amount]));
@@ -55,5 +55,31 @@ describe('split calculator', () => {
     expect(parseAmount('')).toBe(0);
     expect(parseAmount('abc')).toBe(0);
     expect(parseAmount('-5')).toBe(0);
+  });
+});
+
+describe('split calculator view setting', () => {
+  const ids = (v) => v.plans.map((b) => b.id);
+
+  it('shows every plan by default and for unknown values', () => {
+    expect(ids(resolveSplitView(undefined, 'ideal'))).toEqual(BREAKDOWNS.map((b) => b.id));
+    expect(resolveSplitView({ splitView: 'nonsense' }, 'ideal').mode).toBe('all');
+  });
+
+  it('follows the current recommendation in suggested mode', () => {
+    expect(ids(resolveSplitView({ splitView: 'suggested' }, 'reconstruction'))).toEqual(['reconstruction']);
+    expect(ids(resolveSplitView({ splitView: 'suggested' }, 'emergency'))).toEqual(['emergency']);
+  });
+
+  it('falls back to all plans when there is no recommendation yet', () => {
+    const v = resolveSplitView({ splitView: 'suggested' }, undefined);
+    expect(v.fallback).toBe(true);
+    expect(v.plans).toHaveLength(BREAKDOWNS.length);
+  });
+
+  it('shows the picked plan, defaulting to Ideal', () => {
+    expect(ids(resolveSplitView({ splitView: 'pick', splitPlan: 'conservative' }, 'ideal'))).toEqual(['conservative']);
+    expect(ids(resolveSplitView({ splitView: 'pick', splitPlan: 'gone' }, 'emergency'))).toEqual(['ideal']);
+    expect(ids(resolveSplitView({ splitView: 'pick' }, 'emergency'))).toEqual(['ideal']);
   });
 });

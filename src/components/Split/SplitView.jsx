@@ -1,23 +1,42 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useFinance } from '../../context/FinanceContext.jsx';
 import { PageHeader } from '../ui/layout.jsx';
 import { fmt } from '../../utils/formatters.js';
-import { BREAKDOWNS, SPLIT_STEP, parseAmount, splitAmount } from '../../utils/splitCalc.js';
+import { BREAKDOWNS, SPLIT_STEP, SPLIT_VIEWS, parseAmount, resolveSplitView, splitAmount } from '../../utils/splitCalc.js';
+import { buildIncomePlan } from '../../utils/incomePlan.js';
 import { cn } from '../../lib/utils.js';
 import { SPLIT_DOT as DOT } from './IncomePlan.jsx';
 
+const pill = (active) => cn(
+  'px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors',
+  active ? 'border-primary/50 bg-primary/10 text-foreground' : 'border-border text-muted-foreground hover:text-foreground'
+);
+
 /**
  * Split calculator: type an amount and see how each budget breakdown shares it out.
- * Nothing is saved or logged; it's a quick calculation, apart from income and transactions.
+ * The amount is never saved or logged. Which plans to show (all, the suggested one, or one the
+ * person picks) is saved with their settings, so it follows them across devices.
  */
 export function SplitView() {
+  const { state, dispatch } = useFinance();
   const [text, setText] = useState('');
   const amount = parseAmount(text);
+
+  // Same recommendation as What you can afford, so "Suggested" follows it as income and spending change.
+  const income = useMemo(
+    () => buildIncomePlan(state),
+    [state.transactions, state.debts, state.settings] // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const recommendedId = income.ready ? income.recommendedId : undefined;
+  const view = resolveSplitView(state.settings, recommendedId);
+  const save = (payload) => dispatch({ type: 'UPDATE_SETTINGS', payload });
+  const single = view.plans.length === 1;
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Split calculator"
-        subtitle={`Type any amount, like a paycheck, to see how each breakdown would share it out. Amounts are rounded down to $${SPLIT_STEP}. Nothing is saved.`}
+        subtitle={`Type any amount, like a paycheck, to see how it would be shared out. Amounts are rounded down to $${SPLIT_STEP}. The amount isn’t saved.`}
       />
 
       <div className="card p-5">
@@ -35,14 +54,60 @@ export function SplitView() {
             className="w-full h-14 rounded-xl border border-input bg-background pl-9 pr-4 font-display text-3xl tabular-nums text-foreground placeholder:text-muted-foreground/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </div>
+
+        <div className="mt-5 space-y-3">
+          <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Plans to show">
+            <span className="eyebrow mr-1">Show</span>
+            {SPLIT_VIEWS.map((v) => (
+              <button
+                key={v.id}
+                role="radio"
+                aria-checked={view.mode === v.id}
+                onClick={() => save({ splitView: v.id })}
+                className={pill(view.mode === v.id)}
+              >
+                {v.label}
+              </button>
+            ))}
+          </div>
+
+          {view.mode === 'pick' && (
+            <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Plan">
+              <span className="eyebrow mr-1">Plan</span>
+              {BREAKDOWNS.map((b) => (
+                <button
+                  key={b.id}
+                  role="radio"
+                  aria-checked={view.pickedId === b.id}
+                  onClick={() => save({ splitPlan: b.id })}
+                  className={pill(view.pickedId === b.id)}
+                >
+                  {b.label}
+                  {b.id === recommendedId && <span className="ml-1 text-income">★</span>}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {view.mode === 'suggested' && (
+            <p className="text-sm text-muted-foreground">
+              {view.fallback
+                ? 'No suggestion yet. Log your income (Add transaction → Income) and this shows the plan that fits you. Showing all plans for now.'
+                : <>{income.recommendedReason} This updates on its own as your income and spending change. <a href="#/afford" className="underline underline-offset-2 hover:text-foreground">See why</a></>}
+            </p>
+          )}
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
-        {BREAKDOWNS.map((b) => {
+      <div className={cn('grid grid-cols-1 gap-4 items-stretch', single ? 'max-w-xl' : 'md:grid-cols-2')}>
+        {view.plans.map((b) => {
           const { parts, leftover } = splitAmount(amount, b.shares);
           return (
             <section key={b.id} className="card p-5 flex flex-col gap-4" aria-label={`${b.label} breakdown`}>
-              <h3 className="font-display text-lg leading-tight tracking-tight text-foreground">{b.label}</h3>
+              <h3 className="font-display text-lg leading-tight tracking-tight text-foreground">
+                {b.label}
+                {b.id === recommendedId && <span className="ml-2 align-middle text-xs font-sans font-semibold text-income">★ Suggested</span>}
+              </h3>
 
               <div className="flex h-2 rounded-full overflow-hidden bg-muted" aria-hidden="true">
                 {parts.filter((p) => p.percent > 0).map((p) => (
