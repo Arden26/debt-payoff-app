@@ -7,12 +7,23 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-04-designs-polish',
+    date: '2026-12-04',
+    title: 'Sharper dark modes and desktop for the new designs',
+    items: [
+      'Mint dark has a deep lagoon header and richer cards instead of the bright mint over black.',
+      'On a computer, page headers sit in rounded panels and the sidebar floats, so nothing looks cut off.',
+      'When you spend more than came in, the bar says so plainly and tells you by how much, instead of showing a huge percentage.',
+      'Fixed the month picker, cut-off numbers and selected choices that were hard to see in dark mode.',
+    ],
+  },
+  {
     id: '2026-12-04-designs-in-motion',
     date: '2026-12-04',
     title: 'Mint, Vault, Sky and Bloom come alive',
     items: [
       'Pages glide into each other, cards rise in one after another, numbers count up and bars and rings fill as they appear.',
-      'Vault’s card is holographic: it tilts toward your pointer (or as you scroll on a phone), with shifting foil, a sheen and a reflection.',
+      'Vault’s card is holographic: it tilts toward your pointer (or as you scroll on a phone), with shifting foil and a sheen.',
       'Glass bars, a highlight that slides to the page you pick, springy taps, a living header in Mint and Sky, and a shimmering rim in Bloom.',
       'If your device is set to reduce motion, the designs stay still.',
     ],

@@ -70,7 +70,7 @@
   }
   :root:not([data-layout="classic"]) :is(.ui-card, .card, .stat-tile, .goal-tile):hover {
     transform: translateY(-4px);
-    box-shadow: var(--shadow-lg);
+    box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--shadow-lg);
   }
   :root:not([data-layout="classic"]) .cat-tile:hover .cat-tile-icon { transform: translateY(-4px) rotate(-4deg) scale(1.04); }
 }
@@ -127,7 +127,10 @@
 
 [data-theme="mint"] .nav-indicator { background: rgb(var(--primary)); border-radius: 1.35rem; box-shadow: 0 8px 18px -8px rgb(0 208 158 / 0.8); }
 [data-theme="mint"] .nav-item[aria-current="page"] { color: rgb(var(--primary-foreground)); }
-[data-theme="mint"] .rail-indicator { background: rgb(var(--band-chip)); border-radius: 9999px; }
+[data-theme="mint"] .rail-indicator { background: rgb(0 208 158); border-radius: 9999px; box-shadow: 0 10px 22px -12px rgb(0 160 120 / 0.9); }
+[data-theme="mint"] .rail-item[aria-current="page"] { color: rgb(5 34 36); }
+[data-theme="mint"].dark .rail-indicator { background: rgb(31 224 174 / 0.14); box-shadow: inset 0 0 0 1px rgb(31 224 174 / 0.35); }
+[data-theme="mint"].dark .rail-item[aria-current="page"] { color: rgb(31 224 174); }
 
 [data-theme="vault"] .nav-indicator { background: rgb(var(--dock-fg) / 0.14); border-radius: 9999px; box-shadow: inset 0 0 0 1px rgb(var(--lime) / 0.35), 0 0 22px -4px rgb(var(--lime) / 0.45); }
 [data-theme="vault"] .nav-item[aria-current="page"] { color: rgb(var(--lime)); }
@@ -148,7 +151,7 @@
 @keyframes pop { 0% { transform: scale(0.7); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
 
 /* ── Glass bars ─────────────────────────────────────────────────────────────── */
-[data-theme="mint"] .app-bottomnav { background: rgb(var(--card) / 0.78); backdrop-filter: blur(18px) saturate(1.6); -webkit-backdrop-filter: blur(18px) saturate(1.6); }
+[data-theme="mint"] .app-bottomnav { background: rgb(var(--card) / 0.94); backdrop-filter: blur(18px) saturate(1.6); -webkit-backdrop-filter: blur(18px) saturate(1.6); }
 [data-theme="mint"][data-scrolled="1"] .app-topbar { background: rgb(var(--band) / 0.82); backdrop-filter: blur(16px) saturate(1.5); -webkit-backdrop-filter: blur(16px) saturate(1.5); box-shadow: 0 6px 20px -12px rgb(5 34 36 / 0.5); }
 [data-theme="vault"] .app-bottomnav { background: rgb(var(--dock) / 0.72); backdrop-filter: blur(20px) saturate(1.8); -webkit-backdrop-filter: blur(20px) saturate(1.8); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 18px 40px -14px rgb(0 0 0 / 0.6); }
 [data-theme="vault"] .app-topbar { background: rgb(var(--background) / 0.7); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
@@ -170,6 +173,7 @@
 
 /* ── Living header backgrounds ──────────────────────────────────────────────── */
 /* Mint: soft light drifting through the header. */
+@media (min-width: 768px) {
 [data-theme="mint"] .page-band::before {
   background:
     radial-gradient(28rem 16rem at var(--b1x, 15%) 20%, rgb(255 255 255 / 0.28), transparent 60%),
@@ -177,20 +181,25 @@
     var(--band-bg);
   animation: band-drift 14s ease-in-out infinite alternate;
 }
+}
 @property --b1x { syntax: '<percentage>'; inherits: false; initial-value: 15%; }
 @property --b2x { syntax: '<percentage>'; inherits: false; initial-value: 85%; }
 @keyframes band-drift { to { --b1x: 70%; --b2x: 30%; } }
 
 /* Sky: the gradient slowly flows, with two glowing orbs. */
+[data-theme="sky"] .page-band::before { background-size: 220% 220%; animation: sky-flow 18s ease-in-out infinite alternate; }
+@media (min-width: 768px) {
 [data-theme="sky"] .page-band::before {
   background:
     radial-gradient(22rem 22rem at var(--b1x, 15%) 10%, rgb(255 255 255 / 0.22), transparent 60%),
     radial-gradient(26rem 20rem at var(--b2x, 85%) 100%, rgb(255 120 200 / 0.28), transparent 60%),
     var(--band-bg);
   background-size: 100% 100%, 100% 100%, 220% 220%;
-  animation: band-drift 12s ease-in-out infinite alternate, sky-flow 18s ease-in-out infinite alternate;
+  animation: band-drift 12s ease-in-out infinite alternate, sky-flow-3 18s ease-in-out infinite alternate;
 }
-@keyframes sky-flow { from { background-position: 0 0, 0 0, 0% 50%; } to { background-position: 0 0, 0 0, 100% 50%; } }
+}
+@keyframes sky-flow { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
+@keyframes sky-flow-3 { from { background-position: 0 0, 0 0, 0% 50%; } to { background-position: 0 0, 0 0, 100% 50%; } }
 
 /* Mint and Sky headers drift up and fade as you scroll (where supported). */
 @supports (animation-timeline: scroll()) {
@@ -199,16 +208,15 @@
     animation-timeline: scroll(root);
     animation-range: 0 260px;
   }
-  @keyframes band-parallax { to { transform: translateY(-36px) scale(0.97); opacity: 0.35; } }
+  @keyframes band-parallax { to { transform: translateY(-18px); } }
 }
 
 /* ── Vault: holographic payment card ────────────────────────────────────────── */
-[data-theme="vault"] .hero-card-wrap { perspective: 1100px; margin-bottom: clamp(4.5rem, 11vw, 6rem); }
+[data-theme="vault"] .hero-card-wrap { perspective: 1100px; margin-bottom: 1.25rem; }
 [data-theme="vault"] .hero-card {
   transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
   transform-style: preserve-3d;
   transition: transform 0.6s var(--glide), box-shadow 0.6s var(--glide);
-  -webkit-box-reflect: below 12px linear-gradient(rgb(255 255 255 / 0.22), transparent 24%);
   animation: card-float 7s ease-in-out infinite;
 }
 [data-theme="vault"] .hero-card[data-tilting] { transition: transform 0.1s linear; animation-play-state: paused; }
