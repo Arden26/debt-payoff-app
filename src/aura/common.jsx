@@ -14,6 +14,7 @@ import { todayISO, addDays } from '../utils/formatters.js';
 import { useCountUp } from '../lib/motion.js';
 import { useSwipeToClose } from '../lib/native.js';
 import { money } from './model.js';
+import { track } from '../lib/usage.js';
 
 /** A dollar figure that glides to its value. */
 export function Money({ value, cents = false, sign = false }) {
@@ -121,6 +122,7 @@ export function useAddFlow({ preset, onSaved }) {
     if (isDebt) out.debtId = debtChoice;
     if (type === 'income') out.incomeSource = incomeSource;
     dispatch({ type: 'ADD_TRANSACTION', payload: out });
+    track('add:quick');
     setSaved(true);
     setTimeout(() => onSaved?.(out), 900);
     return true;

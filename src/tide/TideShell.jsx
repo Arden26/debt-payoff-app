@@ -18,8 +18,9 @@ export function TideShell({ page, onNavigate, onAdd, status = 'ok', children }) 
   const [more, setMore] = useState(false);
   const scrolled = useScrolled(44);
   const all = [...TABS, ...MORE];
-  const here = all.find((p) => p.id === page) ?? TABS[0];
-  const inMore = MORE.some((m) => m.id === page);
+  const here = all.find((p) => p.id === page) ?? (page === 'admin' ? { id: 'admin', label: 'Admin' } : TABS[0]);
+  // The admin panel lives under Settings, so Settings' place in More stays lit.
+  const inMore = MORE.some((m) => m.id === page) || page === 'admin';
   const go = (id) => { setMore(false); onNavigate(id); };
   const sync = <span className="td-sync" data-status={dbStatus} title={SYNC[dbStatus] ?? 'Offline'} aria-label={`Sync: ${SYNC[dbStatus] ?? 'Offline'}`} />;
   const mode = (

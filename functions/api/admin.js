@@ -1,9 +1,13 @@
 /**
- * Admin only.
- * GET  /api/admin → { accounts: [{ email, role, created_at }], invites: [{ email, created_at }] }
+ * Owner only (admin role or the ADMIN_EMAIL account). Checked here on every request, not just
+ * by hiding the panel in the app.
+ * GET  /api/admin → totals, 30-day series, top features, accounts (no financial data), invites, feedback
  * POST /api/admin { action: 'invite' | 'uninvite', email }
+ * POST /api/admin { action: 'feedback_status', id, status: 'new' | 'read' | 'done' }
+ * POST /api/admin { action: 'feedback_delete', id }
  */
 import { normalizeEmail, validEmail } from '../../server/auth.js';
+import { isOwner, adminOverview, setFeedbackStatus, deleteFeedback } from '../../server/usage.js';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -11,18 +15,22 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), {
 });
 
 export async function onRequest({ request, env, data }) {
-  if (data.account?.role !== 'admin') return json({ error: 'forbidden' }, 403);
+  if (!isOwner(env, data.account)) return json({ error: 'forbidden' }, 403);
   const db = env.USAGE_DB;
 
-  if (request.method === 'GET') {
-    const accounts = await db.prepare('SELECT email, username, role, created_at FROM users ORDER BY created_at').all();
-    const invites = await db.prepare('SELECT email, created_at FROM invites ORDER BY created_at').all();
-    return json({ accounts: accounts.results, invites: invites.results });
-  }
+  if (request.method === 'GET') return json(await adminOverview(db));
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
   let body;
   try { body = JSON.parse(await request.text()); } catch { return json({ error: 'bad_json' }, 400); }
+
+  if (body?.action === 'feedback_status') {
+    return (await setFeedbackStatus(db, body.id, body.status)) ? json({ ok: true }) : json({ error: 'bad_status' }, 400);
+  }
+  if (body?.action === 'feedback_delete') {
+    return (await deleteFeedback(db, body.id)) ? json({ ok: true }) : json({ error: 'bad_id' }, 400);
+  }
+
   const email = normalizeEmail(body?.email);
   if (!validEmail(email)) return json({ error: 'bad_email' }, 400);
 
