@@ -9,6 +9,8 @@ import { applyBankSync, applyBankDetails } from '../utils/bankSync.js';
 import { klarnaBalance } from '../utils/klarna.js';
 import { mergeDuplicate, isReviewableIncome } from '../utils/cleanup.js';
 import { countedIncome } from '../utils/incomeSource.js';
+import { mergeStates } from '../utils/syncMerge.js';
+import { recordDebtHistory, ensureDebtPlan, makeDebtPlan } from '../utils/debtProgress.js';
 import { applyPayment, reversePayment, linkExistingPayments, unlinkDebt, matchDebt, isDebtPayment } from '../utils/debtLink.js';
 
 // ─── Initial State ────────────────────────────────────────────────────────────
@@ -22,6 +24,8 @@ const INITIAL_STATE = {
   bankInbox: [],          // bank deposits waiting to be confirmed as income (settings.reviewBankIncome)
   budgetCategories: DEFAULT_BUDGET_CATEGORIES,
   aiCoach: null,          // { key, at, data } — last AI coach result, synced so every device shares it
+  debtHistory: [],        // { month, at, total, byDebt } — each month's latest balances (utils/debtProgress.js)
+  debtPlan: null,         // what the payoff plan expected when it started (utils/debtProgress.js)
   settings: {
     monthlyIncome: '',
     paySchedule: 'monthly',
@@ -37,7 +41,7 @@ const INITIAL_STATE = {
 
 // ─── Reducer ──────────────────────────────────────────────────────────────────
 
-const ARRAY_KEYS = ['transactions', 'recurringItems', 'savingsGoals', 'debts', 'budgetCategories', 'bankLinks', 'bankInbox'];
+const ARRAY_KEYS = ['transactions', 'recurringItems', 'savingsGoals', 'debts', 'budgetCategories', 'bankLinks', 'bankInbox', 'debtHistory'];
 const toCents = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 // Imported backups and cloud rows are untrusted: a non-array here would crash every view.
@@ -417,6 +421,15 @@ export function reducer(state, action) {
       });
     }
 
+    // Another device's changes merged with this one's (see utils/syncMerge.js). Stamped as a new
+    // change, so the merged copy is saved.
+    case 'MERGE_REMOTE':
+      return reducer(state, { type: 'HYDRATE', payload: action.payload });
+
+    // A backup restored or imported: it replaces everything.
+    case 'REPLACE_ALL':
+      return reducer(INITIAL_STATE, { type: 'HYDRATE', payload: action.payload });
+
     case 'IMPORT_TRANSACTIONS': {
       // Imported history is linked to debts but doesn't move balances (they already include it).
       // A CSV is a bank statement, so its income is bank deposits (see utils/incomeSource.js).
@@ -431,6 +444,10 @@ export function reducer(state, action) {
       return { ...state, transactions: [...imported, ...state.transactions] };
     }
 
+    // Start comparing progress against a fresh plan from today's debts and monthly amount.
+    case 'RESET_DEBT_PLAN':
+      return { ...state, debtPlan: makeDebtPlan(state) };
+
     case 'RESET':
       return INITIAL_STATE;
 
@@ -439,11 +456,12 @@ export function reducer(state, action) {
   }
 }
 
-// Every user change gets a timestamp so local and cloud copies can be reconciled (newest wins).
+// Every user change gets a timestamp so local and cloud copies can be reconciled (see
+// utils/syncMerge.js), and keeps the debt history and plan up to date (utils/debtProgress.js).
 function stampedReducer(state, action) {
   const next = reducer(state, action);
   if (next === state || action.type === 'HYDRATE') return next;
-  return { ...next, updatedAt: Date.now() };
+  return { ...ensureDebtPlan(recordDebtHistory(next)), updatedAt: Date.now() };
 }
 
 // ─── Context ──────────────────────────────────────────────────────────────────
@@ -453,69 +471,143 @@ const FinanceContext = createContext(null);
 export function FinanceProvider({ children }) {
   const [state, dispatch] = useReducer(stampedReducer, INITIAL_STATE);
   const { account, expired } = useAuth();
-  const { saveLocal, saveRemote, load, fetchFromDB, clear, dbStatus, sessionId } = useStorage(account?.sessionId, expired);
+  const { saveLocal, saveRemote, load, fetchFromDB, loadBase, saveBase, clear, dbStatus, sessionId } = useStorage(account?.sessionId, expired);
   const stateRef = useRef(state);
   stateRef.current = state;
   const saveTimer = useRef(null);
-  const remotePending = useRef(false);
-  // updatedAt of a snapshot that must not be pushed (cloud was unreachable, so it may be stale).
-  const skipRemoteAt = useRef(null);
+  // The last copy this device knows the cloud has. Changes since then are this device's own,
+  // and a save only replaces that exact copy (see utils/syncMerge.js, functions/api/save.js).
+  const baseRef = useRef(null);
+  const saving = useRef(false);
+  const saveAgain = useRef(false);
+  const backupNext = useRef(false); // the next save replaces everything: back up first
+  const syncedRef = useRef(false);
   const [ready, setReady] = useState(false);
   const [synced, setSynced] = useState(false);
+  const [savedAt, setSavedAt] = useState(null);
 
-  // Runs on launch and whenever the sync code changes (created, or linked to another device):
+  const setBase = useCallback((data) => {
+    baseRef.current = data;
+    saveBase(data);
+    setSavedAt(data?.updatedAt ?? null);
+  }, [saveBase]);
+
+  /**
+   * The other device's copy arrived. With no changes here since the last save, take it as is.
+   * Otherwise keep both sides' changes.
+   */
+  const takeRemote = useCallback((remote) => {
+    const base = baseRef.current;
+    const current = stateRef.current;
+    const localEdits = Boolean(current.updatedAt) && current.updatedAt !== base?.updatedAt;
+    setBase(remote);
+    if (!localEdits) dispatch({ type: 'HYDRATE', payload: remote });
+    else dispatch({ type: 'MERGE_REMOTE', payload: mergeStates(base, current, remote) });
+  }, [setBase]);
+
+  /** Save the latest state to the cloud, one save at a time. */
+  const pushRemote = useCallback(async ({ keepalive = false } = {}) => {
+    if (!syncedRef.current) return;
+    if (saving.current && !keepalive) { saveAgain.current = true; return; }
+    const snapshot = stateRef.current;
+    const base = baseRef.current;
+    if (!snapshot.updatedAt || snapshot.updatedAt === base?.updatedAt) return; // nothing new
+    saving.current = true;
+    const backupFirst = backupNext.current;
+    const res = await saveRemote(snapshot, base ? base.updatedAt ?? null : null, { keepalive, backupFirst });
+    saving.current = false;
+    if (res.ok) {
+      if (backupFirst) backupNext.current = false;
+      // Only move the base forward; a slower, older save must not move it back.
+      if (!baseRef.current || (baseRef.current.updatedAt || 0) <= snapshot.updatedAt) setBase(snapshot);
+    } else if (res.conflict && res.data) {
+      takeRemote(res.data); // the merge is a new change, so it's saved again right after
+    }
+    if (saveAgain.current) {
+      saveAgain.current = false;
+      pushRemote();
+    }
+  }, [saveRemote, setBase, takeRemote]);
+
+  // Runs on launch and whenever the signed-in account changes:
   // 1. Show the local cache immediately (only if it belongs to this account)
-  // 2. Fetch the cloud copy and keep whichever is newer. Remote saves wait until this settles,
-  //    otherwise a stale local copy could overwrite newer cloud data.
+  // 2. Fetch the cloud copy. If only one side changed, use it; if both did, merge them.
+  //    Saves wait until this settles.
   useEffect(() => {
     if (!sessionId) return; // not signed in — the sign-in screen handles this
     let cancelled = false;
     clearTimeout(saveTimer.current);
-    remotePending.current = false;
-    skipRemoteAt.current = null;
+    syncedRef.current = false;
     setSynced(false);
 
     // HYDRATE (not RESET) so the empty state isn't stamped as a newer edit than the cloud copy.
     dispatch({ type: 'HYDRATE', payload: load() || {} });
+    const storedBase = loadBase();
+    baseRef.current = storedBase;
+    setSavedAt(storedBase?.updatedAt ?? null);
     setReady(true);
 
     fetchFromDB().then(({ ok, data }) => {
       if (cancelled) return;
       const localAt = stateRef.current.updatedAt || 0;
-      if (data && (data.updatedAt || 0) >= localAt) {
-        dispatch({ type: 'HYDRATE', payload: data });
-      } else if (!ok) {
-        skipRemoteAt.current = stateRef.current.updatedAt;
+      if (ok && data) {
+        const base = baseRef.current;
+        if (base) {
+          if (data.updatedAt !== base.updatedAt) takeRemote(data);
+        } else if ((data.updatedAt || 0) >= localAt) {
+          // First run with change tracking: same as before, the newer copy wins.
+          setBase(data);
+          dispatch({ type: 'HYDRATE', payload: data });
+        } else {
+          // This device's copy is newer: it replaces the cloud's, as before.
+          setBase(data);
+        }
       }
+      syncedRef.current = true;
       setSynced(true);
     });
     return () => { cancelled = true; };
   }, [sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Pick up what other devices saved since. Runs whenever the app comes back to the front. */
+  const refresh = useCallback(async () => {
+    if (!syncedRef.current || saving.current) return;
+    const { ok, data } = await fetchFromDB();
+    if (!ok || !data || saving.current) return;
+    if (data.updatedAt === baseRef.current?.updatedAt) return; // nothing new
+    if (data.updatedAt === stateRef.current.updatedAt) { setBase(data); return; }
+    takeRemote(data);
+  }, [fetchFromDB, setBase, takeRemote]);
+
+  useEffect(() => {
+    if (!synced) return;
+    const onVisible = () => { if (document.visibilityState === 'visible') refresh(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [synced, refresh]);
+
   // Fire local/OS reminder notifications for due bills, debts, and savings
   // deadlines once data has loaded (and again on focus — see the hook).
   useReminders(state, ready);
 
-  // localStorage is written immediately; the cloud push is debounced.
+  // localStorage is written immediately; the cloud save is debounced.
   useEffect(() => {
     if (!ready) return;
     saveLocal(state);
-    if (!synced || state.updatedAt === skipRemoteAt.current) return;
-    remotePending.current = true;
+    if (!synced) return;
     clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
-      remotePending.current = false;
-      saveRemote(stateRef.current);
-    }, 400);
+    saveTimer.current = setTimeout(() => pushRemote(), 400);
   }, [state, ready, synced]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Installed PWAs are often closed or backgrounded within the debounce window — flush then.
   useEffect(() => {
     const flush = () => {
-      if (!remotePending.current) return;
       clearTimeout(saveTimer.current);
-      remotePending.current = false;
-      saveRemote(stateRef.current, { keepalive: true });
+      pushRemote({ keepalive: true });
     };
     const onVisibility = () => { if (document.visibilityState === 'hidden') flush(); };
     window.addEventListener('pagehide', flush);
@@ -524,7 +616,22 @@ export function FinanceProvider({ children }) {
       window.removeEventListener('pagehide', flush);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [saveRemote]);
+  }, [pushRemote]);
+
+  // Local development only: lets a browser test drive two devices against one fake cloud.
+  if (import.meta.env?.DEV && typeof window !== 'undefined') {
+    window.__financeDispatch = dispatch;
+    window.__financeState = () => stateRef.current;
+  }
+
+  /** Retry a save that didn't go through (the "not saved" banner's button). */
+  const retrySave = useCallback(() => pushRemote(), [pushRemote]);
+
+  /** Replace everything with `data` (a backup), keeping a cloud copy of what's there now. */
+  const replaceAll = useCallback((data) => {
+    backupNext.current = true;
+    dispatch({ type: 'REPLACE_ALL', payload: data });
+  }, []);
 
   /** Download all data as a JSON backup file */
   const exportData = useCallback(() => {
@@ -576,7 +683,9 @@ export function FinanceProvider({ children }) {
         try {
           const parsed = JSON.parse(ev.target.result);
           const { exportedAt, version, ...data } = parsed; // eslint-disable-line no-unused-vars
-          dispatch({ type: 'HYDRATE', payload: { ...data, updatedAt: Date.now() } });
+          const when = exportedAt ? ` from ${new Date(exportedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : '';
+          if (!window.confirm(`Replace all your data with this backup${when}? What you have now is kept in Settings → Backups for 30 days.`)) return;
+          replaceAll(data);
         } catch {
           alert('Invalid backup file. Please select a valid FinanceOS .json backup.');
         }
@@ -584,19 +693,22 @@ export function FinanceProvider({ children }) {
       reader.readAsText(file);
     };
     input.click();
-  }, []);
+  }, [replaceAll]);
 
   /** Wipe all local data */
   const resetAll = useCallback(() => {
-    clear();
+    clear(); // the cloud copy is replaced on the next save (baseRef stays, so it isn't merged back)
+    backupNext.current = true;
     dispatch({ type: 'RESET' });
   }, [clear]);
 
   return (
     <FinanceContext.Provider value={{
       state, dispatch,
-      exportData, exportTransactionsCSV, importData, resetAll,
+      exportData, exportTransactionsCSV, importData, resetAll, replaceAll, retrySave,
       dbStatus, sessionId, synced,
+      // True while this device has changes the cloud doesn't have yet.
+      unsaved: Boolean(state.updatedAt) && state.updatedAt !== savedAt,
     }}>
       {children}
     </FinanceContext.Provider>

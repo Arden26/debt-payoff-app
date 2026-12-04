@@ -13,6 +13,8 @@ import { SplitView } from './components/Split/SplitView.jsx';
 import { AffordView } from './components/Split/IncomePlan.jsx';
 import { SettingsView } from './components/Settings/SettingsView.jsx';
 import { BankProvider } from './hooks/useBank.jsx';
+import { SaveBanner } from './components/Sync/SaveBanner.jsx';
+import { PaycheckPrompt, offerSplit } from './components/Split/Paycheck.jsx';
 import { WhatsNewOnUpdate } from './components/WhatsNew/WhatsNew.jsx';
 import { AuthProvider, useAuth } from './hooks/useAuth.jsx';
 import { Button } from './components/ui/button.jsx';
@@ -185,6 +187,7 @@ function AppShell() {
         className="flex-1 min-w-0 pb-28 md:pb-0 pt-[calc(3.5rem+env(safe-area-inset-top,0px))] md:pt-0"
       >
         <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 lg:py-10">
+          <SaveBanner />
           <div key={page} className="animate-fade-in">
             {views[page] ?? views.dashboard}
           </div>
@@ -192,11 +195,16 @@ function AppShell() {
       </main>
 
       <WhatsNewOnUpdate />
+      <PaycheckPrompt />
 
       {quickAdd && (
         <Modal title="Add transaction" onClose={() => setQuickAdd(false)}>
           <TransactionForm
-            onSave={(data) => { dispatch({ type: 'ADD_TRANSACTION', payload: data }); setQuickAdd(false); }}
+            onSave={(data) => {
+              dispatch({ type: 'ADD_TRANSACTION', payload: data });
+              setQuickAdd(false);
+              if (data.type === 'income') offerSplit(Number(data.amount));
+            }}
             onCancel={() => setQuickAdd(false)}
           />
         </Modal>

@@ -1,4 +1,4 @@
-import { simulatePayoff, getPriorityOrder, STRATEGIES, MAX_MONTHS } from './debtCalc.js';
+import { simulatePayoff, getPriorityOrder, STRATEGIES, MAX_MONTHS, aprOn } from './debtCalc.js';
 
 /**
  * Everything the Strategy card shows, computed with the same month-by-month simulation as the
@@ -105,7 +105,7 @@ export function underwaterDebts(debts) {
   return (debts || [])
     .filter((d) => parseFloat(d.balance) > 0)
     .map((d) => {
-      const monthlyInterest = (parseFloat(d.balance) * (parseFloat(d.apr) || 0)) / 1200;
+      const monthlyInterest = (parseFloat(d.balance) * aprOn(d)) / 1200; // today's rate (a promo rate while it lasts)
       return { id: d.id, name: d.name, minPayment: parseFloat(d.minPayment) || 0, monthlyInterest: Math.round(monthlyInterest * 100) / 100 };
     })
     .filter((d) => d.monthlyInterest > 0 && d.minPayment <= d.monthlyInterest * 1.05);

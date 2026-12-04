@@ -32,6 +32,49 @@ export const STRATEGY_DESCRIPTIONS = {
 
 export const MAX_MONTHS = 600; // 50-year safety cap
 
+const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** True when the debt has a promotional rate (e.g. 0% for 18 months) with an end date. */
+export function hasPromo(debt) {
+  return Boolean(debt) && debt.promoEnd && /^\d{4}-\d{2}-\d{2}$/.test(debt.promoEnd)
+    && debt.promoApr !== '' && debt.promoApr != null && Number.isFinite(parseFloat(debt.promoApr));
+}
+
+/**
+ * The APR that applies on a date: the promo rate until the promo ends, then the regular APR.
+ * `on` is a Date or a YYYY-MM-DD string (default today).
+ */
+export function aprOn(debt, on = new Date()) {
+  const regular = parseFloat(debt?.apr) || 0;
+  if (!hasPromo(debt)) return regular;
+  const day = typeof on === 'string' ? on : isoDay(on);
+  return day <= debt.promoEnd ? parseFloat(debt.promoApr) || 0 : regular;
+}
+
+/**
+ * For a debt on a promo rate: when it ends, and the monthly payment that clears the balance by
+ * then (so the regular APR never applies). null when there's no promo or it has ended.
+ */
+export function promoPlan(debt, today = new Date()) {
+  if (!hasPromo(debt)) return null;
+  const now = typeof today === 'string' ? new Date(`${today}T00:00:00`) : today;
+  const end = new Date(`${debt.promoEnd}T00:00:00`);
+  if (end < now) return null;
+  const balance = parseFloat(debt.balance) || 0;
+  // Payments left before it ends, counting this month's.
+  const months = Math.max(1, (end.getFullYear() - now.getFullYear()) * 12 + (end.getMonth() - now.getMonth()) + (end.getDate() >= now.getDate() ? 1 : 0));
+  const daysLeft = Math.round((end - now) / 86400000);
+  return {
+    end: debt.promoEnd,
+    promoApr: parseFloat(debt.promoApr) || 0,
+    regularApr: parseFloat(debt.apr) || 0,
+    months,
+    daysLeft,
+    perMonth: Math.ceil((balance / months) * 100) / 100,
+    endingSoon: daysLeft <= 90,
+  };
+}
+
 /**
  * Run a full payoff simulation month by month.
  *
@@ -54,6 +97,9 @@ export function simulatePayoff(debts, monthlyBudget, strategy) {
     name: d.name,
     balance: parseFloat(d.balance),
     apr: parseFloat(d.apr),
+    regularApr: parseFloat(d.apr),
+    promoApr: d.promoApr,
+    promoEnd: d.promoEnd,
     minPayment: parseFloat(d.minPayment),
     totalInterestPaid: 0,
     paidOffMonth: null,
@@ -78,9 +124,13 @@ export function simulatePayoff(debts, monthlyBudget, strategy) {
       1
     );
 
+    // The rate this month: a promo rate only while the whole month is inside the promo.
+    const periodEnd = isoDay(monthDate);
+
     // ── Step 1: Accrue monthly interest on all active debts ───────────────
     state = state.map((d) => {
       if (d.balance <= 0.005) return { ...d, balance: 0 };
+      d = { ...d, apr: aprOn({ apr: d.regularApr, promoApr: d.promoApr, promoEnd: d.promoEnd }, periodEnd) };
       const interest = d.balance * (d.apr / 100 / 12);
       totalInterestPaid += interest;
       return {
@@ -185,12 +235,14 @@ function simulateMinimumOnly(debts) {
 
   let totalInterest = 0;
   let month = 0;
+  const start = new Date();
 
   while (state.some((d) => d.balance > 0.005) && month < MAX_MONTHS) {
     month++;
+    const periodEnd = isoDay(new Date(start.getFullYear(), start.getMonth() + month, 1));
     state = state.map((d) => {
       if (d.balance <= 0.005) return { ...d, balance: 0 };
-      const interest = d.balance * (d.apr / 100 / 12);
+      const interest = d.balance * (aprOn(d, periodEnd) / 100 / 12);
       totalInterest += interest;
       const newBalance = d.balance + interest;
       // Floor: max of stated minimum or 1% of balance (prevents infinite loop)

@@ -65,12 +65,17 @@ function checkAndNotify(state) {
 }
 
 async function fireNotification(reminder) {
+  const promo = reminder.kind === 'promo';
   const title = reminder.kind === 'savings'
     ? `Savings goal deadline: ${reminder.name}`
-    : `${REMINDER_KIND_LABEL[reminder.kind] || 'Payment'} due soon: ${reminder.name}`;
+    : promo
+      ? reminder.name
+      : `${REMINDER_KIND_LABEL[reminder.kind] || 'Payment'} due soon: ${reminder.name}`;
 
-  const whenText = reminder.days === 0 ? 'Due today' : reminder.days === 1 ? 'Due tomorrow' : `Due in ${reminder.days} days`;
-  const body = reminder.amount ? `${whenText} · ${formatCurrency(reminder.amount)}` : whenText;
+  const verb = promo ? 'Ends' : 'Due';
+  const whenText = reminder.days === 0 ? `${verb} today` : reminder.days === 1 ? `${verb} tomorrow` : `${verb} in ${reminder.days} days`;
+  const amountText = reminder.amount ? (promo ? `${formatCurrency(reminder.amount)} left on it` : formatCurrency(reminder.amount)) : '';
+  const body = amountText ? `${whenText} · ${amountText}` : whenText;
 
   const options = {
     body,

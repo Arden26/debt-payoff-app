@@ -1,11 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { PageHeader } from '../ui/layout.jsx';
 import { fmt } from '../../utils/formatters.js';
-import { BREAKDOWNS, SPLIT_STEP, SPLIT_VIEWS, parseAmount, resolveSplitView, splitAmount } from '../../utils/splitCalc.js';
-import { buildIncomePlan } from '../../utils/incomePlan.js';
+import { BREAKDOWNS, SPLIT_STEP, SPLIT_VIEWS, parseAmount, resolveSplitView, chosenPlanId } from '../../utils/splitCalc.js';
+import { buildIncomePlan, splitPaycheck } from '../../utils/incomePlan.js';
 import { cn } from '../../lib/utils.js';
 import { SPLIT_DOT as DOT } from './IncomePlan.jsx';
+import { PaycheckActions, takeSplitAmount } from './Paycheck.jsx';
 
 const pill = (active) => cn(
   'px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors',
@@ -19,7 +20,14 @@ const pill = (active) => cn(
  */
 export function SplitView() {
   const { state, dispatch } = useFinance();
+  // "Split it" after logging pay hands the amount over (see Paycheck.jsx).
   const [text, setText] = useState('');
+  useEffect(() => {
+    const onHash = () => { const a = takeSplitAmount(); if (a) setText(String(a)); };
+    onHash();
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
   const amount = parseAmount(text);
 
   // Same recommendation as What you can afford, so "Suggested" follows it as income and spending change.
@@ -29,7 +37,17 @@ export function SplitView() {
   );
   const recommendedId = income.ready ? income.recommendedId : undefined;
   const view = resolveSplitView(state.settings, recommendedId);
+  const yourPlanId = chosenPlanId(state.settings, recommendedId);
   const save = (payload) => dispatch({ type: 'UPDATE_SETTINGS', payload });
+  // "Suggested" and "Pick one" also set your plan for the whole app (see chosenPlanId).
+  const showView = (id) => save(
+    id === 'suggested' ? { splitView: id, planChoice: 'suggested' }
+      : id === 'pick' ? { splitView: id, planChoice: view.pickedId }
+        : { splitView: id }
+  );
+  const minimumsNote = income.ready && income.minimumsShare > 0;
+  // Actions follow your plan, or the one plan on screen.
+  const yourPlan = view.plans.length === 1 ? view.plans[0] : BREAKDOWNS.find((b) => b.id === yourPlanId);
   const single = view.plans.length === 1;
 
   return (
@@ -63,7 +81,7 @@ export function SplitView() {
                 key={v.id}
                 role="radio"
                 aria-checked={view.mode === v.id}
-                onClick={() => save({ splitView: v.id })}
+                onClick={() => showView(v.id)}
                 className={pill(view.mode === v.id)}
               >
                 {v.label}
@@ -79,7 +97,7 @@ export function SplitView() {
                   key={b.id}
                   role="radio"
                   aria-checked={view.pickedId === b.id}
-                  onClick={() => save({ splitPlan: b.id })}
+                  onClick={() => save({ splitPlan: b.id, planChoice: b.id })}
                   className={pill(view.pickedId === b.id)}
                 >
                   {b.label}
@@ -87,6 +105,12 @@ export function SplitView() {
                 </button>
               ))}
             </div>
+          )}
+
+          {minimumsNote && (
+            <p className="text-sm text-muted-foreground">
+              Your debt minimums are {Math.round(income.minimumsShare * 100)}% of the income What you can afford plans on, so that part of any amount goes to them first and the rest is split by the percentages. That’s how What you can afford splits your pay too.
+            </p>
           )}
 
           {view.mode === 'suggested' && (
@@ -101,12 +125,13 @@ export function SplitView() {
 
       <div className={cn('grid grid-cols-1 gap-4 items-stretch', single ? 'max-w-xl' : 'md:grid-cols-2')}>
         {view.plans.map((b) => {
-          const { parts, leftover } = splitAmount(amount, b.shares);
+          const { parts, leftover } = splitPaycheck(amount, b.shares, income);
           return (
             <section key={b.id} className="card p-5 flex flex-col gap-4" aria-label={`${b.label} breakdown`}>
               <h3 className="font-display text-lg leading-tight tracking-tight text-foreground">
                 {b.label}
                 {b.id === recommendedId && <span className="ml-2 align-middle text-xs font-sans font-semibold text-income">★ Suggested</span>}
+                {!single && b.id === yourPlanId && <span className="ml-2 align-middle text-xs font-sans font-semibold text-primary">Your plan</span>}
               </h3>
 
               <div className="flex h-2 rounded-full overflow-hidden bg-muted" aria-hidden="true">
@@ -120,7 +145,9 @@ export function SplitView() {
                   <li key={p.id} className="flex items-center gap-2 text-sm">
                     <span className={cn('w-2 h-2 rounded-full shrink-0', DOT[p.tone])} />
                     <span className="text-foreground min-w-0 truncate">{p.label}</span>
-                    <span className="text-xs text-muted-foreground tabular-nums">{p.percent}%</span>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {p.id === 'debt' && p.required > 0 ? `min ${fmt.currency(p.required)} + ${p.percent}%` : `${p.percent}%`}
+                    </span>
                     <span className={cn(
                       'ml-auto font-semibold tabular-nums',
                       p.percent === 0 ? 'text-muted-foreground' : 'text-foreground'
@@ -140,6 +167,10 @@ export function SplitView() {
           );
         })}
       </div>
+
+      {amount > 0 && yourPlan && (
+        <PaycheckActions parts={splitPaycheck(amount, yourPlan.shares, income).parts} planLabel={yourPlan.label} />
+      )}
 
       <a href="#/afford" className="card p-5 flex items-center gap-3 hover:border-foreground/20 transition-colors">
         <div className="min-w-0 flex-1">

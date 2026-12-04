@@ -14,6 +14,7 @@ import { CoachCard } from '../AI/CoachCard.jsx';
 import { DebtSuggestions } from '../Bank/DebtSuggestions.jsx';
 import { PageHeader, CardHead } from '../ui/layout.jsx';
 import { DebtHealthCard } from '../Split/IncomePlan.jsx';
+import { ProgressCard } from './ProgressCard.jsx';
 import { todayISO } from '../../utils/formatters.js';
 import { debtBudget } from '../../utils/insights.js';
 
@@ -120,6 +121,7 @@ export function DebtView() {
           {results ? (
             <>
               <Summary results={results} monthlyBudget={monthlyBudget} totalDebt={totalBalance} />
+              <ProgressCard />
               <div className="card">
                 <div className="flex items-center gap-1 p-3 border-b border-border flex-wrap">
                   {TABS.map((tab) => (

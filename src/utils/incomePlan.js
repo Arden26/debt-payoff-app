@@ -1,5 +1,5 @@
 import { addDays, toISODate } from './formatters.js';
-import { BREAKDOWNS, splitAmount, SPLIT_STEP } from './splitCalc.js';
+import { BREAKDOWNS, splitAmount, SPLIT_STEP, chosenPlanId } from './splitCalc.js';
 import { debtPaymentSummary, isDebtPayment } from './debtLink.js';
 import { countedIncome } from './incomeSource.js';
 
@@ -223,7 +223,8 @@ export function recommendPlan({ planMonthly, spend, steadiness, health }) {
 
 /**
  * Everything the "What you can afford" section shows, from the app's state.
- * `planId` lets the person look at a different breakdown than the recommended one.
+ * The breakdown is your plan (see chosenPlanId): the one you picked, or else the recommended one.
+ * `planId` overrides it, to look at another breakdown.
  */
 export function buildIncomePlan(state, { today = new Date(), planId } = {}) {
   const avg = incomeAverage(state?.transactions, today, state?.settings);
@@ -241,7 +242,7 @@ export function buildIncomePlan(state, { today = new Date(), planId } = {}) {
   const health = debtHealth(planMonthly, state.debts, state.settings, { room, outerIncome: avg.monthly, paid });
 
   const recommended = recommendPlan({ planMonthly, spend, steadiness, health });
-  const chosen = plan(planId) ?? plan(recommended.id);
+  const chosen = plan(planId) ?? plan(chosenPlanId(state.settings, recommended.id)) ?? plan(recommended.id);
   const week = splitWithMinimums(planWeekly, chosen.shares, paid.minimums / WEEKS_PER_MONTH);
   const month = splitWithMinimums(planMonthly, chosen.shares, paid.minimums);
 
@@ -303,8 +304,23 @@ export function buildIncomePlan(state, { today = new Date(), planId } = {}) {
     paid,
     recommendedId: recommended.id,
     plan: chosen,
+    // Debt minimums as a share of the income this plans on, so any amount (one paycheck) can
+    // set aside its part of them before it's split. See splitPaycheck.
+    minimumsShare: planMonthly > 0 ? Math.min(1, paid.minimums / planMonthly) : 0,
     week,
     month,
     why,
   };
+}
+
+/**
+ * Split one amount (a paycheck) the same way What you can afford splits your income: its part
+ * of the debt minimums comes off the top, then the plan's percentages share out the rest. The
+ * Debt row is that part of the minimums plus the Debt percentage. Without logged income there's
+ * nothing to scale the minimums by, so it's a plain percentage split.
+ * `income` is buildIncomePlan's result. Returns splitWithMinimums' shape.
+ */
+export function splitPaycheck(amount, shares, income) {
+  const share = income?.ready ? income.minimumsShare || 0 : 0;
+  return splitWithMinimums(amount, shares, amount * share);
 }

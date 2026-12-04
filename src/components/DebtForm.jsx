@@ -6,6 +6,8 @@ const DEFAULT_VALUES = {
   apr: '',
   minPayment: '',
   dueDay: '',
+  promoApr: '',
+  promoEnd: '',
 };
 
 // Suggested debt types for quick fill
@@ -18,7 +20,8 @@ const DEBT_PRESETS = [
 ];
 
 export function DebtForm({ initialValues, onSave, onCancel, isEditing = false }) {
-  const [values, setValues] = useState(initialValues ?? DEFAULT_VALUES);
+  const [values, setValues] = useState({ ...DEFAULT_VALUES, ...(initialValues ?? {}), promoApr: initialValues?.promoApr ?? '', promoEnd: initialValues?.promoEnd ?? '' });
+  const [promo, setPromo] = useState(Boolean(initialValues?.promoEnd));
   const [errors, setErrors] = useState({});
 
   const set = (field) => (e) =>
@@ -37,6 +40,11 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false })
       const day = parseInt(values.dueDay, 10);
       if (isNaN(day) || day < 1 || day > 31) errs.dueDay = '1–31';
     }
+    if (promo) {
+      const p = values.promoApr === '' ? 0 : parseFloat(values.promoApr);
+      if (isNaN(p) || p < 0 || p > 100) errs.promoApr = '0–100%';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(values.promoEnd || '')) errs.promoEnd = 'Pick the date it ends';
+    }
     return errs;
   };
 
@@ -52,7 +60,10 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false })
       balance: parseFloat(values.balance),
       apr: parseFloat(values.apr),
       minPayment: parseFloat(values.minPayment),
-      dueDay: values.dueDay !== '' ? parseInt(values.dueDay, 10) : null,
+      dueDay: values.dueDay !== '' && values.dueDay != null ? parseInt(values.dueDay, 10) : null,
+      // A promo rate (e.g. 0% for 18 months) is used until promoEnd, then the APR above.
+      promoApr: promo ? (values.promoApr === '' ? 0 : parseFloat(values.promoApr)) : null,
+      promoEnd: promo ? values.promoEnd : null,
     });
   };
 
@@ -131,6 +142,45 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false })
             <p className="text-xs text-red-500 mt-0.5">{errors.apr}</p>
           )}
         </div>
+
+        {/* Promo rate (optional) */}
+        <div className="col-span-2">
+          <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
+            <input type="checkbox" checked={promo} onChange={(e) => setPromo(e.target.checked)} />
+            Has a promo rate for now, like 0% for 18 months
+          </label>
+        </div>
+        {promo && (
+          <>
+            <div>
+              <label className="label">Promo APR (%)</label>
+              <input
+                className={`input ${errors.promoApr ? 'border-red-400' : ''}`}
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+                placeholder="0"
+                value={values.promoApr}
+                onChange={set('promoApr')}
+              />
+              {errors.promoApr && <p className="text-xs text-red-500 mt-0.5">{errors.promoApr}</p>}
+            </div>
+            <div>
+              <label className="label">Promo ends on</label>
+              <input
+                className={`input ${errors.promoEnd ? 'border-red-400' : ''}`}
+                type="date"
+                value={values.promoEnd}
+                onChange={set('promoEnd')}
+              />
+              {errors.promoEnd && <p className="text-xs text-red-500 mt-0.5">{errors.promoEnd}</p>}
+            </div>
+            <p className="col-span-2 text-xs text-slate-400 -mt-1">
+              The payoff plan uses the promo rate until this date, then the APR above.
+            </p>
+          </>
+        )}
 
         {/* Min Payment */}
         <div className="col-span-2">

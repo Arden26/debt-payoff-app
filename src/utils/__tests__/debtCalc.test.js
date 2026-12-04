@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   simulatePayoff,
+  aprOn,
+  promoPlan,
   biweeklyToMonthly,
   calcBudgetRecommendation,
   formatMonths,
@@ -182,5 +184,41 @@ describe('utilities', () => {
     expect(formatCurrency(1234.56)).toBe('$1,235');
     expect(formatCurrencyExact(1234.5)).toBe('$1,234.50');
     expect(formatCurrency(undefined)).toBe('$0');
+  });
+});
+
+describe('promo rates', () => {
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const inMonths = (n) => { const d = new Date(); return iso(new Date(d.getFullYear(), d.getMonth() + n, 15)); };
+
+  it('uses the promo rate until it ends, then the regular APR', () => {
+    const debt = { apr: 29.99, promoApr: 0, promoEnd: '2027-05-15' };
+    expect(aprOn(debt, '2027-05-15')).toBe(0);
+    expect(aprOn(debt, '2027-05-16')).toBe(29.99);
+    expect(aprOn({ apr: 18 }, '2027-01-01')).toBe(18);
+  });
+
+  it('charges no interest during a 0% promo', () => {
+    const debts = [{ id: 'a', name: 'Card', balance: 1200, apr: 29.99, minPayment: 100, promoApr: 0, promoEnd: inMonths(24) }];
+    const r = simulatePayoff(debts, 100, STRATEGIES.AVALANCHE);
+    expect(r.totalInterest).toBe(0);
+    expect(r.payoffMonths).toBe(12);
+  });
+
+  it('charges the regular APR once the promo is over', () => {
+    const debts = [{ id: 'a', name: 'Card', balance: 1200, apr: 29.99, minPayment: 100, promoApr: 0, promoEnd: inMonths(3) }];
+    const withPromo = simulatePayoff(debts, 100, STRATEGIES.AVALANCHE);
+    const noPromo = simulatePayoff([{ ...debts[0], promoApr: null, promoEnd: null }], 100, STRATEGIES.AVALANCHE);
+    expect(withPromo.totalInterest).toBeGreaterThan(0);
+    expect(withPromo.totalInterest).toBeLessThan(noPromo.totalInterest);
+  });
+
+  it('works out the monthly payment that clears it before the promo ends', () => {
+    const today = new Date(2026, 11, 4);
+    const plan = promoPlan({ balance: 1200, apr: 25, promoApr: 0, promoEnd: '2027-05-15' }, today);
+    expect(plan.months).toBe(6); // Dec, Jan, Feb, Mar, Apr, May
+    expect(plan.perMonth).toBe(200);
+    expect(plan.endingSoon).toBe(false);
+    expect(promoPlan({ balance: 1, apr: 25, promoApr: 0, promoEnd: '2026-01-01' }, today)).toBeNull();
   });
 });

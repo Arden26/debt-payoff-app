@@ -107,7 +107,7 @@ export function SettingsView() {
           <SyncBadge status={dbStatus} />
         </div>
         <div className="card overflow-hidden">
-          <DataPanel onClose={() => {}} />
+          <DataPanel onClose={() => {}} full />
         </div>
       </section>
       </div>
