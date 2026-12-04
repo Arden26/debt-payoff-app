@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Plus, MoreHorizontal, PiggyBank, RefreshCw, Scale, Divide, Settings2, Sun, Moon, ChevronRight, X,
 } from 'lucide-react';
+import { BrandMark } from '../components/Layout/Brand.jsx';
 import { useTheme } from '../hooks/useTheme.js';
 import { useFinance } from '../context/FinanceContext.jsx';
 import './aura.css';
@@ -63,7 +64,7 @@ export function AuraShell({ page, onNavigate, onAdd, tone = 'ok', children }) {
 
       <header className="au au-head">
         <button className="au-brand" onClick={() => go('dashboard')} aria-label="FinanceOS, go to Today">
-          <i />FinanceOS
+          <BrandMark className="au-mark" />FinanceOS
         </button>
         <span className="au-sync" data-status={dbStatus} title={SYNC[dbStatus] ?? 'Offline'} aria-label={`Sync: ${SYNC[dbStatus] ?? 'Offline'}`} />
         <button className="au-icon-btn" onClick={toggle} aria-label={`Switch to ${resolved === 'dark' ? 'light' : 'dark'} mode`}>
