@@ -1,6 +1,6 @@
 import { monthlyEquivalent, toISODate, addDays } from './formatters.js';
 import { simulatePayoff } from './debtCalc.js';
-import { analyzeFinances } from './smartStrategy.js';
+import { buildIncomePlan, categoryAverage, INCOME_WEEKS } from './incomePlan.js';
 
 // ── Debt budget ────────────────────────────────────────────────────────────────
 
@@ -137,6 +137,9 @@ export function detectRecurring(transactions, recurringItems = [], today = new D
 
 // ── AI coach snapshot ──────────────────────────────────────────────────────────
 
+/** Essentials, for the coach's needs vs wants. */
+const NEEDS_CATS = new Set(['Housing', 'Food', 'Transport', 'Healthcare', 'Utilities']);
+
 const round = (n) => Math.round(n || 0);
 const roundMap = (obj) => Object.fromEntries(
   Object.entries(obj || {}).filter(([, v]) => v >= 1).map(([k, v]) => [k, round(v)])
@@ -147,7 +150,16 @@ const roundMap = (obj) => Object.fromEntries(
  * No raw transactions, dates, notes or the sync code leave the device.
  */
 export function buildSnapshot(state, today = new Date()) {
-  const analysis = analyzeFinances(state);
+  // The same numbers as the Plan page (one calculation): 13 weeks of counted income, spending per
+  // category over the same weeks, and what's left after spending, savings and debt.
+  const plan = buildIncomePlan(state, { today });
+  const byCategory = plan.ready ? plan.byCategory : categoryAverage(state.transactions, INCOME_WEEKS, today);
+  const needs = {};
+  const wants = {};
+  for (const [c, v] of Object.entries(byCategory)) {
+    if (c === 'Savings') continue;
+    (NEEDS_CATS.has(c) ? needs : wants)[c] = v;
+  }
   const since = addDays(toISODate(today), -90);
 
   const merchants = new Map();
@@ -173,10 +185,10 @@ export function buildSnapshot(state, today = new Date()) {
   ].slice(0, 15);
 
   return {
-    income: round(analysis.avgMonthlyIncome),
-    needs: roundMap(analysis.needsBreakdown),
-    wants: roundMap(analysis.wantsBreakdown),
-    cashRemaining: round(analysis.cashRemaining),
+    income: round(plan.ready ? plan.overview.income : 0),
+    needs: roundMap(needs),
+    wants: roundMap(wants),
+    cashRemaining: round(plan.ready ? plan.overview.left : 0),
     topMerchants,
     recurring,
     debts: (state.debts || [])

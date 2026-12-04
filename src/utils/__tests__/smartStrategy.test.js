@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { analyzeFinances, generatePersonalizedPlan } from '../smartStrategy.js';
+import { generatePersonalizedPlan, planOverride } from '../smartStrategy.js';
+import { buildIncomePlan } from '../incomePlan.js';
 
-// Fixed "now": mid-June 2024 -> analyzed months are 2024-05, 2024-04, 2024-03.
+// Fixed "now": mid-June 2024.
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(2024, 5, 15, 12, 0));
@@ -17,100 +18,6 @@ const base = (over = {}) => ({
   ...over,
 });
 
-describe('analyzeFinances', () => {
-  it('reports no data for empty state', () => {
-    const a = analyzeFinances(base());
-    expect(a.hasData).toBe(false);
-    expect(a.incomeSource).toBe('none');
-    expect(a.monthsAnalyzed).toEqual(['2024-05', '2024-04', '2024-03']);
-  });
-
-  it('prefers settings income, converting biweekly to monthly', () => {
-    const a = analyzeFinances(base({ settings: { monthlyIncome: '1200', paySchedule: 'biweekly' } }));
-    expect(a.incomeSource).toBe('settings');
-    expect(a.avgMonthlyIncome).toBeCloseTo(2600, 6);
-    expect(a.targetNeeds).toBeCloseTo(1300, 6);
-    expect(a.targetWants).toBeCloseTo(780, 6);
-  });
-
-  it('uses logged income (last 13 weeks, same as the split calculator) before the typed amount', () => {
-    // Weekly pay of $750 for 13 weeks up to "today" (2024-06-15).
-    const tx = Array.from({ length: 13 }, (_, i) => {
-      const d = new Date(2024, 5, 15 - 7 * i);
-      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      return { type: 'income', date: iso, amount: 750 };
-    });
-    const a = analyzeFinances(base({ transactions: tx, settings: { monthlyIncome: '9999' } }));
-    expect(a.incomeSource).toBe('transactions');
-    expect(a.avgMonthlyIncome).toBeCloseTo((750 * 52) / 12, 6);
-  });
-
-  it('does not count debt payments as spending (they are counted once as debt)', () => {
-    const a = analyzeFinances(base({
-      settings: { monthlyIncome: '4000' },
-      debts: [{ id: 'c', name: 'Card', balance: 1000, minPayment: 100 }],
-      transactions: [{ type: 'expense', category: 'Debt Payment', debtId: 'c', date: '2024-05-02', amount: 300 }],
-    }));
-    expect(a.totalWants).toBe(0);
-    expect(a.currentDebtPayment).toBeGreaterThan(0);
-  });
-
-  it('falls back to recurring income', () => {
-    const a = analyzeFinances(base({
-      recurringItems: [{ isActive: true, type: 'income', amount: 500, frequency: 'weekly' }],
-    }));
-    expect(a.incomeSource).toBe('recurring');
-    expect(a.avgMonthlyIncome).toBeCloseTo((500 * 52) / 12, 6);
-  });
-
-  it('splits needs/wants and adds active recurring bills at monthly equivalent', () => {
-    const tx = [
-      { type: 'expense', date: '2024-05-10', amount: 900, category: 'Housing' },
-      { type: 'expense', date: '2024-04-10', amount: 900, category: 'Housing' },
-      { type: 'expense', date: '2024-03-10', amount: 900, category: 'Housing' },
-      { type: 'expense', date: '2024-05-12', amount: 300, category: 'Entertainment' },
-      { type: 'expense', date: '2024-05-13', amount: 30 },
-    ];
-    const recurring = [
-      { isActive: true, type: 'subscription', amount: 15, frequency: 'monthly' },
-      { isActive: false, type: 'subscription', amount: 500, frequency: 'monthly' },
-    ];
-    const a = analyzeFinances(base({ transactions: tx, recurringItems: recurring }));
-    expect(a.needsBreakdown.Housing).toBe(900);
-    expect(a.wantsBreakdown.Entertainment).toBe(100);
-    expect(a.wantsBreakdown.Other).toBe(10);
-    expect(a.wantsBreakdown.Subscriptions).toBe(15);
-    expect(a.totalNeeds).toBe(900);
-    expect(a.totalWants).toBe(125);
-  });
-
-  it('computes debt payment, savings average and cash remaining', () => {
-    const a = analyzeFinances(base({
-      settings: { monthlyIncome: '4000', extraDebtPayment: '100' },
-      debts: [{ balance: 100, minPayment: '50' }, { balance: '200', minPayment: 75 }, { balance: 0, minPayment: 500 }],
-      transactions: [{ type: 'expense', category: 'Savings', date: '2024-05-02', amount: 300 }],
-    }));
-    expect(a.currentDebtPayment).toBe(225);
-    expect(a.avgMonthlySavings).toBe(100);
-    expect(a.cashRemaining).toBe(4000 - 225 - 100);
-  });
-
-  it('recommendations are capped, rounded to $5 and stay within 10-35% cut', () => {
-    const tx = [];
-    for (const c of ['Entertainment', 'Shopping', 'Personal', 'Education', 'Subscriptions', 'Other']) {
-      tx.push({ type: 'expense', date: '2024-05-01', amount: 300, category: c });
-    }
-    const a = analyzeFinances(base({ transactions: tx, settings: { monthlyIncome: '1000' } }));
-    expect(a.overWants).toBeGreaterThan(0);
-    expect(a.recommendations).toHaveLength(5);
-    for (const r of a.recommendations) {
-      expect(r.cutPct).toBeGreaterThanOrEqual(0.1);
-      expect(r.cutPct).toBeLessThanOrEqual(0.35);
-      expect(r.suggestedCut % 5).toBe(0);
-    }
-  });
-});
-
 describe('generatePersonalizedPlan', () => {
   it('returns null without income', () => {
     expect(generatePersonalizedPlan(base())).toBeNull();
@@ -118,7 +25,6 @@ describe('generatePersonalizedPlan', () => {
 
   it('allocates disposable income and never overspends the pool', () => {
     const state = base({
-      settings: { monthlyIncome: '5000' },
       debts: [
         { id: 'cc', name: 'Card', balance: '3000', apr: '24', minPayment: '90' },
         { id: 'car', name: 'Car', balance: '8000', apr: '5', minPayment: '250' },
@@ -127,7 +33,7 @@ describe('generatePersonalizedPlan', () => {
         { id: 'g1', name: 'Trip', targetAmount: 1200, currentAmount: 0, deadline: '2024-10-15' },
       ],
     });
-    const plan = generatePersonalizedPlan(state);
+    const plan = generatePersonalizedPlan(state, { avgMonthlyIncome: 5000, totalNeeds: 0, totalWants: 0, wantsBreakdown: {} });
     expect(plan.canPlan).toBe(true);
     expect(plan.totalMins).toBe(340);
     expect(plan.disposable).toBe(5000 - 340);
@@ -146,9 +52,8 @@ describe('generatePersonalizedPlan', () => {
 
   it('allocates nothing when minimums exceed income', () => {
     const plan = generatePersonalizedPlan(base({
-      settings: { monthlyIncome: '500' },
       debts: [{ id: 'd', name: 'D', balance: 5000, apr: 20, minPayment: 600 }],
-    }));
+    }), { avgMonthlyIncome: 500, totalNeeds: 0, totalWants: 0, wantsBreakdown: {} });
     expect(plan.disposable).toBeLessThan(0);
     expect(plan.allocations).toEqual([]);
     expect(plan.leftover).toBe(0);
@@ -156,12 +61,33 @@ describe('generatePersonalizedPlan', () => {
 
   it('ignores paid-off debts and completed goals', () => {
     const plan = generatePersonalizedPlan(base({
-      settings: { monthlyIncome: '3000' },
       debts: [{ id: 'd', name: 'D', balance: 0, apr: 20, minPayment: 50 }],
       savingsGoals: [{ id: 'g', name: 'G', targetAmount: 100, currentAmount: 100 }],
-    }));
+    }), { avgMonthlyIncome: 3000, totalNeeds: 0, totalWants: 0, wantsBreakdown: {} });
     expect(plan.hasDebts).toBe(false);
     expect(plan.hasGoals).toBe(false);
     expect(plan.allocations).toEqual([]);
+  });
+});
+
+describe('planOverride: What to do next works from the Plan page numbers', () => {
+  it('is null until income is logged, and the typed income is no longer used', () => {
+    expect(planOverride(buildIncomePlan(base({ settings: { monthlyIncome: '5000' } })))).toBeNull();
+    expect(generatePersonalizedPlan(base({ settings: { monthlyIncome: '5000' } }))).toBeNull();
+  });
+
+  it('spare money is the Plan page\'s "Left each month" when payments cover the minimums', () => {
+    const state = base({
+      transactions: [
+        { id: 'i1', type: 'income', amount: 1000, date: '2024-06-14', name: 'Pay' },
+        { id: 'i2', type: 'income', amount: 1000, date: '2024-06-07', name: 'Pay' },
+        { id: 'r', type: 'expense', amount: 600, date: '2024-06-10', name: 'Rent', category: 'Housing' },
+        { id: 'f', type: 'expense', amount: 100, date: '2024-06-11', name: 'Food', category: 'Food' },
+        { id: 's', type: 'expense', amount: 50, date: '2024-06-12', name: 'To savings', category: 'Savings' },
+      ],
+    });
+    const p = buildIncomePlan(state, { today: new Date(2024, 5, 15) });
+    const plan = generatePersonalizedPlan(state, planOverride(p));
+    expect(plan.disposable).toBeCloseTo(p.overview.left, 6);
   });
 });

@@ -27,8 +27,6 @@ const INITIAL_STATE = {
   debtHistory: [],        // { month, at, total, byDebt } — each month's latest balances (utils/debtProgress.js)
   debtPlan: null,         // what the payoff plan expected when it started (utils/debtProgress.js)
   settings: {
-    monthlyIncome: '',
-    paySchedule: 'monthly',
     extraDebtPayment: 0,
     debtStrategy: STRATEGIES.AVALANCHE,
     currency: 'USD',

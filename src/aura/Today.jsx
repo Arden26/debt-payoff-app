@@ -1,7 +1,6 @@
 import { ArrowRight } from 'lucide-react';
 import { Money, hueOf, pctText, useMounted } from './common.jsx';
 import { money, compact } from './model.js';
-import { CoachCard } from '../components/AI/CoachCard.jsx';
 import { DebtHealthCard } from '../components/Split/IncomePlan.jsx';
 
 /** Today in Aura: the month in one lit number, the month as a line of days, what's next. */
@@ -195,7 +194,6 @@ export function Today({ model, go }) {
 
       <div className="au-classic-row">
         <DebtHealthCard />
-        <CoachCard />
       </div>
     </div>
   );

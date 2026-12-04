@@ -6,13 +6,14 @@ import { describe, it, expect } from 'vitest';
 import { debtPaymentSummary } from '../debtLink.js';
 import { simulatePayoff } from '../debtCalc.js';
 import { debtBudget } from '../insights.js';
-import { analyzeFinances, generatePersonalizedPlan } from '../smartStrategy.js';
+import { generatePersonalizedPlan } from '../smartStrategy.js';
+import { buildSnapshot } from '../insights.js';
 import { buildIncomePlan } from '../incomePlan.js';
 import { getUpcomingReminders } from '../reminders.js';
 import { incomeModeCheck } from '../incomeSource.js';
 import { budgetOf } from '../../aura/model.js';
 import { reducer } from '../../context/FinanceContext.jsx';
-import { addDays, toISODate, monthISO } from '../formatters.js';
+import { addDays, toISODate } from '../formatters.js';
 
 const pay = (over) => ({ type: 'expense', category: 'Debt Payment', name: 'x', amount: 100, ...over });
 
@@ -90,31 +91,29 @@ describe('What you can afford: "spare" matches "Left each month"', () => {
   });
 });
 
-describe('AI coach numbers: recurring bills are not counted twice', () => {
-  const now = new Date();
-  const lastMonth = monthISO(new Date(now.getFullYear(), now.getMonth() - 1, 1));
-  const base = { debts: [], settings: {}, savingsGoals: [] };
+describe('AI coach numbers come from the Plan page, so bills are not counted twice', () => {
+  const today = new Date(2026, 11, 20);
   const netflix = { id: 'r1', name: 'Netflix', amount: 15, frequency: 'monthly', category: 'Subscriptions', type: 'subscription', isActive: true };
+  const state = {
+    debts: [], settings: {}, savingsGoals: [], budgetCategories: [], recurringItems: [netflix],
+    transactions: [
+      { id: 'i', type: 'income', amount: 2000, date: '2026-12-01', name: 'Pay' },
+      { id: 't', type: 'expense', name: 'NETFLIX.COM', amount: 15, date: '2026-12-10', category: 'Subscriptions' },
+    ],
+  };
 
-  it('a bill that is already in the transactions is not added again', () => {
-    const a = analyzeFinances({
-      ...base, recurringItems: [netflix],
-      transactions: [{ id: 't', type: 'expense', name: 'NETFLIX.COM', amount: 15, date: `${lastMonth}-10`, category: 'Subscriptions' }],
-    });
-    expect(a.wantsBreakdown.Subscriptions).toBeCloseTo(5, 6); // 15 over 3 months, once
+  it('spending per category and money left match the Plan page', () => {
+    const snap = buildSnapshot(state, today);
+    const plan = buildIncomePlan(state, { today });
+    expect(snap.wants.Subscriptions).toBe(Math.round(plan.byCategory.Subscriptions));
+    expect(snap.income).toBe(Math.round(plan.overview.income));
+    expect(snap.cashRemaining).toBe(Math.round(plan.overview.left));
   });
 
   it('a bill marked paid is linked to its recurring item', () => {
-    const s = reducer({ transactions: [], debts: [], recurringItems: [{ ...netflix, nextDate: `${lastMonth}-10` }], settings: {}, budgetCategories: [] },
+    const s = reducer({ transactions: [], debts: [], recurringItems: [{ ...netflix, nextDate: '2026-12-10' }], settings: {}, budgetCategories: [] },
       { type: 'MARK_RECURRING_PAID', id: 'r1' });
     expect(s.transactions[0].recurringId).toBe('r1');
-    const a = analyzeFinances({ ...base, recurringItems: s.recurringItems, transactions: s.transactions });
-    expect(a.wantsBreakdown.Subscriptions).toBeCloseTo(5, 6);
-  });
-
-  it('a bill with no transactions yet still counts', () => {
-    const a = analyzeFinances({ ...base, recurringItems: [netflix], transactions: [] });
-    expect(a.wantsBreakdown.Subscriptions).toBeCloseTo(15, 6);
   });
 });
 
