@@ -10,6 +10,7 @@ import { klarnaBalance } from '../utils/klarna.js';
 import { mergeDuplicate, isReviewableIncome } from '../utils/cleanup.js';
 import { countedIncome } from '../utils/incomeSource.js';
 import { mergeStates } from '../utils/syncMerge.js';
+import { recordDebtHistory, ensureDebtPlan, makeDebtPlan } from '../utils/debtProgress.js';
 import { applyPayment, reversePayment, linkExistingPayments, unlinkDebt, matchDebt, isDebtPayment } from '../utils/debtLink.js';
 
 // ─── Initial State ────────────────────────────────────────────────────────────
@@ -23,6 +24,8 @@ const INITIAL_STATE = {
   bankInbox: [],          // bank deposits waiting to be confirmed as income (settings.reviewBankIncome)
   budgetCategories: DEFAULT_BUDGET_CATEGORIES,
   aiCoach: null,          // { key, at, data } — last AI coach result, synced so every device shares it
+  debtHistory: [],        // { month, at, total, byDebt } — each month's latest balances (utils/debtProgress.js)
+  debtPlan: null,         // what the payoff plan expected when it started (utils/debtProgress.js)
   settings: {
     monthlyIncome: '',
     paySchedule: 'monthly',
@@ -38,7 +41,7 @@ const INITIAL_STATE = {
 
 // ─── Reducer ──────────────────────────────────────────────────────────────────
 
-const ARRAY_KEYS = ['transactions', 'recurringItems', 'savingsGoals', 'debts', 'budgetCategories', 'bankLinks', 'bankInbox'];
+const ARRAY_KEYS = ['transactions', 'recurringItems', 'savingsGoals', 'debts', 'budgetCategories', 'bankLinks', 'bankInbox', 'debtHistory'];
 const toCents = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 // Imported backups and cloud rows are untrusted: a non-array here would crash every view.
@@ -441,6 +444,10 @@ export function reducer(state, action) {
       return { ...state, transactions: [...imported, ...state.transactions] };
     }
 
+    // Start comparing progress against a fresh plan from today's debts and monthly amount.
+    case 'RESET_DEBT_PLAN':
+      return { ...state, debtPlan: makeDebtPlan(state) };
+
     case 'RESET':
       return INITIAL_STATE;
 
@@ -449,11 +456,12 @@ export function reducer(state, action) {
   }
 }
 
-// Every user change gets a timestamp so local and cloud copies can be reconciled (newest wins).
+// Every user change gets a timestamp so local and cloud copies can be reconciled (see
+// utils/syncMerge.js), and keeps the debt history and plan up to date (utils/debtProgress.js).
 function stampedReducer(state, action) {
   const next = reducer(state, action);
   if (next === state || action.type === 'HYDRATE') return next;
-  return { ...next, updatedAt: Date.now() };
+  return { ...ensureDebtPlan(recordDebtHistory(next)), updatedAt: Date.now() };
 }
 
 // ─── Context ──────────────────────────────────────────────────────────────────
