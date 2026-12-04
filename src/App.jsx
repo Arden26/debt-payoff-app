@@ -1,14 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useTheme } from './hooks/useTheme.js';
-import { useReveal, useScrolledFlag, reducedMotion } from './lib/motion.js';
+import { useScrolledFlag, reducedMotion } from './lib/motion.js';
 import { Loader2, ArrowRight, ShieldCheck } from 'lucide-react';
 import { FinanceProvider } from './context/FinanceContext.jsx';
-import { useFinance } from './context/FinanceContext.jsx';
-import { Sidebar } from './components/Layout/Sidebar.jsx';
-import { Dashboard } from './components/Dashboard/Dashboard.jsx';
 import { TransactionsView } from './components/Transactions/TransactionsView.jsx';
-import { BudgetView } from './components/Budget/BudgetView.jsx';
 import { SavingsView } from './components/Savings/SavingsView.jsx';
 import { SubscriptionsView } from './components/Subscriptions/SubscriptionsView.jsx';
 import { DebtView } from './components/Debt/DebtView.jsx';
@@ -23,8 +19,6 @@ import { AuthProvider, useAuth } from './hooks/useAuth.jsx';
 import { Button } from './components/ui/button.jsx';
 import { Input } from './components/ui/input.jsx';
 import { Card, CardContent } from './components/ui/card.jsx';
-import { Modal } from './components/Shared/Modal.jsx';
-import { TransactionForm } from './components/Shared/TransactionForm.jsx';
 import { BrandMark, ThemeToggle } from './components/Layout/Brand.jsx';
 import { AuraShell } from './aura/AuraShell.jsx';
 import { Today as AuraToday } from './aura/Today.jsx';
@@ -171,20 +165,15 @@ const pageFromHash = () => {
 function AppShell() {
   const [page, setPage] = useState(pageFromHash);
   const [quickAdd, setQuickAdd] = useState(false);
-  const { dispatch } = useFinance();
   const { layout } = useTheme();
-  const designed = layout !== 'classic';
-  const pageRef = useRef(null);
-  useReveal(pageRef, page, designed);
   useScrolledFlag();
 
   useEffect(() => {
     const onHash = () => {
       const go = () => { setPage(pageFromHash()); window.scrollTo({ top: 0 }); };
-      // Styles with their own layout morph between pages (the header band reshapes, the
-      // content slides) where the browser supports view transitions.
-      if (document.documentElement.dataset.theme && document.startViewTransition && !reducedMotion()
-        && document.documentElement.dataset.layout !== 'classic') {
+      // Pages morph into each other (the header band reshapes, the content slides) where the
+      // browser supports view transitions.
+      if (document.documentElement.dataset.theme && document.startViewTransition && !reducedMotion()) {
         document.startViewTransition(() => flushSync(go));
       } else go();
     };
@@ -192,10 +181,9 @@ function AppShell() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
+  // Today, Budget and Debt's top are each style's own; the other pages are shared.
   const views = {
-    dashboard:     <Dashboard onNavigate={(id) => navigate(id)} onQuickAdd={() => setQuickAdd(true)} />,
     transactions:  <TransactionsView />,
-    budget:        <BudgetView />,
     savings:       <SavingsView />,
     subscriptions: <SubscriptionsView />,
     debt:          <DebtView />,
@@ -209,47 +197,10 @@ function AppShell() {
     window.location.hash = id === 'dashboard' ? '' : `/${id}`; // hashchange updates the page
   }
 
-  if (layout === 'envelope') {
-    return <EnvelopeApp page={page} navigate={navigate} quickAdd={quickAdd} setQuickAdd={setQuickAdd} views={views} />;
-  }
-  if (layout === 'tide') {
-    return <TideApp page={page} navigate={navigate} quickAdd={quickAdd} setQuickAdd={setQuickAdd} views={views} />;
-  }
-  if (layout === 'aura') {
-    return <AuraApp page={page} navigate={navigate} quickAdd={quickAdd} setQuickAdd={setQuickAdd} views={views} />;
-  }
-
-  return (
-    <div className="flex min-h-screen">
-      <Sidebar current={page} onChange={navigate} onQuickAdd={() => setQuickAdd(true)} />
-      <main
-        className="app-main flex-1 min-w-0 pb-28 md:pb-0 pt-[calc(3.5rem+env(safe-area-inset-top,0px))] md:pt-0"
-      >
-        <div ref={pageRef} className="app-page max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 lg:py-10">
-          <SaveBanner />
-          <div key={page} className="animate-fade-in">
-            {views[page] ?? views.dashboard}
-          </div>
-        </div>
-      </main>
-
-      <WhatsNewOnUpdate />
-      <PaycheckPrompt />
-
-      {quickAdd && (
-        <Modal title="Add transaction" onClose={() => setQuickAdd(false)}>
-          <TransactionForm
-            onSave={(data) => {
-              dispatch({ type: 'ADD_TRANSACTION', payload: data });
-              setQuickAdd(false);
-              if (data.type === 'income') offerSplit(Number(data.amount));
-            }}
-            onCancel={() => setQuickAdd(false)}
-          />
-        </Modal>
-      )}
-    </div>
-  );
+  const props = { page, navigate, quickAdd, setQuickAdd, views };
+  if (layout === 'envelope') return <EnvelopeApp {...props} />;
+  if (layout === 'tide') return <TideApp {...props} />;
+  return <AuraApp {...props} />;
 }
 
 /** The app in the Aura style: its own frame, its own Today, Budget and Debt hero, its own add sheet. */
@@ -262,7 +213,7 @@ function AuraApp({ page, navigate, quickAdd, setQuickAdd, views }) {
   const view = page === 'dashboard' ? <AuraToday model={model} go={navigate} />
     : page === 'budget' ? <AuraBudget />
     : page === 'debt' ? <DebtView header={(openAdd) => <DebtHero model={model} onAddDebt={openAdd} />} />
-    : views[page] ?? views.dashboard;
+    : views[page];
   return (
     <AuraShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)} tone={tone}>
       <SaveBanner />
@@ -293,7 +244,7 @@ function TideApp({ page, navigate, quickAdd, setQuickAdd, views }) {
   const view = page === 'dashboard' ? <TideToday model={model} go={navigate} onAdd={add} />
     : page === 'budget' ? <TideBudget />
     : page === 'debt' ? <DebtView header={(openAdd) => <TideDebtHero model={model} onAddDebt={openAdd} />} />
-    : views[page] ?? views.dashboard;
+    : views[page];
   return (
     <TideShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)} status={status}>
       <SaveBanner />
@@ -320,7 +271,7 @@ function EnvelopeApp({ page, navigate, quickAdd, setQuickAdd, views }) {
   const view = page === 'dashboard' ? <EnvToday model={model} go={navigate} />
     : page === 'budget' ? <EnvBudget />
     : page === 'debt' ? <DebtView header={(openAdd) => <EnvDebtHero model={model} onAddDebt={openAdd} />} />
-    : views[page] ?? views.dashboard;
+    : views[page];
   return (
     <EnvelopeShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)}>
       <SaveBanner />

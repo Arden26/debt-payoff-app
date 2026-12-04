@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="dark" data-theme="evening">
+<html lang="en" class="dark" data-theme="aura" data-layout="aura">
   <head>
     <meta charset="UTF-8" />
     <!-- An app, not a page: no zooming (pinch, double tap, or into a field you tap), edge to edge on iPhone. -->
@@ -7,21 +7,18 @@
     <meta name="format-detection" content="telephone=no, date=no, address=no, email=no" />
     <meta name="description" content="Free, private personal finance planner — budget, debt payoff (Snowball/Avalanche/Hybrid), savings, subscriptions & transactions, with an optional AI money coach. No ads, no tracking." />
     <title>FinanceOS — Budget, Debt & Savings Planner</title>
-    <meta name="theme-color" content="#1B1815" />
+    <meta name="theme-color" content="#0D0B1E" />
     <script>
-      // Apply the saved style and mode before first paint (Evening + dark by default).
+      // Apply the saved style and mode before first paint (Aura + dark by default).
       try {
-        var styles = ['evening', 'calm', 'ledger', 'block', 'aurora', 'mint', 'vault', 'sky', 'bloom', 'aura', 'tide', 'envelope'];
-        // Aura is the app's design from Dec 2026: everyone moves to it once; the older styles stay in Settings.
-        if (!localStorage.getItem('financeos_aura_v1')) {
-          localStorage.setItem('financeos_style', 'aura');
-          localStorage.setItem('financeos_aura_v1', '1');
-        }
+        var styles = ['aura', 'tide', 'envelope'];
         var style = localStorage.getItem('financeos_style');
+        // The older styles (Evening, Calm, Ledger, Block, Aurora, Mint, Vault, Sky, Bloom) were retired in Dec 2026: they open in Aura.
+        if (styles.indexOf(style) === -1) { style = 'aura'; localStorage.setItem('financeos_style', style); }
         var mode = localStorage.getItem('financeos_theme') || 'dark';
-        if (styles.indexOf(style) !== -1) document.documentElement.setAttribute('data-theme', style);
-        // Styles with their own layout (see layout in src/themes/themes.js).
-        document.documentElement.setAttribute('data-layout', ['mint', 'vault', 'sky', 'bloom', 'aura', 'tide', 'envelope'].indexOf(style) !== -1 ? style : 'classic');
+        document.documentElement.setAttribute('data-theme', style);
+        // Every style has its own layout (see layout in src/themes/themes.js).
+        document.documentElement.setAttribute('data-layout', ['aura', 'tide', 'envelope'].indexOf(style) !== -1 ? style : 'aura');
         var dark = mode === 'system' ? window.matchMedia('(prefers-color-scheme: dark)').matches : mode !== 'light';
         if (!dark) document.documentElement.classList.remove('dark');
       } catch (e) {}

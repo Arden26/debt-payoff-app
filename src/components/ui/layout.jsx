@@ -1,6 +1,5 @@
 import { ArrowRight } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
-import { useTheme } from '../../hooks/useTheme.js';
 import { CountUpText } from './CountUp.jsx';
 
 /**
@@ -43,7 +42,6 @@ const VALUE_TONES = {
  */
 export function StatTile({ label, value, sub, tone = 'muted', colorValue = false, onClick, className }) {
   const Comp = onClick ? 'button' : 'div';
-  const { layout } = useTheme();
   return (
     <Comp
       onClick={onClick}
@@ -63,7 +61,7 @@ export function StatTile({ label, value, sub, tone = 'muted', colorValue = false
           colorValue ? VALUE_TONES[tone] ?? 'text-foreground' : 'text-foreground'
         )}
       >
-        {layout !== 'classic' ? <CountUpText text={value} /> : value}
+        <CountUpText text={value} />
       </div>
       {sub && <div className="text-[11px] text-muted-foreground truncate mt-0.5">{sub}</div>}
     </Comp>
