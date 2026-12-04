@@ -39,6 +39,10 @@ export function matchDebt(t, debts) {
   if (!t || !Array.isArray(debts) || !debts.length) return null;
   if (t.debtId) return debts.find((d) => d.id === t.debtId) ?? null;
   if (!isDebtPayment(t)) return null;
+  // Klarna plans all share the name "Klarna", so they're matched by their charges instead
+  // (utils/klarna.js linkKlarnaPayments), never by name.
+  debts = debts.filter((d) => !d.klarnaKey);
+  if (!debts.length) return null;
   const name = String(t.name || '').replace(/^debt payment:\s*/i, '');
   const exact = debts.filter((d) => d.name && d.name.trim().toLowerCase() === name.trim().toLowerCase());
   if (exact.length === 1) return exact[0];
@@ -165,7 +169,8 @@ export function debtPaidStats(debt, transactions, today = new Date()) {
     if (t.date >= monthStart) month += t.amount || 0;
     if (!last || t.date > last) last = t.date;
   }
-  const min = num(debt.minPayment);
+  // Never more than was owed this month (a pay-in-4 plan with one payment to go).
+  const min = Math.min(num(debt.minPayment), num(debt.balance) + month);
   return { month: toCents(month), total: toCents(total), last, minMet: min > 0 && month + 0.005 >= min };
 }
 
@@ -178,7 +183,7 @@ export function debtPaidStats(debt, transactions, today = new Date()) {
  */
 export function debtPaymentSummary(state, { weeks = 13, today = new Date() } = {}) {
   const debts = state?.debts || [];
-  const minimums = debts.filter((d) => num(d.balance) > 0).reduce((s, d) => s + num(d.minPayment), 0);
+  const minimums = debts.filter((d) => num(d.balance) > 0).reduce((s, d) => s + Math.min(num(d.minPayment), num(d.balance)), 0);
   const planned = debtBudget(state?.settings, debts);
   let total = 0;
   let count = 0;

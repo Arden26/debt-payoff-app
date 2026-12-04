@@ -5,11 +5,11 @@
  *    ({ month: 'YYYY-MM', at: 'YYYY-MM-DD', total, byDebt: { id: balance } }). Updated whenever
  *    the data changes, so past months keep the balance they ended on.
  *  - debtPlan: what the payoff plan expected when it started: the debts in it, the starting
- *    total, and the projected total at the end of each month. Made automatically the first time
- *    there are debts and a monthly amount for them, and again when the person starts a new plan.
+ *    total, and the projected total at the end of each month. Made automatically, and made again
+ *    from today whenever debts are added or removed or the extra payment or strategy changes
+ *    (syncDebtPlan), so it always covers the debts you have now.
  *
  * Progress compares what's owed now on the plan's debts with what the plan expected by today.
- * Debts added after the plan started aren't part of it, so they don't make you look "behind".
  */
 import { simulatePayoff } from './debtCalc.js';
 import { debtBudget } from './insights.js';
@@ -57,7 +57,7 @@ function sameBalances(a = {}, b = {}) {
 
 /** A new plan from today's debts, monthly amount and strategy, or null if there's nothing to plan. */
 export function makeDebtPlan(state, today = new Date()) {
-  const debts = (state.debts || []).filter((d) => parseFloat(d.balance) > 0 && parseFloat(d.minPayment) > 0);
+  const debts = (state.debts || []).filter((d) => parseFloat(d.balance) > 0);
   const budget = debtBudget(state.settings, debts);
   if (!debts.length || !(budget > 0)) return null;
   const strategy = state.settings?.debtStrategy;
@@ -69,6 +69,7 @@ export function makeDebtPlan(state, today = new Date()) {
     startMonth,
     startTotal: round(debts.reduce((s, d) => s + parseFloat(d.balance), 0)),
     budget: round(budget),
+    extra: round(parseFloat(state.settings?.extraDebtPayment) || 0),
     strategy,
     debtIds: debts.map((d) => d.id),
     // Sim month m is the balance after the payments in month startMonth + (m - 1).
@@ -81,6 +82,33 @@ export function ensureDebtPlan(state, today = new Date()) {
   if (state.debtPlan) return state;
   const plan = makeDebtPlan(state, today);
   return plan ? { ...state, debtPlan: plan } : state;
+}
+
+/**
+ * Keeps the plan in step with your debts: it's made again from today whenever a debt is added
+ * or deleted, or the extra payment or strategy changes. Paying debts down doesn't remake it,
+ * because that's the progress it measures. Returns the same state when nothing needs to change.
+ */
+export function syncDebtPlan(state, today = new Date()) {
+  const plan = state.debtPlan;
+  if (!plan) return ensureDebtPlan(state, today);
+  if (!planIsStale(state, plan)) return state;
+  const next = makeDebtPlan(state, today);
+  return next ? { ...state, debtPlan: next } : { ...state, debtPlan: null };
+}
+
+/** True when the plan no longer covers the same debts, extra payment or strategy as today. */
+export function planIsStale(state, plan = state.debtPlan) {
+  if (!plan) return false;
+  const debts = state.debts || [];
+  const ids = new Set(plan.debtIds || []);
+  const exists = new Set(debts.map((d) => d.id));
+  const added = debts.some((d) => !ids.has(d.id) && parseFloat(d.balance) > 0);
+  const removed = [...ids].some((id) => !exists.has(id));
+  const extra = round(parseFloat(state.settings?.extraDebtPayment) || 0);
+  const extraChanged = plan.extra != null && plan.extra !== extra;
+  const strategyChanged = (plan.strategy || null) !== (state.settings?.debtStrategy || null);
+  return added || removed || extraChanged || strategyChanged;
 }
 
 /** What the plan expected the plan's debts to total on `day` (YYYY-MM-DD), straight-line within a month. */
@@ -134,7 +162,9 @@ export function debtProgress(state, today = new Date()) {
     const h = history.get(m);
     chart.push({
       month: m,
-      plan: p ? p.total : null,
+      // This month's plan point is where the plan expects you today, so a fresh plan starts
+      // from what you owe now instead of from the end of the month.
+      plan: m === thisMonth ? expected : p ? p.total : null,
       actual: m === thisMonth ? actual : m < thisMonth && h ? sumIds(h.byDebt) : null,
     });
     if (chart.length > KEEP_MONTHS) break;

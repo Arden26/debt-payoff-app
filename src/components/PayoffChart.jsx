@@ -34,7 +34,15 @@ export function PayoffChart({ results, debts }) {
     if (!canvasRef.current || !results) return;
 
     const ct = chartTheme();
-    const { months } = results;
+    // Start from today's balances, so every debt shows from what it is now (small ones are often
+    // paid off within the first month and would otherwise never appear).
+    const owed = debts.filter((d) => parseFloat(d.balance) > 0);
+    const now = {
+      date: 'Now',
+      balances: Object.fromEntries(owed.map((d) => [d.id, parseFloat(d.balance) || 0])),
+      totalBalance: owed.reduce((t, d) => t + (parseFloat(d.balance) || 0), 0),
+    };
+    const months = [now, ...results.months];
     // Sample up to 60 data points for performance (more than enough visual detail)
     const step = Math.max(1, Math.floor(months.length / 60));
     const sampled = months.filter((_, i) => i % step === 0 || i === months.length - 1);
@@ -42,11 +50,12 @@ export function PayoffChart({ results, debts }) {
     const labels = sampled.map((m) => m.date);
 
     // Build datasets: one line per debt + total
-    const debtDatasets = debts.map((debt, i) => ({
+    const debtDatasets = owed.map((debt) => ({
       label: debt.name,
       data: sampled.map((m) => m.balances[debt.id] ?? 0),
-      borderColor: DEBT_COLORS[i % DEBT_COLORS.length],
-      backgroundColor: DEBT_COLORS[i % DEBT_COLORS.length] + '18',
+      // Same colour as the debt's dot in the list.
+      borderColor: DEBT_COLORS[debts.indexOf(debt) % DEBT_COLORS.length],
+      backgroundColor: DEBT_COLORS[debts.indexOf(debt) % DEBT_COLORS.length] + '18',
       borderWidth: 2,
       pointRadius: 0,
       pointHoverRadius: 4,

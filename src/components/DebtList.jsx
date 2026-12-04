@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { formatCurrency, DEBT_COLORS, hasPromo, promoPlan } from '../utils/debtCalc.js';
+import { formatCurrency, formatCurrencyExact, DEBT_COLORS, hasPromo, promoPlan } from '../utils/debtCalc.js';
+import { parseKlarnaKey } from '../utils/klarna.js';
 
 const shortDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
@@ -11,6 +12,17 @@ function aprLabel(debt) {
 }
 import { useFinance } from '../context/FinanceContext.jsx';
 import { debtPaidStats } from '../utils/debtLink.js';
+
+/** "min $150/mo", never more than what's left; pay-in-4 Klarna as its instalment. */
+function minLabel(debt, balance) {
+  const k = parseKlarnaKey(debt.klarnaKey);
+  if (k && debt.klarnaCadence === 'biweekly') {
+    const left = Math.round(balance / k.amount);
+    return `${formatCurrencyExact(k.amount)} every 2 weeks${left > 0 ? ` · ${left} of 4 left` : ''}`;
+  }
+  const min = Math.min(parseFloat(debt.minPayment) || 0, balance);
+  return `min ${formatCurrency(min)}/mo`;
+}
 
 export function DebtList({ debts, onEdit, onDelete, onPay }) {
   const { state } = useFinance();
@@ -95,7 +107,7 @@ export function DebtList({ debts, onEdit, onDelete, onPay }) {
                 </span>
                 <span className="whitespace-nowrap">
                   {paidPct > 0 && !isFullyPaid && `${paidPct.toFixed(0)}% paid · `}
-                  {!isFullyPaid && `min ${formatCurrency(debt.minPayment)}/mo`}
+                  {!isFullyPaid && minLabel(debt, balance)}
                   {!isFullyPaid && debt.dueDay && ` · due ${ordinal(debt.dueDay)}`}
                 </span>
                 {!isFullyPaid && hasPromo(debt) && (() => {

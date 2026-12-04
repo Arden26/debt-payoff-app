@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Sparkles, RefreshCw, Check } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { useAI, aiErrorMessage } from '../../hooks/useAI.js';
@@ -12,6 +12,18 @@ import { Button } from '../ui/button.jsx';
 import { cn } from '../../lib/utils.js';
 
 const STALE_AFTER_DAYS = 14;
+const AWAY_MS = 10 * 60 * 1000;
+
+// One automatic update per time the app is opened (or comes back after 10 minutes away), and
+// only when your data changed since the last one. It stays inside the app's free daily AI cap.
+let autoUpdated = false;
+let hiddenAt = 0;
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+    else if (hiddenAt && Date.now() - hiddenAt >= AWAY_MS) autoUpdated = false;
+  });
+}
 
 /**
  * AI money coach: the model suggests where to cut and how to attack debt; the app itself
@@ -42,6 +54,12 @@ export function CoachCard({ onNavigate }) {
       setApplied({});
     }
   }
+
+  useEffect(() => {
+    if (!enabled || !changed || loading || autoUpdated || !hasEnoughForCoach(snapshot)) return;
+    autoUpdated = true;
+    refresh();
+  }, [enabled, changed, key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function enable() {
     dispatch({ type: 'UPDATE_SETTINGS', payload: { aiEnabled: true } });
