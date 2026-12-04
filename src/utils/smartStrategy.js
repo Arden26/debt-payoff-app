@@ -1,5 +1,5 @@
 import { monthlyEquivalent, monthISO } from './formatters.js';
-import { biweeklyToMonthly, simulatePayoff, STRATEGIES } from './debtCalc.js';
+import { biweeklyToMonthly, simulatePayoff, STRATEGIES, aprOn } from './debtCalc.js';
 import { incomeAverage } from './incomePlan.js';
 import { debtPaymentSummary, isDebtPayment } from './debtLink.js';
 
@@ -165,9 +165,9 @@ export function generatePersonalizedPlan(state, override) {
     .map(d => ({
       ...d,
       balance: parseFloat(d.balance) || 0,
-      apr: parseFloat(d.apr) || 0,
+      apr: aprOn(d), // today's rate (a promo rate while it lasts)
       minPayment: parseFloat(d.minPayment) || 0,
-      monthlyInterest: (parseFloat(d.balance) || 0) * ((parseFloat(d.apr) || 0) / 12 / 100),
+      monthlyInterest: (parseFloat(d.balance) || 0) * (aprOn(d) / 12 / 100),
     }))
     .sort((a, b) => b.apr - a.apr);
 

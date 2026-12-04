@@ -12,6 +12,7 @@
  */
 import { daysUntil, todayISO } from './formatters.js';
 import { debtPaidStats } from './debtLink.js';
+import { hasPromo } from './debtCalc.js';
 
 /**
  * Compute the next occurrence of a given day-of-month as a local
@@ -47,7 +48,7 @@ export function nextDueDateForDay(dueDay) {
 
 /**
  * Returns upcoming reminders within `withinDays`, sorted soonest-first.
- * Each item: { id, kind: 'bill'|'subscription'|'debt'|'savings', name,
+ * Each item: { id, kind: 'bill'|'subscription'|'debt'|'savings'|'promo', name,
  *              amount (nullable), dueDate, days }
  */
 export function getUpcomingReminders(state, { withinDays = 14 } = {}) {
@@ -90,6 +91,23 @@ export function getUpcomingReminders(state, { withinDays = 14 } = {}) {
       }
     });
 
+  // A promo rate ending: the regular APR starts on what's left. Warned a month ahead.
+  (state.debts || [])
+    .filter((d) => hasPromo(d) && parseFloat(d.balance) > 0)
+    .forEach((d) => {
+      const days = daysUntil(d.promoEnd);
+      if (days >= 0 && days <= Math.max(withinDays, 30)) {
+        items.push({
+          id: `promo-${d.id}`,
+          kind: 'promo',
+          name: `${d.name}: ${parseFloat(d.promoApr) || 0}% promo ends, then ${parseFloat(d.apr) || 0}% APR`,
+          amount: parseFloat(d.balance) || null,
+          dueDate: d.promoEnd,
+          days,
+        });
+      }
+    });
+
   // Savings goal deadlines — only goals not yet reached
   (state.savingsGoals || [])
     .filter((g) => g.deadline && (g.currentAmount || 0) < (g.targetAmount || 0))
@@ -115,6 +133,7 @@ export const REMINDER_KIND_ICON = {
   subscription: '🔄',
   debt: '💳',
   savings: '🏦',
+  promo: '⏳',
 };
 
 export const REMINDER_KIND_LABEL = {
@@ -122,4 +141,5 @@ export const REMINDER_KIND_LABEL = {
   subscription: 'Subscription',
   debt: 'Debt payment',
   savings: 'Savings goal',
+  promo: 'Promo rate ending',
 };

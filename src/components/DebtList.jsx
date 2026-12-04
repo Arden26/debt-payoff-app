@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { formatCurrency, DEBT_COLORS } from '../utils/debtCalc.js';
+import { formatCurrency, DEBT_COLORS, hasPromo, promoPlan } from '../utils/debtCalc.js';
+
+const shortDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+/** "22.99%", or "0% until May 15, 2027" while a promo rate lasts. */
+function aprLabel(debt) {
+  const plan = promoPlan(debt);
+  if (plan) return `${plan.promoApr}% until ${shortDate(plan.end)}`;
+  return `${debt.apr}%`;
+}
 import { useFinance } from '../context/FinanceContext.jsx';
 import { debtPaidStats } from '../utils/debtLink.js';
 
@@ -62,7 +71,7 @@ export function DebtList({ debts, onEdit, onDelete, onPay }) {
                 <span className="text-sm font-medium text-slate-800 truncate">{debt.name}</span>
                 {isFullyPaid
                   ? <span className="text-xs text-emerald-600 font-semibold flex-shrink-0">Paid off!</span>
-                  : <span className="text-xs text-red-500 font-medium flex-shrink-0">{debt.apr}%</span>
+                  : <span className="text-xs text-red-500 font-medium flex-shrink-0">{aprLabel(debt)}</span>
                 }
               </div>
 
@@ -89,6 +98,16 @@ export function DebtList({ debts, onEdit, onDelete, onPay }) {
                   {!isFullyPaid && `min ${formatCurrency(debt.minPayment)}/mo`}
                   {!isFullyPaid && debt.dueDay && ` · due ${ordinal(debt.dueDay)}`}
                 </span>
+                {!isFullyPaid && hasPromo(debt) && (() => {
+                  const plan = promoPlan(debt);
+                  if (!plan) return null;
+                  return (
+                    <span className={`basis-full ${plan.endingSoon ? 'text-attention font-medium' : ''}`}>
+                      Then {plan.regularApr}% APR. Pay {formatCurrency(Math.ceil(plan.perMonth))}/mo to clear it before the promo ends
+                      {plan.months === 1 ? ' this month' : ` (${plan.months} payments left)`}.
+                    </span>
+                  );
+                })()}
                 {(stats.total > 0 || !isFullyPaid) && (
                   <span className="whitespace-nowrap basis-full">
                     <span className={stats.minMet ? 'text-emerald-600 font-medium' : ''}>

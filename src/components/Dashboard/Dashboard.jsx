@@ -71,7 +71,7 @@ export function Dashboard({ onNavigate, onQuickAdd }) {
       title: `${REMINDER_KIND_ICON[r.kind] ?? ''} ${r.name}`.trim(),
       detail: r.amount != null ? fmt.currency(r.amount) : null,
       badge: r.days < 0 ? 'Overdue' : r.days === 0 ? 'Due today' : r.days === 1 ? 'Tomorrow' : `In ${r.days} days`,
-      go: r.kind === 'debt' ? 'debt' : r.kind === 'savings' ? 'savings' : 'subscriptions',
+      go: r.kind === 'debt' || r.kind === 'promo' ? 'debt' : r.kind === 'savings' ? 'savings' : 'subscriptions',
     })),
     ...((state.bankInbox?.length || 0) > 0 ? [{
       key: 'bank-deposits',
@@ -310,7 +310,7 @@ export function Dashboard({ onNavigate, onQuickAdd }) {
                 <Card>
                   <div className="divide-y divide-border">
                     {upNext.map(r => {
-                      const destination = r.kind === 'debt' ? 'debt' : r.kind === 'savings' ? 'savings' : 'subscriptions';
+                      const destination = r.kind === 'debt' || r.kind === 'promo' ? 'debt' : r.kind === 'savings' ? 'savings' : 'subscriptions';
                       return (
                         <button
                           key={r.id}
