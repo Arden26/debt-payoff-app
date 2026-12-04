@@ -7,6 +7,17 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-04-designs-in-motion',
+    date: '2026-12-04',
+    title: 'Mint, Vault, Sky and Bloom come alive',
+    items: [
+      'Pages glide into each other, cards rise in one after another, numbers count up and bars and rings fill as they appear.',
+      'Vault’s card is holographic: it tilts toward your pointer (or as you scroll on a phone), with shifting foil, a sheen and a reflection.',
+      'Glass bars, a highlight that slides to the page you pick, springy taps, a living header in Mint and Sky, and a shimmering rim in Bloom.',
+      'If your device is set to reduce motion, the designs stay still.',
+    ],
+  },
+  {
     id: '2026-12-04-new-designs',
     date: '2026-12-04',
     title: 'Mint redesigned, plus Vault, Sky and Bloom',

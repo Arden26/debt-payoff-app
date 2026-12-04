@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useNavIndicator } from '../../lib/motion.js';
+import { useTheme } from '../../hooks/useTheme.js';
 import {
   Home, ArrowUpDown, PieChart, PiggyBank,
   CreditCard, RefreshCw, Settings2, Scale,
@@ -139,6 +141,11 @@ export function Sidebar({ current, onChange, onQuickAdd }) {
   const { dbStatus } = useFinance();
 
   const isMoreActive = SECONDARY_NAV.some(n => n.id === current);
+  const { style } = useTheme();
+  const barRef = useRef(null);
+  const railRef = useRef(null);
+  useNavIndicator(barRef, '.nav-item[aria-current="page"]', [current, style]);
+  useNavIndicator(railRef, '.rail-item[aria-current="page"]', [current, style]);
 
   function handleNavChange(id) {
     onChange(id);
@@ -175,7 +182,8 @@ export function Sidebar({ current, onChange, onQuickAdd }) {
         </div>
 
         <div className="hidden lg:block eyebrow px-6 pb-2">Your money</div>
-        <nav className="flex-1 px-2 lg:px-3 space-y-1 lg:space-y-0.5 overflow-y-auto">
+        <nav ref={railRef} className="app-rail relative flex-1 px-2 lg:px-3 space-y-1 lg:space-y-0.5 overflow-y-auto">
+          <span className="rail-indicator" aria-hidden />
           {ALL_NAV.map(({ id, label, Icon }) => (
             <RailItem key={id} id={id} label={label} Icon={Icon} current={current} onChange={onChange} />
           ))}
@@ -229,7 +237,8 @@ export function Sidebar({ current, onChange, onQuickAdd }) {
 
       {/* ── Mobile bottom nav ────────────────────────────────────── */}
       <nav className="app-bottomnav md:hidden fixed bottom-0 left-0 right-0 z-40 bg-card/90 backdrop-blur-md border-t border-border">
-        <div className="app-bottomnav-inner flex items-stretch" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+        <div ref={barRef} className="app-bottomnav-inner relative flex items-stretch" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+          <span className="nav-indicator" aria-hidden />
           {BOTTOM_LEFT.map(bottomItem)}
           <div className="flex-1 flex justify-center">
             <button

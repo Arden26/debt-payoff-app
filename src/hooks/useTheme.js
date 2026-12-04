@@ -50,6 +50,7 @@ export function applyTheme({ mode = storedMode(), style = storedStyle() } = {}) 
   const root = document.documentElement;
   const dark = mode === 'system' ? systemDark() : mode === 'dark';
   root.dataset.theme = style;
+  root.dataset.layout = layoutOf(style);
   root.classList.toggle('dark', dark);
   // Match the status bar / title bar to the page background.
   const bg = getComputedStyle(root).getPropertyValue('--background').trim();

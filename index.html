@@ -13,6 +13,8 @@
         var style = localStorage.getItem('financeos_style');
         var mode = localStorage.getItem('financeos_theme') || 'dark';
         if (styles.indexOf(style) !== -1) document.documentElement.setAttribute('data-theme', style);
+        // Styles with their own layout (see layout in src/themes/themes.js).
+        document.documentElement.setAttribute('data-layout', ['mint', 'vault', 'sky', 'bloom'].indexOf(style) !== -1 ? style : 'classic');
         var dark = mode === 'system' ? window.matchMedia('(prefers-color-scheme: dark)').matches : mode !== 'light';
         if (!dark) document.documentElement.classList.remove('dark');
       } catch (e) {}
