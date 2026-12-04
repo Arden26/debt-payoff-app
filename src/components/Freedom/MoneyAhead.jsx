@@ -83,7 +83,9 @@ export function SafeToSpendCard({ className }) {
 
   const pay = safe.payday;
   const words = safe.status === 'over'
-    ? `Bills and your plan need ${usd(-safe.total)} more than you have before payday. Spend only on essentials.`
+    ? safe.basis === 'plan'
+      ? `You’ve spent ${usd(-safe.total)} more than your plan’s spending money for this ${pay?.cadence?.days === 7 ? 'week' : 'pay period'}. Essentials only until payday.`
+      : `Bills and your plan need ${usd(-safe.total)} more than you have before payday. Spend only on essentials.`
     : safe.status === 'tight'
       ? 'Money is tight until payday. Essentials first.'
       : `A day, for ${safe.days} day${safe.days === 1 ? '' : 's'}${pay ? ` until payday, ${dayName(pay.date)}` : ''}.`;

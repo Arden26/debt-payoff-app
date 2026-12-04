@@ -535,7 +535,7 @@ export function lowerRateFinder(state, { income, today = new Date() } = {}) {
     if (kind === 'card' && apr >= 15 && balance >= 500) {
       const fee = Math.max(5, balance * TRANSFER_FEE);
       const saved = interestOver(balance, apr, payment, TRANSFER_MONTHS) - fee;
-      if (saved > 50) ideas.push({ id: 'transfer', title: '0% balance transfer', saves: Math.round(saved), detail: `Moving ${Math.round(balance).toLocaleString('en-US')} to a card with ${TRANSFER_MONTHS} months at 0% could save about $${Math.round(saved).toLocaleString('en-US')}, after a ${Math.round(TRANSFER_FEE * 100)}% fee of $${Math.round(fee)}. It needs good enough credit to be approved, and the new card’s rate after the intro matters.` });
+      if (saved > 50) ideas.push({ id: 'transfer', title: '0% balance transfer', saves: Math.round(saved), detail: `Moving $${Math.round(balance).toLocaleString('en-US')} to a card with ${TRANSFER_MONTHS} months at 0% could save about $${Math.round(saved).toLocaleString('en-US')}, after a ${Math.round(TRANSFER_FEE * 100)}% fee of $${Math.round(fee)}. It needs good enough credit to be approved, and the new card’s rate after the intro matters.` });
     }
     if ((kind === 'card' && apr >= 15) || (kind === 'loan' && apr >= 12)) {
       const lower = apr * (1 - ASK_FOR_RATE_DROP);
@@ -580,7 +580,8 @@ export function checkInStatus(state, { today = new Date(), income } = {}) {
   const upcomingTo = addDays(todayIso, 3);
   const toConfirm = billsBetween(state, since, upcomingTo)
     .filter((b) => b.recurringId || b.kind === 'debt')
-    .filter((b, i, all) => all.findIndex((x) => (x.recurringId || x.debtId) === (b.recurringId || b.debtId)) === i);
+    .filter((b, i, all) => all.findIndex((x) => (x.recurringId || x.debtId) === (b.recurringId || b.debtId)) === i)
+    .map((b) => ({ ...b, late: b.late || b.date < todayIso }));
 
   const totalDebt = (state?.debts || []).reduce((sum, d) => sum + Math.max(0, num(d.balance)), 0);
   const prevDebt = Number.isFinite(s.lastCheckInDebt) ? s.lastCheckInDebt : null;

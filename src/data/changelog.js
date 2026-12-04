@@ -7,6 +7,20 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-04-debt-freedom',
+    date: '2026-12-04',
+    title: 'Seven new ways to get debt-free',
+    items: [
+      'Safe to spend today: one number on Today and Your plan, worked out from what you have, the bills and minimums due before payday, and what your plan sets aside.',
+      'Cash-flow forecast: your balance day by day until payday. If a bill would take you below $0, Today warns you before it happens.',
+      'Starter emergency fund: a small buffer, sized from your own bills, to fill before extra debt payments. Start it on Your plan.',
+      'What if extra money came in: type a tax refund or bonus on the Debt page to see how much sooner you’d be debt-free and the interest you’d save, then log it in one tap.',
+      'Lower your rate: the Debt page flags debts that could move to a 0% transfer, a lower rate or a hardship plan, with a short script for the call.',
+      'Weekly check-in: five minutes to check categories, confirm payments and see your progress. Today reminds you when it’s been a week.',
+      'Card utilization: how much of each card’s limit you use, and which card to pay first for your credit score. Add a card’s limit when you edit the debt.',
+    ],
+  },
+  {
     id: '2026-12-04-three-styles',
     date: '2026-12-04',
     title: 'Three styles: Aura, Tide and Envelope',

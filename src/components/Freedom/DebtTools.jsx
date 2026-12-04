@@ -42,7 +42,7 @@ export function WindfallCard({ className }) {
   return (
     <section className={cn('card p-4 md:p-5 min-w-0 space-y-3', className)}>
       <CardHead eyebrow="Tax refund, bonus, gift" title="What if extra money came in?" />
-      <div className="grid grid-cols-[1fr_auto] sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <input className="input min-w-0" inputMode="decimal" placeholder="Amount, e.g. 1200" value={amount} onChange={(e) => { setAmount(e.target.value); setDone(false); }} aria-label="Windfall amount" />
         <select className="input min-w-0" value={debtId} onChange={(e) => setDebtId(e.target.value)} aria-label="Put it on">
           <option value="">Your plan’s order</option>
@@ -93,15 +93,15 @@ export function LowerRateCard({ className }) {
   return (
     <section className={cn('card p-4 md:p-5 min-w-0 space-y-3', className)}>
       <CardHead eyebrow="Worth a phone call" title="Lower your rate" />
-      <ul className="space-y-3">
+      <ul className="grid gap-3 lg:grid-cols-2 items-start">
         {lowerRate.debts.map((d) => (
           <li key={d.id} className="rounded-xl border border-border px-3 py-3 space-y-2">
-            <div className="flex items-baseline justify-between gap-3">
-              <b className="min-w-0 truncate">{d.name}</b>
-              <span className="text-xs text-muted-foreground tabular-nums shrink-0">{usd(d.balance)} at {d.apr.toFixed(1)}% · about {usd(d.yearInterest)} interest this year</span>
+            <div className="min-w-0">
+              <b className="block truncate">{d.name}</b>
+              <span className="block text-xs text-muted-foreground tabular-nums">{usd(d.balance)} at {d.apr.toFixed(1)}% · about {usd(d.yearInterest)} interest this year</span>
             </div>
             <ul className="space-y-1.5">
-              {d.ideas.map((i) => (
+              {[...d.ideas].sort((a, b) => (b.saves || 0) - (a.saves || 0)).map((i) => (
                 <li key={i.id} className="text-sm">
                   <span className="font-semibold">{i.title}</span>
                   {i.saves ? <span className="text-income font-semibold tabular-nums"> · save ~{usd(i.saves)}</span> : null}
