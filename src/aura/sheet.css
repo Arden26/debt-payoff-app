@@ -154,5 +154,5 @@
 @keyframes ad-pop { from { transform: scale(.4); } to { transform: scale(1); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .au *, .au *::before, .au *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  .au *, .au *::before, .au *::after, .au-view, .au-ambient i { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
