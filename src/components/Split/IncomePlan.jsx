@@ -300,7 +300,7 @@ function BudgetTable({ p, setPlanId }) {
           })}
         </div>
 
-        <table className="w-full text-sm">
+        <table className="w-full text-sm max-[359px]:text-xs">
           <thead>
             <tr className="text-[10.5px] font-mono uppercase tracking-wider text-muted-foreground align-bottom">
               <th className="text-left font-medium pb-2">Category</th>
@@ -319,7 +319,7 @@ function BudgetTable({ p, setPlanId }) {
                     <span className="flex items-center gap-2 min-w-0">
                       <span className={cn('w-2 h-2 rounded-full shrink-0', SPLIT_DOT[part.tone])} />
                       <span className="min-w-0">
-                        <span className="block truncate">{part.label}</span>
+                        <span className="block [overflow-wrap:anywhere]">{part.label}</span>
                         <span className="block text-[11px] text-muted-foreground tabular-nums">
                           {part.required > 0
                             ? `minimums${part.percent ? ` + ${part.percent}% extra` : ''}`

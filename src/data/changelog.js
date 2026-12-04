@@ -7,6 +7,18 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-04-aura',
+    date: '2026-12-04',
+    title: 'A new look: Aura',
+    items: [
+      'Every page has one number that matters, in a soft glow that turns warm when the month is tight and cool when you are fine.',
+      'Today shows your month as a line of days, with what is due next and where the money went.',
+      'The four pages you use most sit in a floating bar at the bottom of your phone, with Add always one tap away. Everything else is under More.',
+      'Adding a transaction is a big keypad with the category guessed for you.',
+      'Dark and light both work, and your old style is still in Settings → Appearance if you want it back.',
+    ],
+  },
+  {
     id: '2026-12-04-designs-polish',
     date: '2026-12-04',
     title: 'Sharper dark modes and desktop for the new designs',

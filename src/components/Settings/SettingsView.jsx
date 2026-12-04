@@ -62,7 +62,7 @@ export function SettingsView() {
         </div>
 
         <div role="radiogroup" aria-label="Style" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
-          {THEMES.map((t) => (
+          {[...THEMES].sort((a, b) => (b.id === 'aura') - (a.id === 'aura')).map((t) => (
             <StyleCard key={t.id} theme={t} selected={style === t.id} onSelect={() => setStyle(t.id)} />
           ))}
         </div>

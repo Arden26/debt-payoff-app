@@ -26,6 +26,12 @@ import { Card, CardContent } from './components/ui/card.jsx';
 import { Modal } from './components/Shared/Modal.jsx';
 import { TransactionForm } from './components/Shared/TransactionForm.jsx';
 import { BrandMark, ThemeToggle } from './components/Layout/Brand.jsx';
+import { AuraShell } from './aura/AuraShell.jsx';
+import { Today as AuraToday } from './aura/Today.jsx';
+import { Budget as AuraBudget } from './aura/Budget.jsx';
+import { DebtHero } from './aura/DebtHero.jsx';
+import { AddSheet } from './aura/common.jsx';
+import { useAuraModel } from './aura/model.js';
 
 // ─── Sign-in screen ───────────────────────────────────────────────────────────
 
@@ -196,6 +202,10 @@ function AppShell() {
     window.location.hash = id === 'dashboard' ? '' : `/${id}`; // hashchange updates the page
   }
 
+  if (layout === 'aura') {
+    return <AuraApp page={page} navigate={navigate} quickAdd={quickAdd} setQuickAdd={setQuickAdd} views={views} />;
+  }
+
   return (
     <div className="flex min-h-screen">
       <Sidebar current={page} onChange={navigate} onQuickAdd={() => setQuickAdd(true)} />
@@ -226,6 +236,37 @@ function AppShell() {
         </Modal>
       )}
     </div>
+  );
+}
+
+/** The app in the Aura style: its own frame, its own Today, Budget and Debt hero, its own add sheet. */
+function AuraApp({ page, navigate, quickAdd, setQuickAdd, views }) {
+  const model = useAuraModel();
+  const tone = page === 'debt' ? 'debt'
+    : page === 'budget' ? (model.budget.overCats.length ? 'over' : 'ok')
+    : page === 'dashboard' ? model.status
+    : 'calm';
+  const view = page === 'dashboard' ? <AuraToday model={model} go={navigate} />
+    : page === 'budget' ? <AuraBudget />
+    : page === 'debt' ? <DebtView header={(openAdd) => <DebtHero model={model} onAddDebt={openAdd} />} />
+    : views[page] ?? views.dashboard;
+  return (
+    <AuraShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)} tone={tone}>
+      <SaveBanner />
+      <div key={page} className={`au-view au-view-${page}`}>{view}</div>
+      <WhatsNewOnUpdate />
+      <PaycheckPrompt />
+      {quickAdd && (
+        <div className="au">
+          <AddSheet
+            preset={typeof quickAdd === 'object' ? quickAdd : undefined}
+            onClose={() => setQuickAdd(false)}
+            onSaved={(t) => { if (t.type === 'income') offerSplit(Number(t.amount)); }}
+            savedText="Logged"
+          />
+        </div>
+      )}
+    </AuraShell>
   );
 }
 

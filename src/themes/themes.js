@@ -276,11 +276,39 @@ export const THEMES = [
       shadowLg: '0 28px 50px -20px rgb(0 0 0 / 0.8)',
     },
   },
+  {
+    id: 'aura',
+    name: 'Aura',
+    layout: 'aura',
+    description: 'One number per screen, lit by a slow glow that shows how your money is doing. Your month as a line of days.',
+    fonts: { display: FONTS.sora, sans: FONTS.sora, mono: FONTS.sora, hand: FONTS.sora },
+    shape: { radius: '1.5rem', pill: '9999px', border: '1px', displayWeight: 400, displayTracking: '-0.03em', eyebrowTracking: '0em' },
+    light: {
+      background: '#F5F3FA', foreground: '#1B1533', card: '#FFFFFF', muted: '#ECE8F6', mutedForeground: '#5F577D',
+      border: '#E4DFF1', input: '#CFC8E4', primary: '#5B45E0', primaryForeground: '#FFFFFF',
+      destructive: '#C92359', destructiveForeground: '#FFFFFF', gold: '#8F5A00', heart: '#D4487E',
+      income: '#0A7F5D', expense: '#B8501A',
+      hues: { sage: '#5B45E0', fern: '#0E9A72', gold: '#D99A1F', clay: '#D42A62', peach: '#E8743A', plum: '#8D5BE8' },
+      backgroundImage: 'none',
+      shadow: '0 1px 2px rgb(27 21 51 / 0.05)',
+      shadowLg: '0 30px 70px -30px rgb(60 40 160 / 0.35)',
+    },
+    dark: {
+      background: '#0D0B1E', foreground: '#EFEBFA', card: '#16132B', muted: '#211D3D', mutedForeground: '#A49DC2',
+      border: '#2A2548', input: '#3A3465', primary: '#A99BFF', primaryForeground: '#0D0B1E',
+      destructive: '#FF6F97', destructiveForeground: '#0D0B1E', gold: '#FFC062', heart: '#FF8FB1',
+      income: '#57EDBC', expense: '#FF9A6B',
+      hues: { sage: '#A99BFF', fern: '#57EDBC', gold: '#FFC062', clay: '#FF6F97', peach: '#FF9A6B', plum: '#C9A6FF' },
+      backgroundImage: 'none',
+      shadow: '0 1px 2px rgb(0 0 0 / 0.3)',
+      shadowLg: '0 30px 70px -30px rgb(0 0 0 / 0.9)',
+    },
+  },
 ];
 
-export const DEFAULT_THEME = 'evening';
+export const DEFAULT_THEME = 'aura';
 
-/** Which page layout a style uses: 'classic' (Evening … Aurora) or its own (mint, vault, sky, bloom). */
+/** Which page layout a style uses: 'classic' (Evening … Aurora) or its own (mint, vault, sky, bloom, aura). */
 export function layoutOf(id) {
   return getTheme(id).layout ?? 'classic';
 }

@@ -24,7 +24,8 @@ const TABS = [
   { id: 'payoff-order', label: 'Payoff Order' },
 ];
 
-export function DebtView() {
+/** `header`: a style's own page top, given a function that opens the add-debt form. */
+export function DebtView({ header } = {}) {
   const { state, dispatch } = useFinance();
   const [showForm, setShowForm] = useState(false);
   const [editingDebt, setEditingDebt] = useState(null);
@@ -66,19 +67,19 @@ export function DebtView() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
+      {header ? header(() => { setShowForm(true); setEditingDebt(null); }) : <PageHeader
         title="Debt payoff"
         subtitle={debts.length ? `${debts.length} debt${debts.length !== 1 ? 's' : ''} · ${formatCurrency(totalBalance)} to go` : 'Plan the fastest, cheapest way out of debt.'}
         actions={<button onClick={() => { setShowForm(true); setEditingDebt(null); }} className="btn-primary text-xs">+ Add debt</button>}
-      />
+      />}
 
       {/*
         Phones: one column. Tablets: debts + budget side by side, results right after them.
         Laptops: inputs on the left, results pinned on the right while you adjust them.
         (The inputs wrapper is display:contents below xl so its cards can be ordered around the results.)
       */}
-      <div className="grid gap-4 md:gap-5 md:grid-cols-2 xl:grid-cols-[minmax(340px,420px)_minmax(0,1fr)] xl:gap-6 xl:items-start">
-        <div className="contents xl:block xl:space-y-5 xl:min-w-0">
+      <div className="debt-grid grid gap-4 md:gap-5 md:grid-cols-2 xl:grid-cols-[minmax(340px,420px)_minmax(0,1fr)] xl:gap-6 xl:items-start">
+        <div className="debt-inputs contents xl:block xl:space-y-5 xl:min-w-0">
           <section className="order-1 card p-4 md:p-5 min-w-0">
             <CardHead eyebrow="Balances" title="Your debts" className="mb-3" />
             <DebtSuggestions />
@@ -100,9 +101,9 @@ export function DebtView() {
             <IncomeSettings income={income} onChange={setIncome} debts={debts} strategy={strategy} />
           </section>
 
-          <DebtHealthCard className="order-4 md:col-span-2 xl:col-span-1 min-w-0" />
+          <DebtHealthCard className="debt-health order-4 md:col-span-2 xl:col-span-1 min-w-0" />
 
-          <section className="order-4 md:col-span-2 card p-4 md:p-5 min-w-0">
+          <section className="debt-strategy order-4 md:col-span-2 card p-4 md:p-5 min-w-0">
             <CardHead eyebrow="How extra money is spent" title="Strategy" className="mb-3" />
             <StrategyPanel
               strategy={strategy}
@@ -114,10 +115,10 @@ export function DebtView() {
             />
           </section>
 
-          <div className="order-5 md:col-span-2 min-w-0"><CoachCard /></div>
+          <div className="debt-coach order-5 md:col-span-2 min-w-0"><CoachCard /></div>
         </div>
 
-        <div className="order-3 md:col-span-2 xl:col-span-1 xl:sticky xl:top-6 space-y-4 min-w-0">
+        <div className="debt-results order-3 md:col-span-2 xl:col-span-1 xl:sticky xl:top-6 space-y-4 min-w-0">
           {results ? (
             <>
               <Summary results={results} monthlyBudget={monthlyBudget} totalDebt={totalBalance} />
