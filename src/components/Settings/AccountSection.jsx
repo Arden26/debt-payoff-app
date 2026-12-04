@@ -1,11 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
-import { LogOut, UserPlus, X, Loader2 } from 'lucide-react';
+import { useState } from 'react';
+import { LogOut, Loader2, ShieldCheck, MessageSquarePlus, ChevronRight } from 'lucide-react';
+import { FeedbackSheet } from '../Feedback/FeedbackSheet.jsx';
 import { useAuth } from '../../hooks/useAuth.jsx';
 
-/** Settings → Account: who's signed in, sign out, and (admin only) invite people. */
-export function AccountSection() {
+/**
+ * Settings → Account: who's signed in, sign out, send feedback, and (owner only) the admin panel,
+ * where invites, accounts, usage and feedback live.
+ */
+export function AccountSection({ onNavigate }) {
   const { account, logout, offline } = useAuth();
   const isAdmin = account?.role === 'admin';
+  const [feedback, setFeedback] = useState(false);
 
   return (
     <section className="space-y-3">
@@ -29,8 +34,22 @@ export function AccountSection() {
           </button>
         </div>
         {!offline && <UsernameRow />}
-        {isAdmin && !offline && <Invites />}
+        {account?.admin && (
+          <RowLink
+            Icon={ShieldCheck}
+            title="Admin panel"
+            sub="Accounts, sign-ins, most-used features, feedback"
+            onClick={() => onNavigate?.('admin')}
+          />
+        )}
+        <RowLink
+          Icon={MessageSquarePlus}
+          title="Send feedback"
+          sub="Report a problem or suggest an idea"
+          onClick={() => setFeedback(true)}
+        />
       </div>
+      {feedback && <FeedbackSheet onClose={() => setFeedback(false)} />}
     </section>
   );
 }
@@ -95,88 +114,17 @@ function UsernameRow() {
   );
 }
 
-function Invites() {
-  const [data, setData] = useState(null);
-  const [email, setEmail] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  const refresh = useCallback(async () => {
-    try {
-      const res = await fetch('/api/admin');
-      if (res.ok) setData(await res.json());
-    } catch { /* offline */ }
-  }, []);
-  useEffect(() => { refresh(); }, [refresh]);
-
-  async function send(action, target) {
-    setBusy(true);
-    setError('');
-    try {
-      const res = await fetch('/api/admin', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, email: target }),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(body.error === 'exists' ? 'That email already has an account.' : body.error === 'bad_email' ? 'Enter a valid email.' : 'Couldn’t save. Try again.');
-      } else if (action === 'invite') {
-        setEmail('');
-      }
-      await refresh();
-    } finally {
-      setBusy(false);
-    }
-  }
-
+function RowLink({ Icon, title, sub, onClick }) {
   return (
-    <div className="p-4 space-y-3">
-      <div>
-        <div className="text-sm font-semibold text-foreground">Invite someone</div>
-        <p className="text-xs text-muted-foreground mt-0.5">
-          Only invited emails can create an account. Each person gets their own private data.
-        </p>
-      </div>
-      <form
-        onSubmit={(e) => { e.preventDefault(); if (email.trim()) send('invite', email.trim()); }}
-        className="flex gap-2"
-      >
-        <input
-          type="email"
-          className="input flex-1 min-w-0 text-sm"
-          placeholder="name@example.com"
-          value={email}
-          onChange={(e) => { setEmail(e.target.value); setError(''); }}
-        />
-        <button type="submit" disabled={busy || !email.trim()} className="btn-primary text-sm flex items-center gap-1.5 shrink-0">
-          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />} Invite
-        </button>
-      </form>
-      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
-
-      {data && (data.invites.length > 0 || data.accounts.length > 0) && (
-        <ul className="space-y-1.5">
-          {data.invites.map((i) => (
-            <li key={`i-${i.email}`} className="flex items-center gap-2 rounded-lg bg-muted/50 px-3 py-2">
-              <span className="text-sm text-foreground truncate flex-1">{i.email}</span>
-              <span className="font-mono text-[10px] uppercase tracking-wider text-attention">Invited</span>
-              <button onClick={() => send('uninvite', i.email)} aria-label={`Cancel invite for ${i.email}`} className="p-1 text-muted-foreground hover:text-destructive">
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </li>
-          ))}
-          {data.accounts.map((a) => (
-            <li key={`a-${a.email}`} className="flex items-center gap-2 rounded-lg bg-muted/50 px-3 py-2">
-              <span className="text-sm text-foreground truncate flex-1">
-                {a.username && <b className="font-semibold">@{a.username} </b>}
-                <span className="text-muted-foreground">{a.email}</span>
-              </span>
-              <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{a.role === 'admin' ? 'Admin' : 'Member'}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <button onClick={onClick} className="w-full px-4 py-3 min-h-[56px] flex items-center gap-3 text-left hover:bg-muted/40 transition-colors">
+      <span className="w-9 h-9 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
+        <Icon className="w-[18px] h-[18px]" />
+      </span>
+      <span className="flex-1 min-w-0">
+        <span className="block text-sm font-semibold text-foreground">{title}</span>
+        <span className="block text-xs text-muted-foreground truncate">{sub}</span>
+      </span>
+      <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
+    </button>
   );
 }

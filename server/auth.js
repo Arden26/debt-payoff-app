@@ -203,17 +203,24 @@ export async function endSession(db, request) {
 
 export const isAdminEmail = (env, email) => Boolean(env.ADMIN_EMAIL) && normalizeEmail(env.ADMIN_EMAIL) === email;
 
+/** The app owner: the admin role, or the account whose email is ADMIN_EMAIL. Sees the admin panel. */
+export const isOwner = (env, account) => Boolean(account) && (account.role === 'admin' || isAdminEmail(env, account.email));
+
 export async function canSignUp(db, env, email) {
   if (isAdminEmail(env, email)) return true;
   const row = await db.prepare('SELECT 1 AS ok FROM invites WHERE email = ?1').bind(email).first();
   return Boolean(row);
 }
 
-/** What the browser learns about the signed-in account. `plaid`: may connect banks directly. */
+/**
+ * What the browser learns about the signed-in account. `plaid`: may connect banks directly.
+ * `admin`: sees the admin panel (the server checks again on every admin request).
+ */
 export const publicAccount = (a, env = {}) => ({
   email: a.email,
   username: a.username ?? null,
   role: a.role,
   sessionId: a.sessionId,
   plaid: plaidAllowed(env, a),
+  admin: isOwner(env, a),
 });

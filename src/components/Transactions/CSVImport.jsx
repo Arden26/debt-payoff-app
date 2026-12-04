@@ -6,6 +6,7 @@ import { fmt } from '../../utils/formatters.js';
 import { buildMerchantMemory, recallCategory, normalizeMerchant } from '../../utils/insights.js';
 import { useAI, aiErrorMessage } from '../../hooks/useAI.js';
 import { buildCategoryHistory, suggestCategory } from '../../utils/categorySuggest.js';
+import { track } from '../../lib/usage.js';
 
 const AI_BATCH = 40;      // names per AI call
 const AI_MAX_NAMES = 80;  // per click — keeps imports inside the daily AI budget
@@ -131,6 +132,7 @@ export function CSVImport({ onClose }) {
     const toImport = preview.filter((_, i) => selected[i]).map(({ _raw, ...t }) => t);
     if (toImport.length === 0) return;
     dispatch({ type: 'IMPORT_TRANSACTIONS', payload: toImport });
+    track('import:csv');
     onClose();
   };
 

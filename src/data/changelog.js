@@ -7,6 +7,15 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-04-feedback',
+    date: '2026-12-04',
+    title: 'Tell us what to fix',
+    items: [
+      'Settings → Send feedback: report something that’s wrong or suggest an idea, and say where in the app it happened. It goes straight to the person who runs FinanceOS.',
+      'To see which parts of the app matter most, FinanceOS now counts which pages and tools get opened. Only the names are counted: never your amounts, transactions, debts or bank details, and nothing goes to anyone else.',
+    ],
+  },
+  {
     id: '2026-12-04-debt-freedom',
     date: '2026-12-04',
     title: 'Seven new ways to get debt-free',

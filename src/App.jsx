@@ -12,6 +12,8 @@ import { CheckInView } from './components/Freedom/CheckInView.jsx';
 import { SplitView } from './components/Split/SplitView.jsx';
 import { PlanView } from './components/Split/IncomePlan.jsx';
 import { SettingsView } from './components/Settings/SettingsView.jsx';
+import { AdminView } from './components/Admin/AdminView.jsx';
+import { track } from './lib/usage.js';
 import { BankProvider } from './hooks/useBank.jsx';
 import { SaveBanner } from './components/Sync/SaveBanner.jsx';
 import { PaycheckPrompt, offerSplit } from './components/Split/Paycheck.jsx';
@@ -143,7 +145,7 @@ function LoginPage() {
         </Card>
 
         <p className="text-center text-xs text-muted-foreground flex items-center justify-center gap-1.5">
-          <ShieldCheck className="w-3.5 h-3.5 text-income" /> Private. No tracking, no ads.
+          <ShieldCheck className="w-3.5 h-3.5 text-income" /> Private. No ads, no third-party tracking.
         </p>
       </div>
     </div>
@@ -154,7 +156,7 @@ function LoginPage() {
 
 // Each page has its own address (#/debt, #/budget…) so refresh keeps your place and the
 // browser / swipe-back gesture moves between pages.
-const PAGES = ['dashboard', 'transactions', 'budget', 'savings', 'subscriptions', 'debt', 'plan', 'split', 'checkin', 'settings'];
+const PAGES = ['dashboard', 'transactions', 'budget', 'savings', 'subscriptions', 'debt', 'plan', 'split', 'checkin', 'settings', 'admin'];
 // Old addresses that moved: What you can afford is now part of the Plan page.
 const MOVED = { afford: 'plan' };
 const pageFromHash = () => {
@@ -167,7 +169,14 @@ function AppShell() {
   const [page, setPage] = useState(pageFromHash);
   const [quickAdd, setQuickAdd] = useState(false);
   const { layout } = useTheme();
+  const { account } = useAuth();
   useScrolledFlag();
+
+  // The admin panel is only for the owner (the server checks too); anyone else lands on Settings.
+  const shown = page === 'admin' && !account?.admin ? 'settings' : page;
+
+  // Count page visits for the owner's "most used" list (page names only).
+  useEffect(() => { if (shown !== 'admin') track(`page:${shown}`); }, [shown]);
 
   useEffect(() => {
     const onHash = () => {
@@ -191,7 +200,8 @@ function AppShell() {
     plan:          <PlanView />,
     split:         <SplitView />,
     checkin:       <CheckInView onNavigate={(id) => navigate(id)} />,
-    settings:      <SettingsView />,
+    settings:      <SettingsView onNavigate={(id) => navigate(id)} />,
+    admin:         <AdminView onBack={() => navigate('settings')} />,
   };
 
   function navigate(id) {
@@ -199,7 +209,7 @@ function AppShell() {
     window.location.hash = id === 'dashboard' ? '' : `/${id}`; // hashchange updates the page
   }
 
-  const props = { page, navigate, quickAdd, setQuickAdd, views };
+  const props = { page: shown, navigate, quickAdd, setQuickAdd, views };
   if (layout === 'envelope') return <EnvelopeApp {...props} />;
   if (layout === 'tide') return <TideApp {...props} />;
   return <AuraApp {...props} />;

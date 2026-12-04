@@ -1,5 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { THEMES, DEFAULT_THEME, layoutOf } from '../themes/themes.js';
+import { track } from '../lib/usage.js';
 
 /**
  * Appearance = a style (Aura, Tide or Envelope) + a mode (light, dark, or system).
@@ -73,7 +74,7 @@ function subscribe(listener) {
 export function useTheme() {
   const state = useSyncExternalStore(subscribe, getSnapshot, () => ({ mode: 'dark', style: DEFAULT_THEME, resolved: 'dark' }));
   const setMode = useCallback((mode) => applyTheme({ mode }), []);
-  const setStyle = useCallback((style) => applyTheme({ style }), []);
+  const setStyle = useCallback((style) => { applyTheme({ style }); track('style:change'); }, []);
   // Quick toggle (top bar): flips what you currently see; leaves "system" for explicit choice.
   const toggle = useCallback(() => applyTheme({ mode: getSnapshot().resolved === 'dark' ? 'light' : 'dark' }), []);
   return {

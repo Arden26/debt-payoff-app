@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { useFinance } from '../context/FinanceContext.jsx';
 import { useAuth } from './useAuth.jsx';
 import { linkNeedsSync, LIABILITIES_EVERY_MS, BANK_DETAILS_VERSION } from '../utils/bankSync.js';
+import { track } from '../lib/usage.js';
 
 /**
  * Bank connections through Plaid Link. The Link window is Plaid's own (loaded from Plaid's CDN,
@@ -132,6 +133,7 @@ export function BankProvider({ children }) {
   const syncAll = useCallback(async ({ force = false } = {}) => {
     if (!canConnectBanks) return; // the server would refuse; don't ask Plaid on every visit
     const links = stateRef.current.bankLinks.filter((l) => force ? l.status !== 'relink' : linkNeedsSync(l));
+    if (links.length) track('bank:sync');
     for (const l of links) await syncOne(l.itemId); // one at a time: gentle on Plaid's rate limits
   }, [syncOne, canConnectBanks]);
 

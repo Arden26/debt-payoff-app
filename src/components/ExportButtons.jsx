@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { formatCurrency, STRATEGY_LABELS } from '../utils/debtCalc.js';
+import { track } from '../lib/usage.js';
 
 export function ExportButtons({ results, debts, income, strategy }) {
   const [exporting, setExporting] = useState(null);
 
   const handleCSV = () => {
     setExporting('csv');
+    track('export:file');
     try {
       const csv = buildCSV(results, debts);
       downloadFile(csv, 'text/csv', 'debt-payoff-plan.csv');
@@ -16,6 +18,7 @@ export function ExportButtons({ results, debts, income, strategy }) {
 
   const handlePDF = async () => {
     setExporting('pdf');
+    track('export:file');
     try {
       // Dynamic import to keep bundle lean
       const { default: jsPDF } = await import('jspdf');

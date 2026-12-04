@@ -11,6 +11,7 @@ import {
   hashPassword, verifyPassword, burnTime, isLockedOut, recordFailure, createSession, endSession,
   sessionCookie, clearCookie, canSignUp, isAdminEmail, newSpaceId, publicAccount,
 } from '../../../server/auth.js';
+import { recordAuthEvent } from '../../../server/usage.js';
 
 const json = (body, status = 200, cookie) => {
   const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
@@ -82,6 +83,7 @@ export async function onRequest({ request, env, params }) {
       return json({ error: 'wrong' }, 401);
     }
     const token = await createSession(db, user.id);
+    await recordAuthEvent(db, user.id, 'login');
     return json({
       account: publicAccount({ email: user.email, username: user.username, role: user.role, sessionId: user.session_id }, env),
     }, 200, sessionCookie(token));
@@ -117,6 +119,7 @@ export async function onRequest({ request, env, params }) {
     }
     await db.prepare('DELETE FROM invites WHERE email = ?1').bind(email).run();
     const token = await createSession(db, id);
+    await recordAuthEvent(db, id, 'signup');
     return json({ account: publicAccount({ email, username, role: admin ? 'admin' : 'user', sessionId: spaceId }, env) }, 200, sessionCookie(token));
   }
 

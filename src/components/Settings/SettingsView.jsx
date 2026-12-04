@@ -20,7 +20,7 @@ const MODES = [
 
 // The newest styles lead the list: Aura, Tide, Envelope, then the earlier ones in their own order.
 
-export function SettingsView() {
+export function SettingsView({ onNavigate }) {
   const { state, dispatch, dbStatus } = useFinance();
   const { mode, style, setMode, setStyle } = useTheme();
   const aiEnabled = Boolean(state.settings.aiEnabled);
@@ -29,7 +29,7 @@ export function SettingsView() {
     <div className="space-y-8">
       <PageHeader title="Settings" />
 
-      <AccountSection />
+      <AccountSection onNavigate={onNavigate} />
 
       <WhatsNewButton />
 

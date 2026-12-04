@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { track } from '../lib/usage.js';
 
 const MESSAGES = {
   daily_budget: 'The AI has used today’s free allowance. It resets at midnight UTC.',
@@ -22,6 +23,7 @@ export function useAI() {
     if (!navigator.onLine) { setError('offline'); return null; }
     setLoading(true);
     setError(null);
+    track('ai:coach');
     try {
       const res = await fetch('/api/ai', {
         method: 'POST',
