@@ -9,6 +9,7 @@ import { cn } from '../../lib/utils.js';
 import { PageHeader } from '../ui/layout.jsx';
 import { BankConnections } from '../Bank/BankConnections.jsx';
 import { AccountSection } from './AccountSection.jsx';
+import { IncomeModeSection } from './IncomeModeSection.jsx';
 import { WhatsNewButton } from '../WhatsNew/WhatsNew.jsx';
 
 const MODES = [
@@ -29,6 +30,8 @@ export function SettingsView() {
       <AccountSection />
 
       <WhatsNewButton />
+
+      <IncomeModeSection />
 
       <BankConnections />
 

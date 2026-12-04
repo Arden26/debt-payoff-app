@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Landmark, Copy, Check, X, Tags } from 'lucide-react';
+import { Landmark, Copy, Check, X, Tags, Banknote } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { INCOME_CATEGORIES, EXPENSE_CATEGORIES, getCategoryConfig } from '../../utils/categoryConfig.js';
 import { confidenceLabel } from '../../utils/categorySuggest.js';
@@ -11,11 +11,11 @@ import { viewDeposits, depositsUpTo, DEPOSIT_SORTS } from '../../utils/cleanup.j
  * Activity → To review: bank deposits waiting to be confirmed as income, transactions that look
  * like they're in the wrong category, and transactions that look like they were recorded twice.
  */
-export function ReviewPanel({ duplicates, categoryFixes = [] }) {
+export function ReviewPanel({ duplicates, categoryFixes = [], sameMoney = [] }) {
   const { state } = useFinance();
   const inbox = state.bankInbox || [];
 
-  if (!inbox.length && !duplicates.length && !categoryFixes.length) {
+  if (!inbox.length && !duplicates.length && !categoryFixes.length && !sameMoney.length) {
     return (
       <div className="card p-6 text-center space-y-1">
         <Check className="w-6 h-6 text-income mx-auto" />
@@ -27,6 +27,7 @@ export function ReviewPanel({ duplicates, categoryFixes = [] }) {
 
   return (
     <div className="space-y-5">
+      {sameMoney.length > 0 && <SameMoney pairs={sameMoney} />}
       {inbox.length > 0 && <Deposits inbox={inbox} />}
       {categoryFixes.length > 0 && <CategoryFixes groups={categoryFixes} />}
       {duplicates.length > 0 && <Duplicates groups={duplicates} />}
@@ -190,6 +191,52 @@ function DepositRow({ item, checked, onToggle }) {
         </button>
       </div>
     </li>
+  );
+}
+
+/**
+ * Main income "Both": bank deposits close to a cash entry you logged a few days before. They're left
+ * out of income until you answer, so the same money isn't counted twice.
+ */
+function SameMoney({ pairs }) {
+  const { dispatch } = useFinance();
+  const answer = (p, same) => dispatch({ type: 'SAME_MONEY', bankId: p.bank.id, cashId: p.cash.id, same });
+  return (
+    <section className="card p-4 md:p-5 space-y-3">
+      <CardHead eyebrow={`${pairs.length} to check`} title="Cash you deposited?" />
+      <p className="text-xs text-muted-foreground -mt-1">
+        These bank deposits are close to cash you logged just before. If you deposited that cash, it’s the same
+        money, so only the cash entry counts. They aren’t counted until you say. Nothing is deleted either way.
+      </p>
+      <ul className="space-y-2.5">
+        {pairs.map((p) => (
+          <li key={p.key} className="rounded-xl bg-muted/40 p-3 space-y-2">
+            <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1.5">
+              <Banknote className="w-4 h-4 text-muted-foreground" aria-hidden />
+              <div className="min-w-0">
+                <div className="text-sm font-semibold text-foreground break-words">{p.cash.name}</div>
+                <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Cash · {fmt.dateShort(p.cash.date)}</div>
+              </div>
+              <span className="text-sm font-semibold tabular-nums text-income">+{fmt.currencyExact(p.cash.amount)}</span>
+              <Landmark className="w-4 h-4 text-muted-foreground" aria-hidden />
+              <div className="min-w-0">
+                <div className="text-sm font-semibold text-foreground break-words">{p.bank.name}</div>
+                <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Bank deposit · {fmt.dateShort(p.bank.date)}</div>
+              </div>
+              <span className="text-sm font-semibold tabular-nums text-muted-foreground">+{fmt.currencyExact(p.bank.amount)}</span>
+            </div>
+            <div className="flex flex-wrap gap-2 justify-end">
+              <button onClick={() => answer(p, false)} className="btn-secondary !py-1 !px-3 text-xs flex items-center gap-1">
+                <X className="w-3.5 h-3.5" /> Different money, count both
+              </button>
+              <button onClick={() => answer(p, true)} className="btn-primary !py-1 !px-3 text-xs flex items-center gap-1">
+                <Check className="w-3.5 h-3.5" /> Same money, count once
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

@@ -3,6 +3,7 @@ import { Chart, BarController, BarElement, CategoryScale, LinearScale, Tooltip, 
 import { Plus, ArrowRight, ChevronRight } from 'lucide-react';
 import { useFinance, useSelectors } from '../../context/FinanceContext.jsx';
 import { fmt, monthISO, addDays, toISODate } from '../../utils/formatters.js';
+import { findSameMoney } from '../../utils/incomeSource.js';
 import { findCategoryFixes } from '../../utils/categorySuggest.js';
 import { getCategoryConfig } from '../../utils/categoryConfig.js';
 import { Card, CardContent } from '../ui/card.jsx';
@@ -42,6 +43,9 @@ export function Dashboard({ onNavigate, onQuickAdd }) {
     [state.transactions, state.debts]
   );
 
+  // Bank deposits that might be cash already logged (Main income: Both), left out until checked.
+  const sameMoney = useMemo(() => findSameMoney(state.transactions, state.settings), [state.transactions, state.settings]);
+
   const recent = [...state.transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
 
   // Spending by category this month, with each category's budget limit (if set)
@@ -73,6 +77,14 @@ export function Dashboard({ onNavigate, onQuickAdd }) {
       key: 'bank-deposits',
       title: '🏦 Bank deposits to check',
       detail: `${state.bankInbox.length} deposit${state.bankInbox.length !== 1 ? 's' : ''} waiting: income or not?`,
+      badge: 'To review',
+      go: 'transactions',
+      review: true,
+    }] : []),
+    ...(sameMoney.length > 0 ? [{
+      key: 'same-money',
+      title: '💵 Cash you deposited?',
+      detail: `${sameMoney.length} bank deposit${sameMoney.length !== 1 ? 's' : ''} might be cash you already logged`,
       badge: 'To review',
       go: 'transactions',
       review: true,

@@ -25,7 +25,7 @@ export function analyzeFinances(state) {
   // ── Income ──────────────────────────────────────────────────────────────────
   // The same income figure as the split calculator and Healthy debt: the last 13 weeks of logged
   // income. The amount typed on Debt payoff is only used until some income is logged.
-  const logged = incomeAverage(transactions);
+  const logged = incomeAverage(transactions, new Date(), settings);
   const txAvgIncome = logged.entries > 0 ? logged.monthly : 0;
 
   // Also add recurring income (monthly equivalent)

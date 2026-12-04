@@ -7,6 +7,17 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-04-cash-or-bank',
+    date: '2026-12-04',
+    title: 'Income: cash, bank or both',
+    items: [
+      'When you add income, say whether you got it in cash or as a bank deposit.',
+      'In Settings, pick your main income: Cash, Bank or Both. With Cash, bank deposits aren’t counted as income, so cash you deposit isn’t counted twice. With Bank, only deposits count.',
+      'With Both, a bank deposit that’s close to cash you logged a few days before is flagged in Activity → To review. Say if it’s the same money and it’s counted once.',
+      'Change it anytime. Nothing is deleted: entries that don’t count stay in Activity, crossed out, and your totals, What you can afford and the split calculator update right away.',
+    ],
+  },
+  {
     id: '2026-12-04-split-view',
     date: '2026-12-04',
     title: 'Choose which split plans to show',
