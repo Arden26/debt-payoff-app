@@ -1,8 +1,8 @@
 import { useCallback, useSyncExternalStore } from 'react';
-import { THEMES, DEFAULT_THEME } from '../themes/themes.js';
+import { THEMES, DEFAULT_THEME, layoutOf } from '../themes/themes.js';
 
 /**
- * Appearance = a style (Evening, Calm, Ledger, Block, Aurora, Mint) + a mode (light, dark, or system).
+ * Appearance = a style (Evening, Calm, Ledger, Block, Aurora, Mint, Vault, Sky, Bloom) + a mode (light, dark, or system).
  * Saved per device in localStorage; index.html applies them before first paint so there's
  * no flash. Everything is local CSS, so switching works offline.
  */
@@ -77,6 +77,8 @@ export function useTheme() {
   const toggle = useCallback(() => applyTheme({ mode: getSnapshot().resolved === 'dark' ? 'light' : 'dark' }), []);
   return {
     ...state,
+    /** The page layout of the current style: 'classic', or a style's own (mint, vault, sky, bloom). */
+    layout: layoutOf(state.style),
     /** Changes whenever anything visual changes — use as an effect dependency for canvases. */
     theme: `${state.style}-${state.resolved}`,
     setMode, setStyle, toggle,

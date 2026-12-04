@@ -184,9 +184,9 @@ function AppShell() {
     <div className="flex min-h-screen">
       <Sidebar current={page} onChange={navigate} onQuickAdd={() => setQuickAdd(true)} />
       <main
-        className="flex-1 min-w-0 pb-28 md:pb-0 pt-[calc(3.5rem+env(safe-area-inset-top,0px))] md:pt-0"
+        className="app-main flex-1 min-w-0 pb-28 md:pb-0 pt-[calc(3.5rem+env(safe-area-inset-top,0px))] md:pt-0"
       >
-        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 lg:py-10">
+        <div className="app-page max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 lg:py-10">
           <SaveBanner />
           <div key={page} className="animate-fade-in">
             {views[page] ?? views.dashboard}

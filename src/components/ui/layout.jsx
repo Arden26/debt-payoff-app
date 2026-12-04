@@ -9,7 +9,7 @@ import { cn } from '../../lib/utils.js';
 /** Page title row: serif title, optional subtitle, actions that wrap under it on narrow screens. */
 export function PageHeader({ title, subtitle, actions, className }) {
   return (
-    <header className={cn('flex flex-wrap items-end justify-between gap-x-4 gap-y-3', className)}>
+    <header className={cn('page-band flex flex-wrap items-end justify-between gap-x-4 gap-y-3', className)}>
       <div className="min-w-0">
         <h1 className="font-display text-3xl lg:text-4xl font-normal tracking-tight text-foreground">{title}</h1>
         {subtitle && <p className="text-sm text-muted-foreground mt-1">{subtitle}</p>}
@@ -45,7 +45,7 @@ export function StatTile({ label, value, sub, tone = 'muted', colorValue = false
     <Comp
       onClick={onClick}
       className={cn(
-        'text-left rounded-xl border border-border bg-card/80 px-3.5 py-3 sm:px-4 sm:py-4 min-w-0 shadow-sm transition-colors',
+        'stat-tile text-left rounded-xl border border-border bg-card/80 px-3.5 py-3 sm:px-4 sm:py-4 min-w-0 shadow-sm transition-colors',
         onClick && 'hover:border-foreground/20 active:scale-[0.99]',
         className
       )}
@@ -90,7 +90,7 @@ export function CardHead({ eyebrow, title, action, onAction, className }) {
 /** Month stepper used by Activity and Budget. */
 export function MonthStepper({ label, onPrev, onNext, className }) {
   return (
-    <div className={cn('inline-flex items-center rounded-full border border-border bg-card/70', className)}>
+    <div className={cn('seg inline-flex items-center rounded-full border border-border bg-card/70', className)}>
       <button onClick={onPrev} aria-label="Previous month" className="px-3 py-1.5 text-muted-foreground hover:text-foreground">←</button>
       <span className="text-sm font-semibold text-foreground min-w-[7.5rem] text-center tabular-nums">{label}</span>
       <button onClick={onNext} aria-label="Next month" className="px-3 py-1.5 text-muted-foreground hover:text-foreground">→</button>

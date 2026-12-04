@@ -7,6 +7,18 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-04-new-designs',
+    date: '2026-12-04',
+    title: 'Mint redesigned, plus Vault, Sky and Bloom',
+    items: [
+      'Mint is now a full design, not just new colours: a mint header with your balance and spending, a rounded sheet over it, blue icon tiles, target rings and a soft tab bar.',
+      'Vault: black and electric lime, with your month shown on a payment card and a floating dock.',
+      'Sky: bright banking blue, with a gradient header, a balance card floating over it and iOS-style tabs.',
+      'Bloom: playful pastels, with a bento summary, chunky clay cards and a bubbly tab bar.',
+      'Pick one in Settings → Appearance. Each comes in Light, Dark, or Auto, which follows your device.',
+    ],
+  },
+  {
     id: '2026-12-04-mint-style',
     date: '2026-12-04',
     title: 'New style: Mint',

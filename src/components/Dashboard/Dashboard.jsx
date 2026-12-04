@@ -16,6 +16,8 @@ import { useTheme } from '../../hooks/useTheme.js';
 import { chartTheme, withAlpha } from '../../lib/chartTheme.js';
 import { getUpcomingReminders, REMINDER_KIND_ICON } from '../../utils/reminders.js';
 import { CoachCard } from '../AI/CoachCard.jsx';
+import { DesignHero } from './DesignHero.jsx';
+import { ProgressRing } from '../ui/ring.jsx';
 
 Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip, Legend);
 
@@ -25,6 +27,9 @@ const NEEDS_YOU_DAYS = 3;
 export function Dashboard({ onNavigate, onQuickAdd }) {
   const { state } = useFinance();
   const { getMonthIncome, getMonthExpenses, getMonthTransactions, totalSaved, totalDebt } = useSelectors();
+  const { layout } = useTheme();
+  // Styles with their own layout show savings goals as rings (Sky keeps bars, like a bank app).
+  const goalRings = layout !== 'classic' && layout !== 'sky';
 
   const today = new Date();
   const thisMonth = monthISO(today);
@@ -172,7 +177,7 @@ export function Dashboard({ onNavigate, onQuickAdd }) {
               return (
                 <div key={t.id} className="flex items-center gap-3 py-2.5">
                   <div
-                    className="w-9 h-9 rounded-full flex items-center justify-center text-base shrink-0"
+                    className="icon-badge w-9 h-9 rounded-full flex items-center justify-center text-base shrink-0"
                     style={{ backgroundColor: withAlpha(cat.color, 0.16) }}
                   >
                     {cat.icon}
@@ -181,7 +186,7 @@ export function Dashboard({ onNavigate, onQuickAdd }) {
                     <div className="text-sm font-semibold text-foreground truncate">{t.name}</div>
                     <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground truncate">{fmt.dateShort(t.date)} · {t.category}</div>
                   </div>
-                  <span className={cn('text-sm font-semibold tabular-nums shrink-0', t.type === 'income' ? 'text-income' : 'text-foreground')}>
+                  <span className={cn('text-sm font-semibold tabular-nums shrink-0', t.type === 'income' ? 'amt-in text-income' : 'amt-out text-foreground')}>
                     {t.type === 'income' ? '+' : '−'}{fmt.currency(t.amount)}
                   </span>
                 </div>
@@ -197,6 +202,22 @@ export function Dashboard({ onNavigate, onQuickAdd }) {
 
   const goals = state.savingsGoals.length > 0 && (
     <Section label="Savings goals" action={{ label: 'All goals', onClick: () => onNavigate('savings') }}>
+      {goalRings ? (
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-2 gap-3">
+          {state.savingsGoals.slice(0, 4).map(g => {
+            const pct = g.targetAmount > 0 ? Math.min(100, ((g.currentAmount || 0) / g.targetAmount) * 100) : 0;
+            return (
+              <button key={g.id} onClick={() => onNavigate('savings')} className="goal-tile rounded-3xl p-4 flex flex-col items-center text-center gap-2 transition-transform active:scale-[0.98]">
+                <ProgressRing pct={pct} size={76} stroke={7} label={`${g.name}: ${fmt.percent(pct)}`}>
+                  <span className="text-xl">{g.icon}</span>
+                </ProgressRing>
+                <div className="text-sm font-semibold truncate max-w-full">{g.name}</div>
+                <div className="text-xs tabular-nums opacity-80">{fmt.percent(pct)} · {fmt.currency(g.currentAmount || 0)}</div>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
       <Card>
         <CardContent className="pt-5 space-y-5">
           {state.savingsGoals.slice(0, 3).map(g => {
@@ -232,12 +253,23 @@ export function Dashboard({ onNavigate, onQuickAdd }) {
           })}
         </CardContent>
       </Card>
+      )}
     </Section>
   );
+
+  const greeting = getGreeting();
+  const dateLabel = today.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  const monthName = today.toLocaleDateString('en-US', { month: 'long' });
 
   return (
     <div className="space-y-8 lg:space-y-10">
       {/* Greeting + this month (side by side from tablet landscape up) */}
+      {layout !== 'classic' ? (
+        <DesignHero
+          layout={layout} greeting={greeting} mood={mood} date={dateLabel} monthName={monthName}
+          income={monthIncome} expenses={monthExpenses} net={monthNet}
+        />
+      ) : (
       <div className="grid gap-6 lg:gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-end">
         <header className="flex items-end justify-between gap-4">
           <div>
@@ -250,8 +282,9 @@ export function Dashboard({ onNavigate, onQuickAdd }) {
             </h1>
           </div>
         </header>
-        <MonthBalance income={monthIncome} expenses={monthExpenses} net={monthNet} monthName={today.toLocaleDateString('en-US', { month: 'long' })} />
+        <MonthBalance income={monthIncome} expenses={monthExpenses} net={monthNet} monthName={monthName} />
       </div>
+      )}
 
       {!hasAnyData && (
         <Card className="needs-you">

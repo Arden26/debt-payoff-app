@@ -5,8 +5,12 @@ import { SavingsGoalForm } from '../Shared/SavingsGoalForm.jsx';
 import { EmptyState } from '../Shared/EmptyState.jsx';
 import { PageHeader, StatTile } from '../ui/layout.jsx';
 import { fmt, daysUntil } from '../../utils/formatters.js';
+import { useTheme } from '../../hooks/useTheme.js';
+import { ProgressRing } from '../ui/ring.jsx';
 
 export function SavingsView() {
+  const { layout } = useTheme();
+  const rings = layout !== 'classic' && layout !== 'sky';
   const { state, dispatch } = useFinance();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -73,7 +77,7 @@ export function SavingsView() {
                 {/* Header */}
                 <div className="flex items-start justify-between mb-3">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-10 h-10 rounded-2xl flex items-center justify-center text-xl" style={{ backgroundColor: goal.color + '20' }}>
+                    <div className="icon-badge w-10 h-10 rounded-2xl flex items-center justify-center text-xl" style={{ backgroundColor: goal.color + '20' }}>
                       {goal.icon}
                     </div>
                     <div>
@@ -89,7 +93,19 @@ export function SavingsView() {
                   </div>
                 </div>
 
-                {/* Progress */}
+                {/* Progress: a ring in styles with their own layout, a bar otherwise */}
+                {rings ? (
+                  <div className="mb-3 flex items-center gap-4">
+                    <ProgressRing pct={pct} size={84} stroke={8} label={`${fmt.percent(pct)} saved`}>
+                      <span className="text-sm font-bold tabular-nums">{fmt.percent(pct)}</span>
+                    </ProgressRing>
+                    <div className="min-w-0">
+                      <div className="font-display text-2xl tabular-nums">{fmt.currency(current)}</div>
+                      <div className="text-xs text-muted-foreground">of {fmt.currency(goal.targetAmount)}</div>
+                      <div className="text-xs text-muted-foreground mt-1">{isComplete ? 'Complete!' : `${fmt.currency(remaining)} to go`}</div>
+                    </div>
+                  </div>
+                ) : (
                 <div className="mb-3">
                   <div className="flex justify-between text-sm mb-1.5">
                     <span className="font-bold text-slate-800">{fmt.currency(current)}</span>
@@ -106,6 +122,8 @@ export function SavingsView() {
                     <span>{isComplete ? 'Complete!' : `${fmt.currency(remaining)} to go`}</span>
                   </div>
                 </div>
+
+                )}
 
                 {/* Deadline */}
                 <div className="text-xs text-slate-400 mb-3">

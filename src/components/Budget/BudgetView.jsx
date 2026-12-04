@@ -5,11 +5,13 @@ import { PageHeader, StatTile, MonthStepper } from '../ui/layout.jsx';
 import { effectiveBudgetLimit } from '../../utils/debtLink.js';
 import { suggestLimits } from '../../utils/limitSuggest.js';
 import { LimitSuggestions } from './LimitSuggestions.jsx';
+import { useTheme } from '../../hooks/useTheme.js';
 
 export function BudgetView() {
   const { state, dispatch } = useFinance();
   const [month, setMonth] = useState(monthISO(new Date()));
   const [editingLimit, setEditingLimit] = useState(null); // { name, limit }
+  const { layout } = useTheme();
 
   const changeMonth = (dir) => {
     const [y, m] = month.split('-').map(Number);
@@ -99,6 +101,22 @@ export function BudgetView() {
         </div>
       )}
 
+      {/* Styles with their own layout open with a grid of category tiles (tap to jump to one). */}
+      {layout !== 'classic' && (
+        <div className="cat-tiles grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+          {categories.map((cat) => (
+            <button
+              key={cat.name}
+              onClick={() => document.getElementById(`cat-${cat.name}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+              className="cat-tile flex flex-col items-center gap-1.5 min-w-0"
+            >
+              <span className="cat-tile-icon w-full aspect-square max-w-[88px] rounded-[1.6rem] flex items-center justify-center text-3xl">{cat.icon}</span>
+              <span className="text-xs font-medium text-foreground truncate max-w-full">{cat.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       <LimitSuggestions suggestions={suggestions} />
 
       {/* Categories */}
@@ -113,9 +131,9 @@ export function BudgetView() {
           const editing = editingLimit?.name === cat.name;
 
           return (
-            <div key={cat.name} className={`card px-4 py-3.5 flex flex-col gap-2.5 ${isOver ? 'needs-you' : ''}`}>
+            <div key={cat.name} id={`cat-${cat.name}`} className={`card px-4 py-3.5 flex flex-col gap-2.5 ${isOver ? 'needs-you' : ''}`}>
               <div className="flex items-center gap-2.5">
-                <span className="w-8 h-8 rounded-full flex items-center justify-center text-base shrink-0" style={{ backgroundColor: `${cat.color}29` }}>{cat.icon}</span>
+                <span className="icon-badge w-8 h-8 rounded-full flex items-center justify-center text-base shrink-0" style={{ backgroundColor: `${cat.color}29` }}>{cat.icon}</span>
                 <span className="text-sm font-semibold text-foreground flex-1 min-w-0 truncate">{cat.name}</span>
                 {!editing && (
                   <span className={`font-display text-xl leading-none tabular-nums shrink-0 ${isOver ? 'text-attention' : hasSpending ? 'text-foreground' : 'text-muted-foreground'}`}>
