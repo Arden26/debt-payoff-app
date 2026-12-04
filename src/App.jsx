@@ -32,6 +32,8 @@ import { Budget as AuraBudget } from './aura/Budget.jsx';
 import { DebtHero } from './aura/DebtHero.jsx';
 import { AddSheet } from './aura/common.jsx';
 import { useAuraModel } from './aura/model.js';
+import { EnvelopeShell } from './envelope/EnvelopeShell.jsx';
+import { Today as EnvToday, Budget as EnvBudget, DebtHero as EnvDebtHero } from './envelope/Envelope.jsx';
 import { TideShell } from './tide/TideShell.jsx';
 import { Today as TideToday, Budget as TideBudget, DebtHero as TideDebtHero } from './tide/Tide.jsx';
 
@@ -204,6 +206,9 @@ function AppShell() {
     window.location.hash = id === 'dashboard' ? '' : `/${id}`; // hashchange updates the page
   }
 
+  if (layout === 'envelope') {
+    return <EnvelopeApp page={page} navigate={navigate} quickAdd={quickAdd} setQuickAdd={setQuickAdd} views={views} />;
+  }
   if (layout === 'tide') {
     return <TideApp page={page} navigate={navigate} quickAdd={quickAdd} setQuickAdd={setQuickAdd} views={views} />;
   }
@@ -303,6 +308,33 @@ function TideApp({ page, navigate, quickAdd, setQuickAdd, views }) {
         </div>
       )}
     </TideShell>
+  );
+}
+
+/** The app in the Envelope style: the dark rail, the month in a sentence, envelopes you open. */
+function EnvelopeApp({ page, navigate, quickAdd, setQuickAdd, views }) {
+  const model = useAuraModel();
+  const view = page === 'dashboard' ? <EnvToday model={model} go={navigate} />
+    : page === 'budget' ? <EnvBudget />
+    : page === 'debt' ? <DebtView header={(openAdd) => <EnvDebtHero model={model} onAddDebt={openAdd} />} />
+    : views[page] ?? views.dashboard;
+  return (
+    <EnvelopeShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)}>
+      <SaveBanner />
+      <div key={page} className={`ev-view ev-view-${page}`}>{view}</div>
+      <WhatsNewOnUpdate />
+      <PaycheckPrompt />
+      {quickAdd && (
+        <div className="au">
+          <AddSheet
+            preset={typeof quickAdd === 'object' ? quickAdd : undefined}
+            onClose={() => setQuickAdd(false)}
+            onSaved={(t) => { if (t.type === 'income') offerSplit(Number(t.amount)); }}
+            savedText="In the envelope"
+          />
+        </div>
+      )}
+    </EnvelopeShell>
   );
 }
 

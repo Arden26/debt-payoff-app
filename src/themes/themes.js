@@ -26,6 +26,7 @@ const FONTS = {
   fredoka: "'Fredoka Variable', system-ui, sans-serif",
   nunito: "'Nunito Variable', system-ui, sans-serif",
   poppins: "'Poppins', system-ui, sans-serif",
+  bricolage: "'Bricolage Grotesque Variable', 'Inter Tight Variable', system-ui, sans-serif",
   system: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter Tight Variable', system-ui, sans-serif",
 };
 
@@ -331,6 +332,34 @@ export const THEMES = [
       backgroundImage: 'none',
       shadow: '0 1px 2px rgb(0 0 0 / 0.3)',
       shadowLg: '0 30px 70px -30px rgb(0 0 0 / 0.9)',
+    },
+  },
+  {
+    id: 'envelope',
+    name: 'Envelope',
+    layout: 'envelope',
+    description: 'Your money in five bold envelopes you can open. The month said in one big sentence, bills as tickets, buttons that press down.',
+    fonts: { display: FONTS.bricolage, sans: FONTS.bricolage, mono: FONTS.bricolage, hand: FONTS.bricolage },
+    shape: { radius: '1.25rem', pill: '0.9rem', border: '1px', displayWeight: 800, displayTracking: '-0.03em', eyebrowTracking: '0em' },
+    light: {
+      background: '#ECEDEF', foreground: '#15161A', card: '#FFFFFF', muted: '#E1E2E5', mutedForeground: '#565860',
+      border: '#DADBDF', input: '#BFC1C8', primary: '#15161A', primaryForeground: '#FFFFFF',
+      destructive: '#C92D10', destructiveForeground: '#FFFFFF', gold: '#8A5A00', heart: '#D4487E',
+      income: '#0A7A5A', expense: '#C2380F',
+      hues: { sage: '#2D4BFF', fern: '#0E9D76', gold: '#FFB21E', clay: '#F4472A', peach: '#F27A3A', plum: '#A98BFF' },
+      backgroundImage: 'none',
+      shadow: '0 2px 0 rgb(21 22 26 / 0.06)',
+      shadowLg: '0 24px 50px -24px rgb(21 22 26 / 0.45)',
+    },
+    dark: {
+      background: '#17181C', foreground: '#F3F2EE', card: '#24252B', muted: '#2E2F36', mutedForeground: '#A4A6AE',
+      border: '#34353D', input: '#4A4C56', primary: '#FFB21E', primaryForeground: '#1B1400',
+      destructive: '#FF6A4A', destructiveForeground: '#1B0500', gold: '#FFB21E', heart: '#FF8FB1',
+      income: '#3DD6A5', expense: '#FF8A5C',
+      hues: { sage: '#8196FF', fern: '#3DD6A5', gold: '#FFB21E', clay: '#FF6A4A', peach: '#FF9A6B', plum: '#B9A2FF' },
+      backgroundImage: 'none',
+      shadow: '0 1px 0 rgb(255 255 255 / 0.05) inset',
+      shadowLg: '0 24px 50px -24px rgb(0 0 0 / 0.9)',
     },
   },
 ];
