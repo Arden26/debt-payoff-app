@@ -7,6 +7,15 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-04-icon',
+    date: '2026-12-04',
+    title: 'A new app icon',
+    items: [
+      'FinanceOS has a new icon to match Aura: a line of light on deep indigo that dips and then climbs. The coins are gone.',
+      'It is on your home screen, your browser tab and at the top of the app. If your home screen still shows the old one, remove the app from it and add it again.',
+    ],
+  },
+  {
     id: '2026-12-04-aura',
     date: '2026-12-04',
     title: 'A new look: Aura',

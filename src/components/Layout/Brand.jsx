@@ -1,21 +1,16 @@
 import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../../hooks/useTheme.js';
 import { cn } from '../../lib/utils.js';
-import { markSvg } from '../../brand/mark.js';
+import { useId } from 'react';
+import { markSvg, ICON_GRID } from '../../brand/mark.js';
 
-// Theme colours, so the mark follows whichever style is active.
-const MARK = markSvg({
-  bottom: 'rgb(var(--sage-500))',
-  middle: 'rgb(var(--peach-400))',
-  top: 'rgb(var(--gold-500))',
-  spark: 'rgb(var(--gold-400))',
-});
-
-/** The mark: a neat, slightly hand-stacked pile of coins with a spark (see src/brand/mark.js). */
+/** The mark: Rise, a climbing line of light on an indigo tile (see src/brand/mark.js). Same in every style. */
 export function BrandMark({ className }) {
+  // ids must be unique per mark, or a hidden copy (e.g. the phone header on desktop) breaks the gradients
+  const id = `fm${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   return (
-    <svg viewBox="0 0 32 32" aria-hidden="true" className={cn('w-7 h-7 shrink-0', className)}>
-      <g dangerouslySetInnerHTML={{ __html: MARK }} />
+    <svg viewBox={`0 0 ${ICON_GRID} ${ICON_GRID}`} aria-hidden="true" className={cn('brand-mark w-7 h-7 shrink-0', className)}>
+      <g dangerouslySetInnerHTML={{ __html: markSvg({ id }) }} />
     </svg>
   );
 }
