@@ -11,7 +11,8 @@ import { analyzeFinances } from './smartStrategy.js';
 export function debtBudget(settings, debts) {
   const mins = (debts || [])
     .filter((d) => parseFloat(d.balance) > 0)
-    .reduce((s, d) => s + (parseFloat(d.minPayment) || 0), 0);
+    // A minimum is never more than what's left (a pay-in-4 plan with one payment to go).
+    .reduce((s, d) => s + Math.min(parseFloat(d.minPayment) || 0, parseFloat(d.balance) || 0), 0);
   return mins + (parseFloat(settings?.extraDebtPayment) || 0);
 }
 

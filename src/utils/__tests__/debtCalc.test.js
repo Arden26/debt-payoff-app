@@ -18,7 +18,14 @@ describe('simulatePayoff basics', () => {
     expect(simulatePayoff([], 500, STRATEGIES.SNOWBALL)).toBeNull();
     expect(simulatePayoff(null, 500, STRATEGIES.SNOWBALL)).toBeNull();
     expect(simulatePayoff([debt('a', 0, 10, 50)], 500, STRATEGIES.SNOWBALL)).toBeNull();
-    expect(simulatePayoff([debt('a', 100, 10, 0)], 500, STRATEGIES.SNOWBALL)).toBeNull();
+    expect(simulatePayoff([debt('a', 100, 10, 0)], 0, STRATEGIES.SNOWBALL)).toBeNull();
+  });
+
+  it('keeps a debt with no minimum in the plan and pays it with the extra money', () => {
+    const r = simulatePayoff([debt('a', 300, 0, 100), debt('b', 200, 22, 0)], 150, STRATEGIES.AVALANCHE);
+    expect(r).not.toBeNull();
+    expect(r.debtPayoffOrder.map((d) => d.id).sort()).toEqual(['a', 'b']);
+    expect(r.months[0].balances.b).toBeLessThan(200);
   });
 
   it('zero-interest debt pays off in balance / payment months with no interest', () => {

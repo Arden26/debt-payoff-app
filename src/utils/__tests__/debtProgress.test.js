@@ -66,7 +66,9 @@ describe('debt plan and progress', () => {
     const history = [{ month: '2026-12', total: 1250, byDebt: { a: 800, b: 450 } }];
     const p = debtProgress({ ...state, debtPlan: plan, debtHistory: history }, day('2027-01-10'));
     expect(p.chart[0]).toEqual({ month: '2026-12', plan: 1300, actual: 1250 });
-    expect(p.chart[1]).toEqual({ month: '2027-01', plan: 1100, actual: 1500 });
+    // This month's plan point is where the plan expects you today (Jan 10), like the actual one.
+    expect(p.chart[1]).toEqual({ month: '2027-01', plan: p.expected, actual: 1500 });
+    expect(p.expected).toBeGreaterThan(1100);
     expect(p.chart[2].actual).toBeNull();
   });
 
