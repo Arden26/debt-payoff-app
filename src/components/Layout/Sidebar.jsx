@@ -150,13 +150,14 @@ export function Sidebar({ current, onChange, onQuickAdd }) {
       key={id}
       onClick={() => onChange(id)}
       aria-current={current === id ? 'page' : undefined}
+      aria-label={label}
       className={cn(
-        'flex-1 flex flex-col items-center gap-1 pt-2.5 pb-2 px-1 transition-colors min-h-[56px] justify-center',
+        'nav-item flex-1 flex flex-col items-center gap-1 pt-2.5 pb-2 px-1 transition-colors min-h-[56px] justify-center',
         current === id ? 'text-foreground' : 'text-muted-foreground/80'
       )}
     >
-      <Icon className="w-[18px] h-[18px]" strokeWidth={current === id ? 2.2 : 1.8} />
-      <span className={cn('text-[10px] leading-none', current === id ? 'font-semibold' : 'font-medium')}>{label}</span>
+      <span className="nav-icon flex items-center justify-center"><Icon className="w-[18px] h-[18px]" strokeWidth={current === id ? 2.2 : 1.8} /></span>
+      <span className={cn('nav-label text-[10px] leading-none', current === id ? 'font-semibold' : 'font-medium')}>{label}</span>
     </button>
   );
 
@@ -164,7 +165,7 @@ export function Sidebar({ current, onChange, onQuickAdd }) {
     <>
       {/* ── Sidebar: icon rail on tablets (md), full on laptops (lg+) ── */}
       <aside
-        className="hidden md:flex flex-col w-[84px] lg:w-60 bg-card/40 backdrop-blur border-r border-border shrink-0 h-screen sticky top-0"
+        className="app-sidebar hidden md:flex flex-col w-[84px] lg:w-60 bg-card/40 backdrop-blur border-r border-border shrink-0 h-screen sticky top-0"
         style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
       >
         <div className="flex flex-col lg:flex-row items-center lg:justify-between gap-3 px-3 lg:px-5 pt-6 pb-5">
@@ -179,7 +180,7 @@ export function Sidebar({ current, onChange, onQuickAdd }) {
             <RailItem key={id} id={id} label={label} Icon={Icon} current={current} onChange={onChange} />
           ))}
           <div className="pt-4 flex justify-center lg:block lg:px-1">
-            <Button className="hidden lg:flex w-full" onClick={onQuickAdd}>
+            <Button className="rail-add hidden lg:flex w-full" onClick={onQuickAdd}>
               <Plus className="w-4 h-4" /> Add transaction
             </Button>
             <button
@@ -204,7 +205,7 @@ export function Sidebar({ current, onChange, onQuickAdd }) {
 
       {/* ── Phone top bar ───────────────────────────────────────── */}
       <header
-        className="md:hidden fixed top-0 inset-x-0 z-40 bg-background/80 backdrop-blur-md border-b border-border/60"
+        className="app-topbar md:hidden fixed top-0 inset-x-0 z-40 bg-background/80 backdrop-blur-md border-b border-border/60"
         style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
       >
         <div className="flex items-center justify-between h-14 px-4">
@@ -227,14 +228,14 @@ export function Sidebar({ current, onChange, onQuickAdd }) {
       </header>
 
       {/* ── Mobile bottom nav ────────────────────────────────────── */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-card/90 backdrop-blur-md border-t border-border">
-        <div className="flex items-stretch" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+      <nav className="app-bottomnav md:hidden fixed bottom-0 left-0 right-0 z-40 bg-card/90 backdrop-blur-md border-t border-border">
+        <div className="app-bottomnav-inner flex items-stretch" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
           {BOTTOM_LEFT.map(bottomItem)}
           <div className="flex-1 flex justify-center">
             <button
               onClick={onQuickAdd}
               aria-label="Add transaction"
-              className="-mt-5 w-14 h-14 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg shadow-primary/30 ring-4 ring-background active:scale-95 transition-transform"
+              className="nav-add -mt-5 w-14 h-14 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg shadow-primary/30 ring-4 ring-background active:scale-95 transition-transform"
             >
               <Plus className="w-6 h-6" strokeWidth={2.2} />
             </button>
@@ -293,7 +294,7 @@ function RailItem({ id, label, Icon, current, onChange }) {
       aria-current={active ? 'page' : undefined}
       title={label}
       className={cn(
-        'w-full flex flex-col lg:flex-row items-center gap-1 lg:gap-3 px-1 lg:px-3 py-2 lg:py-2.5 rounded-xl lg:rounded-full transition-all',
+        'rail-item w-full flex flex-col lg:flex-row items-center gap-1 lg:gap-3 px-1 lg:px-3 py-2 lg:py-2.5 rounded-xl lg:rounded-full transition-all',
         active
           ? 'bg-foreground/[0.07] text-foreground font-semibold'
           : 'text-muted-foreground font-medium hover:bg-accent/60 hover:text-foreground'

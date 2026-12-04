@@ -30,8 +30,17 @@
 @import '@fontsource-variable/sora/wght.css';
 
 /* Mint */
-@import '@fontsource-variable/league-spartan/wght.css';
 @import '@fontsource/poppins/latin-400.css';
 @import '@fontsource/poppins/latin-500.css';
 @import '@fontsource/poppins/latin-600.css';
 @import '@fontsource/poppins/latin-700.css';
+
+/* Vault */
+@import '@fontsource-variable/outfit/wght.css';
+
+/* Sky */
+@import '@fontsource-variable/dm-sans/wght.css';
+
+/* Bloom */
+@import '@fontsource-variable/fredoka/wght.css';
+@import '@fontsource-variable/nunito/wght.css';

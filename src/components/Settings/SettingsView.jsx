@@ -44,7 +44,7 @@ export function SettingsView() {
           </div>
         </div>
 
-        <div role="radiogroup" aria-label="Light or dark" className="inline-flex rounded-full border border-border bg-card/60 p-1 gap-1">
+        <div role="radiogroup" aria-label="Light or dark" className="seg inline-flex rounded-full border border-border bg-card/60 p-1 gap-1">
           {MODES.map(({ id, label, Icon }) => (
             <button
               key={id}
@@ -52,7 +52,7 @@ export function SettingsView() {
               aria-checked={mode === id}
               onClick={() => setMode(id)}
               className={cn(
-                'flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm transition-colors',
+                'seg-item flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm transition-colors',
                 mode === id ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'
               )}
             >
@@ -136,7 +136,7 @@ function StyleCard({ theme, selected, onSelect }) {
         style={{ backgroundImage: 'var(--bg-image)' }}
       >
         <div className="p-3.5 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="preview-band flex items-center justify-between -mx-1.5 -mt-1.5 px-1.5 py-1.5">
             <div className="flex items-center gap-1.5">
               <BrandMark className="w-5 h-5" />
               <span className="font-display text-[15px] leading-none">

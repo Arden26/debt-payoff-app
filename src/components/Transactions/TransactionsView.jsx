@@ -116,7 +116,7 @@ export function TransactionsView() {
         }
       />
 
-      <div role="tablist" aria-label="Activity view" className="inline-flex rounded-full border border-border bg-card/60 p-1 gap-1">
+      <div role="tablist" aria-label="Activity view" className="seg inline-flex rounded-full border border-border bg-card/60 p-1 gap-1">
         {[['list', 'Transactions'], ['review', 'To review']].map(([id, label]) => (
           <button
             key={id}
@@ -124,7 +124,7 @@ export function TransactionsView() {
             aria-selected={view === id}
             onClick={() => setView(id)}
             className={cn(
-              'flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm transition-colors',
+              'seg-item flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm transition-colors',
               view === id ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'
             )}
           >
@@ -184,7 +184,7 @@ export function TransactionsView() {
           {grouped.map(([date, txs]) => (
             <div key={date}>
               <div className="eyebrow mb-2 px-1">{fmt.date(date)}</div>
-              <div className="card divide-y divide-slate-50">
+              <div className="card tx-group divide-y divide-slate-50">
                 {txs.map((t) => {
                   const cat = getCategoryConfig(t.category, t.type);
                   const extra = bankSummary(t, accounts);
@@ -200,7 +200,7 @@ export function TransactionsView() {
                   return (
                     <div key={t.id}>
                     <div className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50/60 group transition-colors">
-                      <div className="w-9 h-9 rounded-xl flex items-center justify-center text-lg flex-shrink-0" style={{ backgroundColor: cat.color + '20' }}>
+                      <div className="icon-badge w-9 h-9 rounded-xl flex items-center justify-center text-lg flex-shrink-0" style={{ backgroundColor: cat.color + '20' }}>
                         {cat.icon}
                       </div>
                       {details.length > 0 ? (
@@ -223,7 +223,7 @@ export function TransactionsView() {
                           <div className="text-xs text-slate-400 truncate">{subtitle}</div>
                         </div>
                       )}
-                      <span className={cn('text-sm font-semibold', t.type === 'income' ? 'text-emerald-600' : 'text-slate-700', status && !status.counted && 'line-through opacity-60')}>
+                      <span className={cn('text-sm font-semibold', t.type === 'income' ? 'amt-in text-emerald-600' : 'amt-out text-slate-700', status && !status.counted && 'line-through opacity-60')}>
                         {t.type === 'income' ? '+' : '−'}{fmt.currency(t.amount)}
                       </span>
                       <div className="flex gap-1 opacity-100 can-hover:opacity-0 can-hover:group-hover:opacity-100 can-hover:focus-within:opacity-100 transition-opacity ml-1">
