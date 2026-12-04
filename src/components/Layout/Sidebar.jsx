@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useNavIndicator } from '../../lib/motion.js';
+import { useSwipeToClose } from '../../lib/native.js';
 import { useTheme } from '../../hooks/useTheme.js';
 import {
   Home, ArrowUpDown, PieChart, PiggyBank,
@@ -138,6 +139,7 @@ export function DataPanel({ onClose, full = false }) {
 // ── Main Sidebar export ───────────────────────────────────────────────────────
 export function Sidebar({ current, onChange, onQuickAdd }) {
   const [moreOpen, setMoreOpen] = useState(false);
+  const moreSheetRef = useSwipeToClose(() => setMoreOpen(false), { enabled: moreOpen });
   const { dbStatus } = useFinance();
 
   const isMoreActive = SECONDARY_NAV.some(n => n.id === current);
@@ -255,7 +257,7 @@ export function Sidebar({ current, onChange, onQuickAdd }) {
 
       {/* ── "More" bottom sheet (mobile) ─────────────────────────── */}
       <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
-        <SheetContent side="bottom" title="More options">
+        <SheetContent ref={moreSheetRef} side="bottom" title="More options">
           <SheetHeader>
             <SheetTitle>More</SheetTitle>
           </SheetHeader>

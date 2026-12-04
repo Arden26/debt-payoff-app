@@ -5,6 +5,7 @@ import {
 import { BrandMark } from '../components/Layout/Brand.jsx';
 import { useTheme } from '../hooks/useTheme.js';
 import { useFinance } from '../context/FinanceContext.jsx';
+import { useSwipeToClose } from '../lib/native.js';
 import './aura.css';
 import './sheet.css';
 import './aura-app.css';
@@ -36,6 +37,7 @@ export function AuraShell({ page, onNavigate, onAdd, tone = 'ok', children }) {
   const tabsRef = useRef(null);
   const [ink, setInk] = useState(null);
   const inMore = MORE.some((m) => m.id === page);
+  const moreRef = useSwipeToClose(() => setMore(false), { enabled: more });
 
   // The highlight slides to the current tab, whatever its width.
   useLayoutEffect(() => {
@@ -90,7 +92,7 @@ export function AuraShell({ page, onNavigate, onAdd, tone = 'ok', children }) {
 
       {more && (
         <div className="au au-more-scrim" onClick={() => setMore(false)}>
-          <div className="au-more" role="dialog" aria-label="More pages" onClick={(e) => e.stopPropagation()}>
+          <div ref={moreRef} className="au-more" role="dialog" aria-label="More pages" onClick={(e) => e.stopPropagation()}>
             <div className="au-more-head"><span>More</span><button onClick={() => setMore(false)} aria-label="Close"><X size={18} /></button></div>
             {MORE.map(({ id, label, desc, Icon }) => (
               <button key={id} className={page === id ? 'is-on' : ''} onClick={() => go(id)}>

@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useSwipeToClose } from '../lib/native.js';
 import {
   Sun, List, PieChart, Flag, PiggyBank, RefreshCw, Scale, Divide, Settings2, ChevronRight, X,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ export const SYNC = { connected: 'Synced', connecting: 'Syncing', too_large: 'No
 
 /** A bottom sheet listing the pages that don't fit in the tab bar. Styled by the --ad-* variables. */
 export function MoreSheet({ page, onGo, onClose }) {
+  const sheetRef = useSwipeToClose(onClose);
   useEffect(() => {
     const on = (e) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', on);
@@ -28,7 +30,7 @@ export function MoreSheet({ page, onGo, onClose }) {
   }, [onClose]);
   return (
     <div className="au mr-scrim" onClick={onClose}>
-      <div className="mr-sheet" role="dialog" aria-label="More pages" onClick={(e) => e.stopPropagation()}>
+      <div ref={sheetRef} className="mr-sheet" role="dialog" aria-label="More pages" onClick={(e) => e.stopPropagation()}>
         <div className="mr-head"><span>More</span><button onClick={onClose} aria-label="Close"><X size={18} /></button></div>
         {MORE.map(({ id, label, desc, Icon }) => (
           <button key={id} className={`mr-item${page === id ? ' is-on' : ''}`} onClick={() => onGo(id)}>

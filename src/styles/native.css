@@ -1,0 +1,107 @@
+/*
+ * Feel like an iPhone app, in every style. The JavaScript half is lib/native.js, which sets
+ * html.touch (a finger is the pointer), html.standalone (opened from the home screen),
+ * html.kb-open (the on-screen keyboard is up) and --kb (its height).
+ * This file is imported after Tailwind so it wins over utility classes where it has to.
+ */
+
+/* ── No zoom, no rubber-banding, no grey tap flashes ─────────────────────────────────────── */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* Taps fire at once and a double tap never zooms; scrolling and panning still work. */
+  touch-action: manipulation;
+  /* The page doesn't bounce past its ends or pull the whole app around. */
+  overscroll-behavior: none;
+}
+body { overscroll-behavior-y: none; }
+*, *::before, *::after { -webkit-tap-highlight-color: transparent; }
+
+/*
+ * Safari zooms into any field whose text is smaller than 16px when you tap it. On touch screens
+ * every field is at least 16px (the bigger amount fields keep their own size).
+ */
+@media (pointer: coarse) {
+  :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], [type='button'], [type='submit'], [type='reset'], [type='image']), select, textarea):not(.ev-limit input) {
+    font-size: 16px !important;
+  }
+  /* The add sheet's "another date" field, a little wider for the bigger text. */
+  .ad-date input { width: 134px; }
+}
+
+/* Scrolling areas inside the app (sheets, lists, chip rows) keep the scroll to themselves. */
+[role='dialog'], [role='dialog'] *, .ad-body, .ad-chips { overscroll-behavior: contain; }
+
+/* ── Controls behave like controls, not text ─────────────────────────────────────────────── */
+html.touch :is(button, a, label, nav, header, [role='button'], [role='tab'], [role='switch'], [role='menuitem'], .eyebrow, .label, .seg-item, .tab, summary),
+html.touch :is(img, svg, canvas) {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+html.touch :is(img, svg) { -webkit-user-drag: none; }
+/* Opened from the home screen it's an app: nothing selects on a long press except what you type. */
+html.standalone body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html.standalone :is(input, textarea, [contenteditable='true'], .selectable, .selectable *) {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+/* ── Press feedback: the instant dim of an iOS control ───────────────────────────────────── */
+@media (hover: none) {
+  :is(button, a[href], [role='button'], [role='tab'], summary, label:has(> input[type='checkbox'])):not(:disabled, [aria-disabled='true']):active {
+    opacity: 0.6;
+  }
+}
+
+/*
+ * 44pt tap targets. Small controls (icon buttons, chips, text links) keep their look; on a touch
+ * screen an invisible pad around them takes the tap. :where() keeps this at zero specificity,
+ * so a control that is already positioned keeps its own position.
+ */
+@media (pointer: coarse) {
+  :where(button, a[href], [role='button'], [role='tab'], [role='switch'], summary) { position: relative; }
+  :where(button, a[href], [role='button'], [role='tab'], [role='switch'], summary)::after {
+    content: '';
+    position: absolute;
+    top: min(0px, calc(50% - 22px));
+    bottom: min(0px, calc(50% - 22px));
+    left: min(0px, calc(50% - 22px));
+    right: min(0px, calc(50% - 22px));
+  }
+}
+
+/* ── The keyboard ─────────────────────────────────────────────────────────────────────────── */
+/* Tab bars and docks step aside while you type, like a native app's toolbar. */
+html.kb-open :is(.app-bottomnav, .au-top, .td-dock, .ev-rail-wrap) {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+/* Bottom sheets ride on top of the keyboard instead of hiding behind it. */
+html.kb-open :is(.ad-scrim, .mr-scrim, .au-more-scrim, .ev-limit-scrim, .sheet-scrim) { padding-bottom: var(--kb, 0px); }
+html.kb-open .ad-sheet { max-height: calc(100dvh - var(--kb, 0px) - 12px); }
+
+/* ── Shared bottom sheet (Shared/Modal) ───────────────────────────────────────────────────── */
+.sheet-panel { max-height: calc(92dvh - var(--kb, 0px)); }
+.sheet-grab { display: none; }
+@media (max-width: 639px) {
+  .sheet-panel {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-bottom-width: 0;
+    border-radius: 1.5rem 1.5rem 0 0;
+    animation: sheet-rise .42s cubic-bezier(.32, .72, 0, 1) both;
+  }
+  .sheet-scrim.is-closing .sheet-panel { animation: sheet-rise .24s cubic-bezier(.4, 0, 1, 1) reverse both; }
+  .sheet-grab { display: block; width: 38px; height: 5px; margin: 8px auto -4px; border-radius: 99px; background: rgb(var(--muted-foreground) / 0.3); flex: none; }
+  html.kb-open .sheet-panel { padding-bottom: 0; }
+}
+.sheet-backdrop { animation: sheet-fade .25s ease both; }
+.sheet-scrim.is-closing .sheet-backdrop { animation: sheet-fade .22s ease reverse both; }
+@keyframes sheet-rise { from { transform: translate3d(0, 100%, 0); } to { transform: none; } }
+@keyframes sheet-fade { from { opacity: 0; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-panel, .sheet-backdrop { animation: none !important; }
+}

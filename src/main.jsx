@@ -4,6 +4,8 @@ import { registerSW } from 'virtual:pwa-register';
 import App from './App.jsx';
 import { applyTheme } from './hooks/useTheme.js';
 import './index.css';
+import './styles/native.css';
+import { installNative } from './lib/native.js';
 
 // The service worker serves the cached app shell first, so a new deploy would otherwise only
 // appear on the *second* load — and an installed PWA can stay resumed for days. With
@@ -23,6 +25,9 @@ registerSW({
 
 // Sync <html> and the browser chrome colour with the saved appearance.
 applyTheme();
+
+// Behave like an iPhone app: no zooming, keyboard-aware sheets, haptic taps (lib/native.js).
+installNative();
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
