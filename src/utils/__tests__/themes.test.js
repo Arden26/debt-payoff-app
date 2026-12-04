@@ -19,6 +19,12 @@ describe('themes', () => {
     for (const t of THEMES) expect(html).toContain(`'${t.id}'`);
   });
 
+  it('index.html knows which styles have their own layout', () => {
+    const html = readFileSync(resolve(__dirname, '../../../index.html'), 'utf8');
+    const listed = html.match(/\[('[a-z]+'(?:, '[a-z]+')*)\]\.indexOf\(style\) !== -1 \? style/)[1].replace(/'/g, '').split(', ');
+    expect(listed.sort()).toEqual(THEMES.filter((t) => t.layout && t.layout !== 'classic').map((t) => t.id).sort());
+  });
+
   for (const theme of THEMES) {
     describe(theme.name, () => {
       it('defines every font, shape value, colour and hue for both modes', () => {

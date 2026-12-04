@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { useTheme } from './hooks/useTheme.js';
+import { useReveal, useScrolledFlag, reducedMotion } from './lib/motion.js';
 import { Loader2, ArrowRight, ShieldCheck } from 'lucide-react';
 import { FinanceProvider } from './context/FinanceContext.jsx';
 import { useFinance } from './context/FinanceContext.jsx';
@@ -156,9 +159,22 @@ function AppShell() {
   const [page, setPage] = useState(pageFromHash);
   const [quickAdd, setQuickAdd] = useState(false);
   const { dispatch } = useFinance();
+  const { layout } = useTheme();
+  const designed = layout !== 'classic';
+  const pageRef = useRef(null);
+  useReveal(pageRef, page, designed);
+  useScrolledFlag();
 
   useEffect(() => {
-    const onHash = () => { setPage(pageFromHash()); window.scrollTo({ top: 0 }); };
+    const onHash = () => {
+      const go = () => { setPage(pageFromHash()); window.scrollTo({ top: 0 }); };
+      // Styles with their own layout morph between pages (the header band reshapes, the
+      // content slides) where the browser supports view transitions.
+      if (document.documentElement.dataset.theme && document.startViewTransition && !reducedMotion()
+        && document.documentElement.dataset.layout !== 'classic') {
+        document.startViewTransition(() => flushSync(go));
+      } else go();
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -186,7 +202,7 @@ function AppShell() {
       <main
         className="app-main flex-1 min-w-0 pb-28 md:pb-0 pt-[calc(3.5rem+env(safe-area-inset-top,0px))] md:pt-0"
       >
-        <div className="app-page max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 lg:py-10">
+        <div ref={pageRef} className="app-page max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 lg:py-10">
           <SaveBanner />
           <div key={page} className="animate-fade-in">
             {views[page] ?? views.dashboard}
