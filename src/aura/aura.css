@@ -61,12 +61,12 @@ html[data-theme='aura']:not(.dark) {
 .au-app[data-tone='debt'] { --a1: #8C6BFF; --a2: #38C8FF; }
 .au-app[data-tone='empty'] { --a1: #7B6BFF; --a2: #4C8DFF; }
 
-.au .ad-sheet { box-shadow: 0 0 0 1px var(--au-edge) inset, 0 -30px 80px -30px color-mix(in srgb, var(--ad-accent) 45%, transparent); }
-.au .ad-key { font-weight: 300; font-size: 28px; }
-.au .ad-save { background: linear-gradient(100deg, #7B6BFF, #38C8FF); color: #fff; }
-.au .ad-sheet[data-type='income'] .ad-save { background: linear-gradient(100deg, #1FB98C, #38C8FF); }
-.au .ad-done { background: linear-gradient(140deg, #7B6BFF, #38C8FF); color: #fff; }
-.au .ad-amount { letter-spacing: -0.05em; }
+html[data-theme='aura'] .au .ad-sheet { box-shadow: 0 0 0 1px var(--au-edge) inset, 0 -30px 80px -30px color-mix(in srgb, var(--ad-accent) 45%, transparent); }
+html[data-theme='aura'] .au .ad-key { font-weight: 300; font-size: 28px; }
+html[data-theme='aura'] .au .ad-save { background: linear-gradient(100deg, #7B6BFF, #38C8FF); color: #fff; }
+html[data-theme='aura'] .au .ad-sheet[data-type='income'] .ad-save { background: linear-gradient(100deg, #1FB98C, #38C8FF); }
+html[data-theme='aura'] .au .ad-done { background: linear-gradient(140deg, #7B6BFF, #38C8FF); color: #fff; }
+html[data-theme='aura'] .au .ad-amount { letter-spacing: -0.05em; }
 
 /* ── Frame ─────────────────────────────────────────────────────────────────── */
 .au-app { position: relative; min-height: 100vh; min-height: 100dvh; isolation: isolate; overflow-x: clip; }
@@ -372,3 +372,5 @@ html[data-theme='aura']:not(.dark) .au-debts i { box-shadow: none; }
   .au .au-add { width: 54px; height: 54px; }
   .au-main { padding-left: 14px; padding-right: 14px; }
 }
+.au-limit label { min-width: 0; }
+.au .au-limit input { width: 0; }

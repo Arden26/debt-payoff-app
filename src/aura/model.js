@@ -16,7 +16,19 @@ import { findCategoryFixes } from '../utils/categorySuggest.js';
  * disagree with the real pages.
  */
 
+import { buildIncomePlan, SPEND_GROUP } from '../utils/incomePlan.js';
+
 const num = (v) => parseFloat(v) || 0;
+
+/** The five envelopes a paycheck is split into (used by the Envelope style). */
+export const GROUPS = [
+  { id: 'bills', label: 'Bills' },
+  { id: 'everyday', label: 'Day-to-day' },
+  { id: 'shopping', label: 'Shopping' },
+  { id: 'savings', label: 'Savings' },
+  { id: 'debt', label: 'Debt' },
+];
+export const groupOf = (category, type) => (type === 'income' ? 'savings' : category === 'Debt Payment' ? 'debt' : SPEND_GROUP[category] ?? 'everyday');
 
 /** $1,234 / −$1,234 with a real minus sign; cents only when asked. */
 export function money(n, { cents = false, sign = false } = {}) {
@@ -71,6 +83,7 @@ export function budgetOf(state, ym, now = new Date()) {
     const pct = c.limit > 0 ? (spent / c.limit) * 100 : null;
     return {
       ...c,
+      group: groupOf(c.name),
       spent,
       pct,
       left: c.limit > 0 ? c.limit - spent : null,
@@ -140,6 +153,22 @@ export function useAuraModel() {
     const budget = budgetOf(state, ym, now);
     const { cats, active, overCats } = budget;
 
+    // ── The five envelopes: what went into each against what the income plan gives it ──
+    const income = buildIncomePlan(state, { today: now });
+    const groups = GROUPS.map((g) => {
+      const mine = cats.filter((c) => c.group === g.id);
+      const spent = mine.reduce((sum, c) => sum + c.spent, 0);
+      const part = income.ready ? income.month.parts.find((x) => x.id === g.id) : null;
+      const planned = part ? part.amount : mine.reduce((sum, c) => sum + c.limit, 0);
+      return {
+        ...g, spent, planned,
+        pct: planned > 0 ? (spent / planned) * 100 : null,
+        over: planned > 0 && spent > planned + 0.005 && g.id !== 'debt' && g.id !== 'savings',
+        left: planned - spent,
+        top: mine.filter((c) => c.spent > 0).sort((a, b) => b.spent - a.spent).slice(0, 3),
+      };
+    });
+
     // ── Debt ──────────────────────────────────────────────────────────────────
     const activeDebts = state.debts.filter((d) => num(d.balance) > 0);
     const totalDebt = activeDebts.reduce((s, d) => s + num(d.balance), 0);
@@ -200,7 +229,7 @@ export function useAuraModel() {
         const cfg = getCategoryConfig(t.category, t.type);
         const yesterday = addDays(todayIso, -1);
         return {
-          id: t.id, name: t.name, amount: t.amount || 0, type: t.type, category: t.category,
+          id: t.id, name: t.name, amount: t.amount || 0, type: t.type, category: t.category, group: groupOf(t.category, t.type),
           icon: cfg.icon, color: cfg.color,
           when: t.date === todayIso ? 'Today' : t.date === yesterday ? 'Yesterday'
             : new Date(t.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
@@ -271,6 +300,7 @@ export function useAuraModel() {
       upcoming: upcoming.slice(0, 6), dueSoonTotal,
       needs,
       budget,
+      groups, planReady: income.ready, planLabel: income.ready ? income.plan.label : null,
       debt,
       recent,
       hasData: state.transactions.length > 0 || state.debts.length > 0,

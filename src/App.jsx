@@ -32,6 +32,10 @@ import { Budget as AuraBudget } from './aura/Budget.jsx';
 import { DebtHero } from './aura/DebtHero.jsx';
 import { AddSheet } from './aura/common.jsx';
 import { useAuraModel } from './aura/model.js';
+import { EnvelopeShell } from './envelope/EnvelopeShell.jsx';
+import { Today as EnvToday, Budget as EnvBudget, DebtHero as EnvDebtHero } from './envelope/Envelope.jsx';
+import { TideShell } from './tide/TideShell.jsx';
+import { Today as TideToday, Budget as TideBudget, DebtHero as TideDebtHero } from './tide/Tide.jsx';
 
 // ─── Sign-in screen ───────────────────────────────────────────────────────────
 
@@ -202,6 +206,12 @@ function AppShell() {
     window.location.hash = id === 'dashboard' ? '' : `/${id}`; // hashchange updates the page
   }
 
+  if (layout === 'envelope') {
+    return <EnvelopeApp page={page} navigate={navigate} quickAdd={quickAdd} setQuickAdd={setQuickAdd} views={views} />;
+  }
+  if (layout === 'tide') {
+    return <TideApp page={page} navigate={navigate} quickAdd={quickAdd} setQuickAdd={setQuickAdd} views={views} />;
+  }
   if (layout === 'aura') {
     return <AuraApp page={page} navigate={navigate} quickAdd={quickAdd} setQuickAdd={setQuickAdd} views={views} />;
   }
@@ -267,6 +277,64 @@ function AuraApp({ page, navigate, quickAdd, setQuickAdd, views }) {
         </div>
       )}
     </AuraShell>
+  );
+}
+
+/** The app in the Tide style: glass frame, the water tank on Today, its own Budget and Debt top. */
+function TideApp({ page, navigate, quickAdd, setQuickAdd, views }) {
+  const model = useAuraModel();
+  const add = (preset) => setQuickAdd(preset && preset.type ? preset : true);
+  const status = page === 'dashboard' ? model.status
+    : page === 'budget' ? (model.budget.overCats.length ? 'over' : 'ok')
+    : 'ok';
+  const view = page === 'dashboard' ? <TideToday model={model} go={navigate} onAdd={add} />
+    : page === 'budget' ? <TideBudget />
+    : page === 'debt' ? <DebtView header={(openAdd) => <TideDebtHero model={model} onAddDebt={openAdd} />} />
+    : views[page] ?? views.dashboard;
+  return (
+    <TideShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)} status={status}>
+      <SaveBanner />
+      <div key={page} className={`td-view td-view-${page}`}>{view}</div>
+      <WhatsNewOnUpdate />
+      <PaycheckPrompt />
+      {quickAdd && (
+        <div className="au">
+          <AddSheet
+            preset={typeof quickAdd === 'object' ? quickAdd : undefined}
+            onClose={() => setQuickAdd(false)}
+            onSaved={(t) => { if (t.type === 'income') offerSplit(Number(t.amount)); }}
+            savedText="Logged"
+          />
+        </div>
+      )}
+    </TideShell>
+  );
+}
+
+/** The app in the Envelope style: the dark rail, the month in a sentence, envelopes you open. */
+function EnvelopeApp({ page, navigate, quickAdd, setQuickAdd, views }) {
+  const model = useAuraModel();
+  const view = page === 'dashboard' ? <EnvToday model={model} go={navigate} />
+    : page === 'budget' ? <EnvBudget />
+    : page === 'debt' ? <DebtView header={(openAdd) => <EnvDebtHero model={model} onAddDebt={openAdd} />} />
+    : views[page] ?? views.dashboard;
+  return (
+    <EnvelopeShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)}>
+      <SaveBanner />
+      <div key={page} className={`ev-view ev-view-${page}`}>{view}</div>
+      <WhatsNewOnUpdate />
+      <PaycheckPrompt />
+      {quickAdd && (
+        <div className="au">
+          <AddSheet
+            preset={typeof quickAdd === 'object' ? quickAdd : undefined}
+            onClose={() => setQuickAdd(false)}
+            onSaved={(t) => { if (t.type === 'income') offerSplit(Number(t.amount)); }}
+            savedText="In the envelope"
+          />
+        </div>
+      )}
+    </EnvelopeShell>
   );
 }
 

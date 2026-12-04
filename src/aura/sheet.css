@@ -156,3 +156,17 @@
 @media (prefers-reduced-motion: reduce) {
   .au *, .au *::before, .au *::after, .au-view, .au-ambient i { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* ── "More" sheet shared by Tide and Envelope (see More.jsx) ───────────────── */
+.mr-scrim { position: fixed; inset: 0; z-index: 40; background: var(--ad-scrim); animation: ad-fade .2s ease both; color-scheme: var(--ad-scheme, light); }
+.mr-sheet { position: absolute; left: 0; right: 0; bottom: 0; max-width: 520px; margin: 0 auto; display: grid; gap: 4px; padding: 10px 10px calc(14px + env(safe-area-inset-bottom, 0px)); border-radius: var(--ad-radius, 30px) var(--ad-radius, 30px) 0 0; background: var(--ad-bg); color: var(--ad-fg); box-shadow: var(--mr-shadow, 0 -20px 60px -20px rgb(0 0 0 / .4)); animation: ad-rise .4s cubic-bezier(.2, .9, .25, 1.05) both; }
+.mr-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px 6px 14px; font-size: 18px; font-weight: 700; }
+.au .mr-head button { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 99px; background: var(--ad-well); color: var(--ad-muted); }
+.au .mr-item { display: flex; align-items: center; gap: 14px; padding: 11px 14px; border-radius: 20px; transition: background .2s; }
+.au .mr-item:hover, .au .mr-item.is-on { background: var(--ad-well); }
+.mr-ico { flex: none; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 14px; background: var(--ad-well); color: var(--ad-muted); }
+.mr-item.is-on .mr-ico { background: var(--ad-accent); color: var(--ad-accent-fg); }
+.mr-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mr-text b { font-size: 15.5px; font-weight: 600; }
+.mr-text small { font-size: 13px; color: var(--ad-muted); }
+.mr-item > svg { flex: none; color: var(--ad-muted); opacity: .6; }

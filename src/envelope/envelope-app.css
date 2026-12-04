@@ -1,0 +1,80 @@
+/*
+ * Envelope for the pages that keep the app's shared components (Activity, Savings, Recurring,
+ * Afford, Split, Settings and the lower half of Debt). Scoped to the Envelope style.
+ */
+html[data-theme='envelope'] { --eyebrow-tracking: 0; }
+html[data-theme='envelope'] .ev-view { font-family: 'Bricolage Grotesque Variable', 'Inter Tight Variable', system-ui, sans-serif; color: var(--st-fg); }
+
+/* Page title: the same big plain sentence the Envelope pages open with */
+html[data-theme='envelope'] .page-band { padding: 14px 0 12px; align-items: flex-end; }
+html[data-theme='envelope'] .page-band h1 { font-size: clamp(38px, 11.2vw, 54px); font-weight: 800; line-height: .98; letter-spacing: -0.04em; font-variation-settings: 'wdth' 92; }
+html[data-theme='envelope'] .page-band p { font-size: 16.5px; font-weight: 500; margin-top: 10px; color: var(--ev-muted); }
+@media (min-width: 1040px) { html[data-theme='envelope'] .page-band h1 { font-size: 64px; } }
+
+/* Paper cards with a lift. No backdrop blur: it would trap the dialogs some cards open inside themselves. */
+html[data-theme='envelope'] :is(.card, .ui-card, .stat-tile) {
+  border-color: transparent;
+  border-radius: 22px;
+  background: var(--ev-card);
+  box-shadow: var(--ev-lift);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html[data-theme='envelope'] :is(.card, .ui-card) :is(.card, .ui-card) { border-radius: 16px; background: var(--ev-well); box-shadow: none; }
+html[data-theme='envelope'] .stat-tile { border-radius: 18px; overflow: hidden; }
+html[data-theme='envelope'] .stat-tile .font-display { font-weight: 800; letter-spacing: -0.03em; font-size: clamp(0.78rem, 22cqi, 1.6rem); }
+html[data-theme='envelope'] :is(.ui-card, .card) h3, html[data-theme='envelope'] h2.font-display { font-weight: 800; letter-spacing: -0.025em; }
+html[data-theme='envelope'] .debt-item { border-color: transparent; background: var(--ev-well); border-radius: 16px; }
+
+/* Small labels: sentence case, no mono, no tracking */
+html[data-theme='envelope'] :is(.eyebrow, .label, .stat-label, th) {
+  font-family: inherit; text-transform: none; letter-spacing: 0; font-size: 13.5px; font-weight: 650; color: var(--ev-muted);
+}
+html[data-theme='envelope'] .stat-tile .eyebrow { font-size: 12.5px !important; }
+
+/* Buttons you press down */
+html[data-theme='envelope'] :is(.btn-primary, .btn-secondary, .btn-danger, .btn-ghost) { justify-content: center; font-weight: 800; border-radius: 14px; transition: transform .1s, box-shadow .1s; }
+html[data-theme='envelope'] .btn-primary { background: var(--ev-sun); color: var(--ev-sun-ink); box-shadow: 0 4px 0 var(--ev-sun-deep); margin-bottom: 4px; }
+html[data-theme='envelope'] .btn-primary:hover { background: var(--ev-sun); filter: brightness(1.05); }
+html[data-theme='envelope'] .btn-secondary { background: var(--ev-card); color: var(--st-fg); box-shadow: 0 4px 0 var(--ev-hair); margin-bottom: 4px; }
+html[data-theme='envelope'] [role='dialog'] .btn-secondary { background: var(--ev-well); }
+html[data-theme='envelope'] :is(.btn-primary, .btn-secondary):active { transform: translateY(4px); box-shadow: none; }
+
+/* Fields */
+html[data-theme='envelope'] :is(.input, .ui-input, select.input, input.input, textarea.input) {
+  background: var(--ev-well); border-color: transparent; border-radius: 14px; min-height: 46px; font-size: 16px; font-weight: 550;
+}
+html[data-theme='envelope'] .ev-view > * > .input, html[data-theme='envelope'] .ev-view :not(.card):not(.ui-card):not([role='dialog'] *) > :is(input, select).input { background: var(--ev-card); }
+html[data-theme='envelope'] :is(.input, .ui-input):focus { box-shadow: 0 0 0 3px var(--au-focus); }
+
+/* Switchers */
+html[data-theme='envelope'] .seg { background: var(--ev-well); border-color: transparent; border-radius: 14px; padding: 4px; }
+html[data-theme='envelope'] :is(.seg-item, .tab) { border-radius: 11px; font-weight: 700; }
+html[data-theme='envelope'] :is(.seg-item[aria-selected='true'], .seg-item[aria-checked='true'], .tab-active) {
+  background: var(--st-fg); color: var(--st-bg); box-shadow: none;
+}
+html[data-theme='envelope'] .icon-badge { border-radius: 12px; }
+
+/* Sheets and dialogs */
+html[data-theme='envelope'] [role='dialog']:not(.mr-sheet):not(.ad-sheet):not(.ev-limit) { background: var(--ad-bg); border-color: transparent; border-radius: 30px 30px 0 0; box-shadow: 0 40px 80px -30px rgb(0 0 0 / .6); }
+@media (min-width: 640px) { html[data-theme='envelope'] [role='dialog']:not(.mr-sheet):not(.ad-sheet):not(.ev-limit) { border-radius: 30px; } }
+html[data-theme='envelope'] [role='dialog'] h2 { font-weight: 800; font-size: 21px; letter-spacing: -0.02em; }
+html[data-theme='envelope'] .mr-ico { border-radius: 13px; }
+html[data-theme='envelope'] .mr-text b { font-weight: 750; }
+
+/* Older grey text classes need more light on the dark cards */
+html[data-theme='envelope'].dark { --stone-400: 150 152 162; --stone-500: 170 172 182; }
+
+:where(html[data-theme='envelope'] .ev-view :is(.grid, .flex) > :is(div, section, article, ul, ol, form, header)) { min-width: 0; }
+
+/* Debt on a wide screen: your debts beside your monthly amount, then the plan across the page */
+@media (min-width: 1280px) {
+  html[data-theme='envelope'] .debt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  html[data-theme='envelope'] .debt-inputs { display: contents; }
+  html[data-theme='envelope'] .debt-inputs > * { margin-top: 0; }
+  html[data-theme='envelope'] .debt-results { grid-column: span 2; position: static; }
+  html[data-theme='envelope'] .debt-strategy { grid-column: span 2; }
+  html[data-theme='envelope'] :is(.debt-health, .debt-coach) { grid-column: span 1; order: 5; }
+  html[data-theme='envelope'] .debt-results > .grid:first-child { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  html[data-theme='envelope'] .debt-strategy [role='radiogroup'] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  html[data-theme='envelope'] .debt-strategy [role='radiogroup'] > * { margin-top: 0; }
+}
