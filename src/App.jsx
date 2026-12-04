@@ -8,6 +8,7 @@ import { TransactionsView } from './components/Transactions/TransactionsView.jsx
 import { SavingsView } from './components/Savings/SavingsView.jsx';
 import { SubscriptionsView } from './components/Subscriptions/SubscriptionsView.jsx';
 import { DebtView } from './components/Debt/DebtView.jsx';
+import { CheckInView } from './components/Freedom/CheckInView.jsx';
 import { SplitView } from './components/Split/SplitView.jsx';
 import { PlanView } from './components/Split/IncomePlan.jsx';
 import { SettingsView } from './components/Settings/SettingsView.jsx';
@@ -153,7 +154,7 @@ function LoginPage() {
 
 // Each page has its own address (#/debt, #/budget…) so refresh keeps your place and the
 // browser / swipe-back gesture moves between pages.
-const PAGES = ['dashboard', 'transactions', 'budget', 'savings', 'subscriptions', 'debt', 'plan', 'split', 'settings'];
+const PAGES = ['dashboard', 'transactions', 'budget', 'savings', 'subscriptions', 'debt', 'plan', 'split', 'checkin', 'settings'];
 // Old addresses that moved: What you can afford is now part of the Plan page.
 const MOVED = { afford: 'plan' };
 const pageFromHash = () => {
@@ -189,6 +190,7 @@ function AppShell() {
     debt:          <DebtView />,
     plan:          <PlanView />,
     split:         <SplitView />,
+    checkin:       <CheckInView onNavigate={(id) => navigate(id)} />,
     settings:      <SettingsView />,
   };
 

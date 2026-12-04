@@ -455,3 +455,13 @@ html[data-theme='tide'].dark .td-limit .td-limit-save { color: #04131B; }
 }
 .td-limit label { min-width: 0; }
 .au .td-limit input { width: 0; }
+
+/* Safe to spend today, at the top of Coming up */
+.au .td-safe { width: 100%; display: flex; align-items: center; gap: 12px; margin: 2px 0 12px; padding: 12px 14px; border-radius: 18px; background: var(--td-well); text-align: left; }
+.td-safe > span:first-child { display: flex; flex-direction: column; min-width: 0; }
+.td-safe small { font-size: 13px; color: var(--td-muted); }
+.td-safe b { font-size: 26px; font-weight: 760; letter-spacing: -0.03em; line-height: 1.1; white-space: nowrap; }
+.td-safe-when { margin-left: auto; font-size: 13.5px; color: var(--td-muted); text-align: right; }
+.td-safe > svg { flex: none; color: var(--td-muted); }
+.td-safe.is-over b { color: var(--td-warm-ink); }
+.td-safe.is-tight b { color: var(--td-amber); }

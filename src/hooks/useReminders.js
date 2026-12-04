@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { getUpcomingReminders, REMINDER_KIND_LABEL } from '../utils/reminders.js';
 import { formatCurrency } from '../utils/debtCalc.js';
+import { checkInStatus } from '../utils/freedom.js';
+import { todayISO } from '../utils/formatters.js';
 
 const NOTIFIED_KEY = 'financeos_notified_reminders';
 const PRUNE_AFTER_MS = 60 * 24 * 60 * 60 * 1000; // 60 days
@@ -48,7 +50,6 @@ function checkAndNotify(state) {
   const windowDays = Number(state.settings.reminderDaysBefore) || 3;
   const reminders = getUpcomingReminders(state, { withinDays: windowDays });
   const due = reminders.filter((r) => r.days <= windowDays && r.days >= 0);
-  if (due.length === 0) return;
 
   const notified = readNotified();
   let changed = false;
@@ -61,10 +62,26 @@ function checkAndNotify(state) {
     changed = true;
   });
 
+  // The weekly check-in: a gentle nudge once it's been a week, then at most every three days.
+  if ((state.transactions?.length || state.debts?.length) && checkInStatus(state).due) {
+    const key = `checkin-${todayISO()}`;
+    if (!notified[key] && !Object.keys(notified).some((k) => k.startsWith('checkin-') && Date.now() - notified[k] < 3 * 86400000)) {
+      fireNotification({ id: 'checkin', kind: 'checkin', name: 'Weekly check-in', dueDate: todayISO(), days: 0 });
+      notified[key] = Date.now();
+      changed = true;
+    }
+  }
+
   if (changed) writeNotified(notified);
 }
 
 async function fireNotification(reminder) {
+  if (reminder.kind === 'checkin') {
+    return showNotification('Your weekly check-in', {
+      body: 'Five minutes: check categories, confirm payments, see your progress.',
+      icon: '/icon-192.png', badge: '/icon-192.png', tag: `checkin-${reminder.dueDate}`,
+    });
+  }
   const promo = reminder.kind === 'promo';
   const title = reminder.kind === 'savings'
     ? `Savings goal deadline: ${reminder.name}`
@@ -83,6 +100,10 @@ async function fireNotification(reminder) {
     badge: '/icon-192.png',
     tag: `${reminder.id}-${reminder.dueDate}`, // dedupes at the OS level too
   };
+  return showNotification(title, options);
+}
+
+async function showNotification(title, options) {
 
   // Prefer the service worker (works for the installed PWA, backgrounded
   // tab support, consistent icon handling). `ready` never resolves when no

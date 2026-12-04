@@ -9,6 +9,7 @@ import { simulatePayoff, getPriorityOrder, aprOn, STRATEGIES, STRATEGY_LABELS } 
 import { debtProgress } from '../utils/debtProgress.js';
 import { findSameMoney, incomeModeCheck } from '../utils/incomeSource.js';
 import { findCategoryFixes } from '../utils/categorySuggest.js';
+import { buildFreedom } from '../utils/freedom.js';
 
 /**
  * One set of numbers for the Aura pages. Everything here comes from the same helpers the
@@ -264,7 +265,22 @@ export function useAuraModel() {
     const sameMoney = findSameMoney(state.transactions, state.settings);
     const fixes = findCategoryFixes(state.transactions, { debts: state.debts, since: addDays(todayIso, -30) });
     const modeCheck = incomeModeCheck(state.transactions, state.settings, now);
+    // Safe to spend, the forecast and the weekly check-in (utils/freedom.js), from the same plan.
+    const freedom = buildFreedom(state, { today: todayIso, income });
+    const warn = freedom.forecast.ready ? freedom.forecast.warning : null;
+    const shortDay = (d) => new Date(`${d}T00:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    const hasAnything = state.transactions.length > 0 || state.debts.length > 0;
     const needs = [
+      ...(warn ? [{
+        key: 'forecast', title: warn.bill ? `${warn.bill.name} could overdraw you` : 'Heading below $0',
+        detail: `${shortDay(warn.date)}: ${money(warn.short)} short. Keep it back or move the bill after payday.`,
+        tag: 'Heads up', tone: 'bad', go: 'plan',
+      }] : []),
+      ...(freedom.checkIn.due && hasAnything ? [{
+        key: 'checkin', title: 'Weekly check-in',
+        detail: freedom.checkIn.last ? 'Five minutes: categories, payments, how the week went.' : 'Five minutes a week: check categories, confirm payments, see progress.',
+        tag: '5 min', tone: 'warn', go: 'checkin',
+      }] : []),
       ...(modeCheck ? [{
         key: 'income-mode', title: 'Most of your income isn’t counted',
         detail: `Main income is set to ${modeCheck.mode === 'cash' ? 'Cash' : 'Bank'}, so ${money(modeCheck.leftOut)} that came in ${modeCheck.mode === 'cash' ? 'to your bank' : 'as cash'} lately is left out. Switch to Both?`,
@@ -302,6 +318,8 @@ export function useAuraModel() {
 
     return {
       sixMonths, goals,
+      safe: freedom.safe,
+      checkIn: freedom.checkIn,
       now, todayIso, monthName, daysLeft, daysInMonth, dayOfMonth: now.getDate(),
       dateLong: now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }),
       greeting,

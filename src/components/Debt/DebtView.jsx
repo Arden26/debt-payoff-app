@@ -13,6 +13,7 @@ import { Modal } from '../Shared/Modal.jsx';
 import { DebtSuggestions } from '../Bank/DebtSuggestions.jsx';
 import { PageHeader, CardHead } from '../ui/layout.jsx';
 import { ProgressCard } from './ProgressCard.jsx';
+import { DebtTools } from '../Freedom/DebtTools.jsx';
 import { todayISO } from '../../utils/formatters.js';
 import { debtBudget } from '../../utils/insights.js';
 
@@ -144,6 +145,9 @@ export function DebtView({ header } = {}) {
           )}
         </div>
       </div>
+
+      {/* A windfall what-if, card utilization and the lower-rate finder. */}
+      <DebtTools />
 
       {showForm && (
         <Modal title="Add Debt" onClose={() => setShowForm(false)}>

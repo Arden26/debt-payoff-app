@@ -8,19 +8,21 @@ const DEFAULT_VALUES = {
   dueDay: '',
   promoApr: '',
   promoEnd: '',
+  kind: '',
+  creditLimit: '',
 };
 
 // Suggested debt types for quick fill
 const DEBT_PRESETS = [
-  { label: 'Credit Card', apr: 24.99 },
-  { label: 'Auto Loan', apr: 7.5 },
-  { label: 'Student Loan', apr: 5.5 },
-  { label: 'Personal Loan', apr: 12.0 },
-  { label: 'Medical Debt', apr: 0 },
+  { label: 'Credit Card', apr: 24.99, kind: 'card' },
+  { label: 'Auto Loan', apr: 7.5, kind: 'loan' },
+  { label: 'Student Loan', apr: 5.5, kind: 'loan' },
+  { label: 'Personal Loan', apr: 12.0, kind: 'loan' },
+  { label: 'Medical Debt', apr: 0, kind: 'loan' },
 ];
 
 export function DebtForm({ initialValues, onSave, onCancel, isEditing = false }) {
-  const [values, setValues] = useState({ ...DEFAULT_VALUES, ...(initialValues ?? {}), promoApr: initialValues?.promoApr ?? '', promoEnd: initialValues?.promoEnd ?? '' });
+  const [values, setValues] = useState({ ...DEFAULT_VALUES, ...(initialValues ?? {}), kind: initialValues?.kind ?? '', creditLimit: initialValues?.creditLimit ?? '', promoApr: initialValues?.promoApr ?? '', promoEnd: initialValues?.promoEnd ?? '' });
   const [promo, setPromo] = useState(Boolean(initialValues?.promoEnd));
   const [errors, setErrors] = useState({});
 
@@ -39,6 +41,10 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false })
     if (values.dueDay !== '' && values.dueDay != null) {
       const day = parseInt(values.dueDay, 10);
       if (isNaN(day) || day < 1 || day > 31) errs.dueDay = '1–31';
+    }
+    if (values.creditLimit !== '' && values.creditLimit != null) {
+      const lim = parseFloat(values.creditLimit);
+      if (isNaN(lim) || lim <= 0) errs.creditLimit = 'Enter the card’s limit';
     }
     if (promo) {
       const p = values.promoApr === '' ? 0 : parseFloat(values.promoApr);
@@ -64,11 +70,14 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false })
       // A promo rate (e.g. 0% for 18 months) is used until promoEnd, then the APR above.
       promoApr: promo ? (values.promoApr === '' ? 0 : parseFloat(values.promoApr)) : null,
       promoEnd: promo ? values.promoEnd : null,
+      // Card, loan or pay-later: used by the lower-rate finder and card utilization. Blank = guess from the name.
+      kind: values.kind || null,
+      creditLimit: values.creditLimit !== '' && values.creditLimit != null ? parseFloat(values.creditLimit) : null,
     });
   };
 
   const applyPreset = (preset) => {
-    setValues((v) => ({ ...v, name: preset.label, apr: String(preset.apr) }));
+    setValues((v) => ({ ...v, name: preset.label, apr: String(preset.apr), kind: preset.kind }));
     setErrors({});
   };
 
@@ -141,6 +150,33 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false })
           {errors.apr && (
             <p className="text-xs text-red-500 mt-0.5">{errors.apr}</p>
           )}
+        </div>
+
+        {/* Kind and credit limit (optional) */}
+        <div>
+          <label className="label" htmlFor="debt-kind">Type</label>
+          <select id="debt-kind" className="input" value={values.kind || ''} onChange={set('kind')}>
+            <option value="">Guess from the name</option>
+            <option value="card">Credit card</option>
+            <option value="loan">Loan</option>
+            <option value="bnpl">Pay later (Klarna, Afterpay…)</option>
+          </select>
+        </div>
+        <div>
+          <label className="label" htmlFor="debt-limit">Credit limit ($)</label>
+          <input
+            id="debt-limit"
+            className={`input ${errors.creditLimit ? 'border-red-400' : ''}`}
+            type="number"
+            min="0"
+            step="1"
+            inputMode="decimal"
+            placeholder={values.kind && values.kind !== 'card' ? 'Cards only' : 'Optional'}
+            disabled={Boolean(values.kind) && values.kind !== 'card'}
+            value={values.creditLimit ?? ''}
+            onChange={set('creditLimit')}
+          />
+          {errors.creditLimit && <p className="text-xs text-red-500 mt-0.5">{errors.creditLimit}</p>}
         </div>
 
         {/* Promo rate (optional) */}
