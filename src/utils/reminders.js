@@ -71,9 +71,11 @@ export function getUpcomingReminders(state, { withinDays = 14 } = {}) {
       }
     });
 
-  // Debts with a due day set — only active (unpaid) ones
+  // Debts with a due day set — only active (unpaid) ones. A debt paid by a recurring payment
+  // already has its reminder above (with its own date and amount), so it isn't listed twice.
+  const billedDebts = new Set((state.recurringItems || []).filter((r) => r.isActive && r.debtId).map((r) => r.debtId));
   (state.debts || [])
-    .filter((d) => d.dueDay && parseFloat(d.balance) > 0)
+    .filter((d) => d.dueDay && parseFloat(d.balance) > 0 && !billedDebts.has(d.id))
     .forEach((d) => {
       const dueDate = nextDueDateForDay(d.dueDay);
       // Already paid at least the minimum this month (linked payments): nothing to remind about.
@@ -84,7 +86,8 @@ export function getUpcomingReminders(state, { withinDays = 14 } = {}) {
           id: `debt-${d.id}`,
           kind: 'debt',
           name: d.name,
-          amount: parseFloat(d.minPayment) || null,
+          // Never more than what's left (a pay-in-4 plan with one payment to go).
+          amount: Math.min(parseFloat(d.minPayment) || 0, parseFloat(d.balance) || 0) || null,
           dueDate,
           days,
         });

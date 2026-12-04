@@ -4,6 +4,7 @@ import { Plus, ArrowRight, ChevronRight } from 'lucide-react';
 import { useFinance, useSelectors } from '../../context/FinanceContext.jsx';
 import { fmt, monthISO, addDays, toISODate } from '../../utils/formatters.js';
 import { findSameMoney } from '../../utils/incomeSource.js';
+import { isDebtPayment, DEBT_CATEGORY, effectiveBudgetLimit } from '../../utils/debtLink.js';
 import { findCategoryFixes } from '../../utils/categorySuggest.js';
 import { getCategoryConfig } from '../../utils/categoryConfig.js';
 import { Card, CardContent } from '../ui/card.jsx';
@@ -58,16 +59,18 @@ export function Dashboard({ onNavigate, onQuickAdd }) {
   const spendingByCategory = useMemo(() => {
     const txs = getMonthTransactions(thisMonth).filter(t => t.type === 'expense');
     const map = {};
-    txs.forEach((t) => { map[t.category] = (map[t.category] || 0) + t.amount; });
-    const limitByName = Object.fromEntries(state.budgetCategories.map((c) => [c.name, c.limit || 0]));
+    // Same rules as the Budget page: linked debt payments are debt payments, and Debt Payment's
+    // limit follows your debts (paying more than that is good, not overspending).
+    txs.forEach((t) => { const c = isDebtPayment(t) ? DEBT_CATEGORY : t.category; map[c] = (map[c] || 0) + t.amount; });
+    const limitByName = Object.fromEntries(state.budgetCategories.map((c) => [c.name, effectiveBudgetLimit(c, state)]));
     return Object.entries(map)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 6)
       .map(([category, amount]) => {
-        const limit = limitByName[category] || 0;
-        return { category, amount, limit, isOver: limit > 0 && amount > limit };
+        const { limit = 0, auto = false } = limitByName[category] || {};
+        return { category, amount, limit, isOver: limit > 0 && amount > limit && !auto };
       });
-  }, [getMonthTransactions, thisMonth, state.budgetCategories]);
+  }, [getMonthTransactions, thisMonth, state]);
 
   // "Needs you": anything due in the next few days (or overdue), plus over-budget categories.
   const needsYou = [

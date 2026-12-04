@@ -136,3 +136,28 @@ export function notCountedText(reason, settings) {
   if (reason === 'maybe-same') return 'Not counted yet: might be cash you already logged';
   return '';
 }
+
+/**
+ * Is the Main income setting leaving out most of the money that came in? In Cash, bank deposits
+ * don't count; in Bank, cash doesn't. When that's most of the last `days` of income, every
+ * "spent X% of income" figure looks far worse than it is (a month showed 1339%), so the app asks.
+ * Returns null when the setting looks right, otherwise { mode, counted, leftOut }.
+ */
+export function incomeModeCheck(transactions, settings, today = new Date(), days = 35) {
+  const mode = incomeMode(settings);
+  if (mode === 'mixed') return null;
+  const end = today instanceof Date
+    ? `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+    : String(today);
+  const start = new Date(dayNum(end) * DAY - (days - 1) * DAY).toISOString().slice(0, 10);
+  let counted = 0;
+  let leftOut = 0;
+  for (const t of transactions || []) {
+    if (!isIncome(t) || !t.date || t.date < start || t.date > end) continue;
+    const s = incomeStatus(t, settings);
+    if (s.counted) counted += t.amount;
+    else if (s.reason === 'mode') leftOut += t.amount;
+  }
+  if (leftOut < 50 || leftOut <= counted) return null;
+  return { mode, counted: Math.round(counted * 100) / 100, leftOut: Math.round(leftOut * 100) / 100 };
+}

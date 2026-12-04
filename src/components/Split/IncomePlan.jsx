@@ -157,6 +157,7 @@ function NextSteps({ p }) {
       totalNeeds: o.bills,
       totalWants: o.everyday + o.shopping,
       wantsBreakdown,
+      totalSavings: o.savings,
       currentDebt: o.debt,
     });
     // Each cut sent to debt instead: how much sooner and how much interest it saves.

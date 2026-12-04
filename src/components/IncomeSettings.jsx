@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { formatCurrency, formatMonths, biweeklyToMonthly, simulatePayoff } from '../utils/debtCalc.js';
 import { useFinance } from '../context/FinanceContext.jsx';
 import { incomeAverage } from '../utils/incomePlan.js';
+import { debtBudget } from '../utils/insights.js';
 
 export function IncomeSettings({ income, onChange, debts, strategy }) {
   const set = (field) => (e) =>
@@ -18,7 +19,8 @@ export function IncomeSettings({ income, onChange, debts, strategy }) {
 
   const extraPayment = parseFloat(income.extraDebtPayment) || 0;
   // simulatePayoff takes what goes to debts each month: all minimums plus the extra payment.
-  const totalMins = (debts || []).filter((d) => parseFloat(d.balance) > 0).reduce((s, d) => s + (parseFloat(d.minPayment) || 0), 0);
+  // Same figures as everywhere else (minimums capped at what's left), see debtBudget.
+  const totalMins = debtBudget({}, debts);
   const totalBudget = totalMins + extraPayment;
 
   // Live effect of just the extra-payment slider: compare the current

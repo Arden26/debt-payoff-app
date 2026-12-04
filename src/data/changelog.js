@@ -7,6 +7,19 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-04-numbers-agree',
+    date: '2026-12-04',
+    title: 'Numbers that agree everywhere',
+    items: [
+      'Debt payments: logging a payment on one debt no longer makes your other debts count as $0 a month. Debts with nothing logged count at their minimum.',
+      'Budget, Today and the home page put a payment linked to a debt (like a Klarna instalment) under Debt Payment, so it no longer shows as Shopping overspending.',
+      'What you can afford: the spare money in “What to do next” now matches “Left each month”, after what you already move to savings.',
+      'A bill you track in Recurring and also pay is counted once in your coach’s numbers, not twice.',
+      'A debt paid by a recurring payment gets one reminder, not two, and a last pay-in-4 payment is never shown as more than you owe.',
+      'If Main income leaves out most of what came in lately (for example Cash, while your pay goes to the bank), Today asks you to check it.',
+    ],
+  },
+  {
     id: '2026-12-04-native-feel',
     date: '2026-12-04',
     title: 'Feels like an iPhone app',
