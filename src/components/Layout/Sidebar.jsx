@@ -10,6 +10,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '../ui/sheet.jsx';
 import { Button } from '../ui/button.jsx';
 import { Brand, BrandMark, ThemeToggle } from './Brand.jsx';
 import { cn } from '../../lib/utils.js';
+import { BackupsPanel, DataSize } from '../Sync/BackupsPanel.jsx';
 
 // ── Mobile bottom bar: two either side of the centre "add" button ─────────────
 const BOTTOM_LEFT = [
@@ -47,6 +48,7 @@ export function SyncBadge({ status, compact = false }) {
   const map = {
     connected:  { dot: 'bg-income', text: 'Synced' },
     connecting: { dot: 'bg-attention animate-breathe', text: 'Syncing' },
+    too_large:  { dot: 'bg-expense', text: 'Not saved' },
   };
   const { dot, text } = map[status] ?? { dot: 'border border-muted-foreground/60', text: 'Offline' };
   return (
@@ -62,7 +64,8 @@ export function SyncBadge({ status, compact = false }) {
 }
 
 // ── Data & Sync panel (used in both sidebar and More sheet) ───────────────────
-export function DataPanel({ onClose }) {
+/** `full` (Settings): also lists the automatic backups and the data size. */
+export function DataPanel({ onClose, full = false }) {
   const { exportData, exportTransactionsCSV, importData, resetAll, dbStatus } = useFinance();
   const { account, logout } = useAuth();
   const [view, setView] = useState('menu'); // 'menu' | 'erase'
@@ -75,7 +78,7 @@ export function DataPanel({ onClose }) {
             <Trash2 className="w-5 h-5 text-destructive" />
           </div>
           <h3 className="font-semibold text-foreground">Erase all data?</h3>
-          <p className="text-sm text-muted-foreground">This permanently deletes all your transactions, debts, and settings. This cannot be undone.</p>
+          <p className="text-sm text-muted-foreground">This deletes all your transactions, debts, and settings on every device. A copy is kept in Automatic backups for 30 days.</p>
         </div>
         <div className="grid grid-cols-2 gap-2">
           <Button variant="outline" onClick={() => setView('menu')}>Cancel</Button>
@@ -105,6 +108,8 @@ export function DataPanel({ onClose }) {
           {label}
         </button>
       ))}
+      {full && <BackupsPanel />}
+      {full && <DataSize />}
       <div className="px-4 py-3.5 flex items-center justify-between gap-3">
         <span className="min-w-0">
           <span className="block text-xs text-muted-foreground">Signed in as</span>
