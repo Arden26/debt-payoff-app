@@ -10,6 +10,7 @@ import { generatePersonalizedPlan, planOverride } from '../../utils/smartStrateg
 import { simulatePayoff, formatMonths } from '../../utils/debtCalc.js';
 import { debtBudget } from '../../utils/insights.js';
 import { cn } from '../../lib/utils.js';
+import { MoneyAhead } from '../Freedom/MoneyAhead.jsx';
 
 /** Dot / bar colour for each split category tone. */
 export const SPLIT_DOT = {
@@ -363,6 +364,9 @@ export function PlanView() {
         title="Your plan"
         subtitle="What you can afford, healthy debt and what to do next, worked out from the income, spending and debt payments you’ve logged in the last 13 weeks. It updates as you log more."
       />
+
+      {/* Between now and payday: safe to spend today, the cash-flow forecast, the starter fund. */}
+      <MoneyAhead />
 
       {!p.ready ? <><NoIncome /><CoachCard /></> : (
         <>

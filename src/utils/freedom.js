@@ -676,10 +676,10 @@ export function utilLevel(util) {
 
 // ── Everything at once (one plan, computed once) ────────────────────────────────
 
-export function buildFreedom(state, { today = new Date() } = {}) {
+export function buildFreedom(state, { today = new Date(), income: given } = {}) {
   const todayIso = iso(today);
   const day = dateOf(todayIso);
-  const income = buildIncomePlan(state, { today: day });
+  const income = given ?? buildIncomePlan(state, { today: day });
   const payday = nextPayday(state, { today: todayIso, income });
   const onHand = moneyOnHand(state, { today: todayIso });
   const starter = starterFund(state, { income, today: day });

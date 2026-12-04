@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  Plus, MoreHorizontal, PiggyBank, RefreshCw, Scale, Divide, Settings2, Sun, Moon, ChevronRight, X,
+  Plus, MoreHorizontal, PiggyBank, RefreshCw, Scale, Divide, Settings2, CalendarCheck, Sun, Moon, ChevronRight, X,
 } from 'lucide-react';
 import { BrandMark } from '../components/Layout/Brand.jsx';
 import { useTheme } from '../hooks/useTheme.js';
@@ -26,6 +26,7 @@ const MORE = [
   { id: 'subscriptions', label: 'Recurring', desc: 'Bills and subscriptions', Icon: RefreshCw },
   { id: 'plan', label: 'Your plan', desc: 'What you can afford, healthy debt, AI coach', Icon: Scale },
   { id: 'split', label: 'Split calculator', desc: 'Divide a paycheck', Icon: Divide },
+  { id: 'checkin', label: 'Weekly check-in', short: 'Check-in', desc: 'Five minutes: review, confirm, progress', Icon: CalendarCheck },
   { id: 'settings', label: 'Settings', desc: 'Look, reminders, bank, backup', Icon: Settings2 },
 ];
 const SYNC = { connected: 'Synced', connecting: 'Syncing', too_large: 'Not saved' };
@@ -84,7 +85,7 @@ export function AuraShell({ page, onNavigate, onAdd, tone = 'ok', children }) {
             <button key={id} aria-current={page === id ? 'page' : undefined} onClick={() => go(id)}>{label}</button>
           ))}
           <button className="au-more-desk" aria-current={inMore ? 'page' : undefined} aria-expanded={more} onClick={() => setMore((v) => !v)}>
-            {inMore ? MORE.find((m) => m.id === page).label.replace(' goals', '').replace('Your plan', 'Plan').replace(' calculator', '') : 'More'}
+            {inMore ? MORE.find((m) => m.id === page).label.replace(' goals', '').replace('Your plan', 'Plan').replace(' calculator', '').replace('Weekly check-in', 'Check-in') : 'More'}
           </button>
         </nav>
         <button className="au-add" onClick={onAdd} aria-label="Add transaction"><Plus size={20} strokeWidth={2.2} /><span>Add</span></button>

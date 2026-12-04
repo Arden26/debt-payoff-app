@@ -43,6 +43,12 @@ export function Today({ model, go, onAdd }) {
           <div className="ev-stub is-in"><span>Came in</span><b>{money(model.monthIn)}</b></div>
           <div className="ev-stub is-out"><span>Went out</span><b>{money(model.monthOut)}</b></div>
         </div>
+        {model.safe.status !== 'none' && (
+          <button className={`ev-debt-card ev-safe-card is-${model.safe.status}`} onClick={() => go('plan')}>
+            <span className="ev-debt-card-l"><small>Safe to spend today</small><b>{money(model.safe.perDay)}</b></span>
+            <span className="ev-debt-card-r"><small>{model.safe.payday ? 'Until payday' : 'For'}</small><b>{model.safe.payday ? new Date(`${model.safe.payday.date}T00:00:00`).toLocaleDateString('en-US', { weekday: 'short' }) : `${model.safe.days} days`}</b></span>
+          </button>
+        )}
 
         <section className="ev-sec ev-sec-up">
           <header><h2>Coming up</h2>{upcoming.length > 0 && <span>{money(model.dueSoonTotal)} due</span>}</header>

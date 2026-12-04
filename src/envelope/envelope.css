@@ -405,3 +405,8 @@ html[data-theme='envelope'].dark .ev-chip.is-bad { color: #2A0A02; }
 .ev-limit-scrim { grid-template-columns: minmax(0, 1fr); }
 .ev-limit { justify-self: center; }
 .au .ev-limit input { width: 0; }
+
+/* Safe to spend today: a green envelope under the month's stubs */
+.au .ev-safe-card { margin-top: 14px; background: #7BE0B0; color: #062A1B; box-shadow: 0 5px 0 #43B47F; }
+.au .ev-safe-card.is-tight { background: #FFD36B; color: #2E2000; box-shadow: 0 5px 0 #E0A92A; }
+.au .ev-safe-card.is-over { background: #FF8F80; color: #3A0A04; box-shadow: 0 5px 0 #E0604F; }

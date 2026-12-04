@@ -205,6 +205,9 @@ html[data-theme='aura']:not(.dark) .au-spectrum span { box-shadow: none; }
 .au-debt-line small { font-size: 12.5px; color: var(--au-muted); }
 .au-debt-line b { font-size: 24px; font-weight: 400; letter-spacing: -0.035em; white-space: nowrap; }
 .au-debt-line svg { margin-left: auto; color: var(--au-muted); flex: none; }
+.au-side > .au-safe-line + .au-debt-line { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--au-edge); }
+.au-safe-line.is-over span:first-child b { color: var(--au-bad); }
+.au-safe-line.is-tight span:first-child b { color: var(--au-warn); }
 .au-side > .au-debt-line + header { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--au-edge); }
 .au-needs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 0 -8px; }
 .au .au-needs button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 9px 8px; border-radius: 14px; transition: background .2s; }
