@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { Modal } from '../Shared/Modal.jsx';
 import { TransactionForm } from '../Shared/TransactionForm.jsx';
+import { offerSplit } from '../Split/Paycheck.jsx';
 import { CSVImport } from './CSVImport.jsx';
 import { EmptyState } from '../Shared/EmptyState.jsx';
 import { PageHeader, StatTile, MonthStepper } from '../ui/layout.jsx';
@@ -82,6 +83,7 @@ export function TransactionsView() {
       dispatch({ type: 'UPDATE_TRANSACTION', payload: data });
     } else {
       dispatch({ type: 'ADD_TRANSACTION', payload: data });
+      if (data.type === 'income') offerSplit(Number(data.amount));
     }
     setShowForm(false);
     setEditing(null);

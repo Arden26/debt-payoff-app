@@ -7,6 +7,20 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-04-safer-sync-and-plan',
+    date: '2026-12-04',
+    title: 'Safer syncing, backups, and one plan',
+    items: [
+      'Changes made on your phone and laptop are now combined instead of one replacing the other. The app also checks for changes from your other devices whenever you come back to it.',
+      'Your data is backed up every day for 30 days, and just before you import a backup or erase everything. Restore any of them from Settings → Backup & sync.',
+      'If your changes can’t reach the cloud, a message says so, and Settings shows how much room your data takes.',
+      'Debts can have a promo rate, like 0% until a date. The payoff plan uses it until then, shows what to pay each month to clear it in time, and Today reminds you a month before it ends.',
+      'Debt payoff now shows whether you’re ahead of plan, on track or behind, with your real balances next to the plan on a chart.',
+      'After you log pay, tap Split it to share it out by your plan, then log the Savings and Debt rows to your goal and debt in one tap.',
+      'One plan for the whole app: the plan you pick on What you can afford or the split calculator is used for both, and for suggested budget limits. The split calculator now takes your debt minimums off the top first, the same way What you can afford does.',
+    ],
+  },
+  {
     id: '2026-12-04-cash-or-bank',
     date: '2026-12-04',
     title: 'Income: cash, bank or both',

@@ -618,6 +618,12 @@ export function FinanceProvider({ children }) {
     };
   }, [pushRemote]);
 
+  // Local development only: lets a browser test drive two devices against one fake cloud.
+  if (import.meta.env?.DEV && typeof window !== 'undefined') {
+    window.__financeDispatch = dispatch;
+    window.__financeState = () => stateRef.current;
+  }
+
   /** Retry a save that didn't go through (the "not saved" banner's button). */
   const retrySave = useCallback(() => pushRemote(), [pushRemote]);
 

@@ -14,6 +14,7 @@ import { AffordView } from './components/Split/IncomePlan.jsx';
 import { SettingsView } from './components/Settings/SettingsView.jsx';
 import { BankProvider } from './hooks/useBank.jsx';
 import { SaveBanner } from './components/Sync/SaveBanner.jsx';
+import { PaycheckPrompt, offerSplit } from './components/Split/Paycheck.jsx';
 import { WhatsNewOnUpdate } from './components/WhatsNew/WhatsNew.jsx';
 import { AuthProvider, useAuth } from './hooks/useAuth.jsx';
 import { Button } from './components/ui/button.jsx';
@@ -194,11 +195,16 @@ function AppShell() {
       </main>
 
       <WhatsNewOnUpdate />
+      <PaycheckPrompt />
 
       {quickAdd && (
         <Modal title="Add transaction" onClose={() => setQuickAdd(false)}>
           <TransactionForm
-            onSave={(data) => { dispatch({ type: 'ADD_TRANSACTION', payload: data }); setQuickAdd(false); }}
+            onSave={(data) => {
+              dispatch({ type: 'ADD_TRANSACTION', payload: data });
+              setQuickAdd(false);
+              if (data.type === 'income') offerSplit(Number(data.amount));
+            }}
             onCancel={() => setQuickAdd(false)}
           />
         </Modal>

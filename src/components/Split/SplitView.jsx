@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { PageHeader } from '../ui/layout.jsx';
 import { fmt } from '../../utils/formatters.js';
@@ -6,6 +6,7 @@ import { BREAKDOWNS, SPLIT_STEP, SPLIT_VIEWS, parseAmount, resolveSplitView, cho
 import { buildIncomePlan, splitPaycheck } from '../../utils/incomePlan.js';
 import { cn } from '../../lib/utils.js';
 import { SPLIT_DOT as DOT } from './IncomePlan.jsx';
+import { PaycheckActions, takeSplitAmount } from './Paycheck.jsx';
 
 const pill = (active) => cn(
   'px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors',
@@ -19,7 +20,14 @@ const pill = (active) => cn(
  */
 export function SplitView() {
   const { state, dispatch } = useFinance();
+  // "Split it" after logging pay hands the amount over (see Paycheck.jsx).
   const [text, setText] = useState('');
+  useEffect(() => {
+    const onHash = () => { const a = takeSplitAmount(); if (a) setText(String(a)); };
+    onHash();
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
   const amount = parseAmount(text);
 
   // Same recommendation as What you can afford, so "Suggested" follows it as income and spending change.
@@ -38,6 +46,8 @@ export function SplitView() {
         : { splitView: id }
   );
   const minimumsNote = income.ready && income.minimumsShare > 0;
+  // Actions follow your plan, or the one plan on screen.
+  const yourPlan = view.plans.length === 1 ? view.plans[0] : BREAKDOWNS.find((b) => b.id === yourPlanId);
   const single = view.plans.length === 1;
 
   return (
@@ -157,6 +167,10 @@ export function SplitView() {
           );
         })}
       </div>
+
+      {amount > 0 && yourPlan && (
+        <PaycheckActions parts={splitPaycheck(amount, yourPlan.shares, income).parts} planLabel={yourPlan.label} />
+      )}
 
       <a href="#/afford" className="card p-5 flex items-center gap-3 hover:border-foreground/20 transition-colors">
         <div className="min-w-0 flex-1">

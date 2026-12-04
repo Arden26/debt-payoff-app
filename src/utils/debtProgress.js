@@ -146,7 +146,8 @@ export function debtProgress(state, today = new Date()) {
     expected,
     diff,
     monthsAhead,
-    finishPlanned: lastPlanMonth,
+    // Same convention as the payoff summary: debt-free by the start of the month after the last payment.
+    finishPlanned: addMonths(lastPlanMonth, 1),
     startedAt: plan.startedAt,
     startTotal: plan.startTotal,
     budget: plan.budget,

@@ -3,7 +3,7 @@ import { History, Loader2 } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { MAX_SAVE_BYTES } from '../../hooks/useStorage.js';
 
-const mb = (bytes) => `${(bytes / 1024 / 1024).toFixed(bytes < 1024 * 1024 ? 2 : 1)} MB`;
+const mb = (bytes) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 const when = (ms) => new Date(ms).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 /** How much of the cloud's size limit the data uses. */
@@ -19,7 +19,7 @@ export function DataSize() {
     <div className="px-4 py-3 space-y-1.5">
       <div className="flex items-center justify-between text-sm">
         <span className="text-foreground">Data size</span>
-        <span className="tabular-nums text-muted-foreground">{mb(bytes)} of {mb(MAX_SAVE_BYTES)}</span>
+        <span className="tabular-nums text-muted-foreground">{mb(bytes)} of {MAX_SAVE_BYTES / 1024 / 1024} MB</span>
       </div>
       <div className="h-1.5 rounded-full bg-muted overflow-hidden" aria-hidden="true">
         <div className={share > 0.75 ? 'h-full bg-attention' : 'h-full bg-primary'} style={{ width: `${Math.min(100, share * 100)}%` }} />
