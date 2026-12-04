@@ -7,23 +7,16 @@ import { effectiveBudgetLimit, debtPaidStats } from '../utils/debtLink.js';
 import { debtBudget } from '../utils/insights.js';
 import { simulatePayoff, getPriorityOrder, aprOn, STRATEGIES, STRATEGY_LABELS } from '../utils/debtCalc.js';
 import { debtProgress } from '../utils/debtProgress.js';
-import { buildIncomePlan, SPEND_GROUP } from '../utils/incomePlan.js';
+import { findSameMoney } from '../utils/incomeSource.js';
+import { findCategoryFixes } from '../utils/categorySuggest.js';
 
 /**
- * One set of numbers for the design previews. Everything here comes from the same helpers the
- * rest of the app uses (countedIncome, debtLink, incomePlan, debtCalc), so a preview can never
+ * One set of numbers for the Aura pages. Everything here comes from the same helpers the
+ * rest of the app uses (countedIncome, debtLink, incomePlan, debtCalc), so the Aura pages can never
  * disagree with the real pages.
  */
 
 const num = (v) => parseFloat(v) || 0;
-
-export const GROUPS = [
-  { id: 'bills', label: 'Bills' },
-  { id: 'everyday', label: 'Day-to-day' },
-  { id: 'shopping', label: 'Shopping' },
-  { id: 'savings', label: 'Savings' },
-  { id: 'debt', label: 'Debt' },
-];
 
 /** $1,234 / −$1,234 with a real minus sign; cents only when asked. */
 export function money(n, { cents = false, sign = false } = {}) {
@@ -36,9 +29,9 @@ export function money(n, { cents = false, sign = false } = {}) {
 }
 
 /** 12,400 → "12.4k" for tight spots. */
-export function compact(n) {
+export function compact(n, from = 10000) {
   const v = Math.abs(Number(n) || 0);
-  const s = v >= 10000 ? `${(v / 1000).toFixed(v >= 100000 ? 0 : 1).replace(/\.0$/, '')}k` : Math.round(v).toLocaleString('en-US');
+  const s = v >= from ? `${(v / 1000).toFixed(v >= 100000 ? 0 : 1).replace(/\.0$/, '')}k` : Math.round(v).toLocaleString('en-US');
   return `${n < 0 ? '−' : ''}$${s}`;
 }
 
@@ -58,7 +51,52 @@ function monthsText(n) {
   return `${y} yr ${m} mo`;
 }
 
-export function useStudioModel() {
+/** A month's budget: every category with what was spent, its limit, and how the limits add up. */
+export function budgetOf(state, ym, now = new Date()) {
+  const expenses = state.transactions.filter((t) => t.type === 'expense' && t.date?.startsWith(ym));
+  const isThisMonth = ym === monthISO(now);
+  const [y, m] = ym.split('-').map(Number);
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const spentBy = {};
+  for (const t of expenses) spentBy[t.category] = (spentBy[t.category] || 0) + (t.amount || 0);
+  const known = new Set(state.budgetCategories.map((c) => c.name));
+  const cats = [
+    ...state.budgetCategories.map((c) => {
+      const { limit, auto } = effectiveBudgetLimit(c, state);
+      return { name: c.name, icon: c.icon, color: c.color, limit, auto, own: c.limit || 0, editable: true };
+    }),
+    ...Object.keys(spentBy).filter((n) => !known.has(n)).map((n) => ({ ...getCategoryConfig(n), limit: 0, auto: false, own: 0, editable: false })),
+  ].map((c) => {
+    const spent = spentBy[c.name] || 0;
+    const pct = c.limit > 0 ? (spent / c.limit) * 100 : null;
+    return {
+      ...c,
+      spent,
+      pct,
+      left: c.limit > 0 ? c.limit - spent : null,
+      // Paying more than your debts' minimums + extra is good, not overspending.
+      over: c.limit > 0 && spent > c.limit + 0.005 && !c.auto,
+    };
+  });
+  const active = cats.filter((c) => c.spent > 0 || c.limit > 0)
+    .sort((a, b) => Number(b.over) - Number(a.over) || (b.pct ?? -1) - (a.pct ?? -1) || b.spent - a.spent);
+  const quiet = cats.filter((c) => c.spent === 0 && c.limit === 0);
+  const limited = active.filter((c) => c.limit > 0);
+  const totalLimit = limited.reduce((s, c) => s + c.limit, 0);
+  const spentLimited = limited.reduce((s, c) => s + c.spent, 0);
+  return {
+    cats, active, quiet, totalLimit, spentLimited,
+    spent: expenses.reduce((s, t) => s + (t.amount || 0), 0),
+    noLimitSpent: active.filter((c) => c.limit === 0).reduce((s, c) => s + c.spent, 0),
+    overCats: active.filter((c) => c.over),
+    // Where an even month would be today (past months are complete).
+    expectedPct: isThisMonth ? (now.getDate() / daysInMonth) * 100 : null,
+    hasLimits: limited.length > 0,
+    isThisMonth, daysInMonth,
+  };
+}
+
+export function useAuraModel() {
   const { state } = useFinance();
   const { getMonthIncome, getMonthExpenses, getMonthTransactions } = useSelectors();
 
@@ -99,60 +137,15 @@ export function useStudioModel() {
     }
     const dueSoonTotal = upcoming.filter((r) => r.kind !== 'promo' && r.kind !== 'savings').reduce((s, r) => s + (r.amount || 0), 0);
 
-    // ── Budget ────────────────────────────────────────────────────────────────
-    const spentBy = {};
-    for (const t of expenses) spentBy[t.category] = (spentBy[t.category] || 0) + (t.amount || 0);
-    const known = new Set(state.budgetCategories.map((c) => c.name));
-    const cats = [
-      ...state.budgetCategories.map((c) => {
-        const { limit, auto } = effectiveBudgetLimit(c, state);
-        return { name: c.name, icon: c.icon, color: c.color, limit, auto };
-      }),
-      ...Object.keys(spentBy).filter((n) => !known.has(n)).map((n) => ({ ...getCategoryConfig(n), limit: 0, auto: false })),
-    ].map((c) => {
-      const spent = spentBy[c.name] || 0;
-      const pct = c.limit > 0 ? (spent / c.limit) * 100 : null;
-      return {
-        ...c,
-        spent,
-        pct,
-        left: c.limit > 0 ? c.limit - spent : null,
-        over: c.limit > 0 && spent > c.limit + 0.005,
-        group: c.name === 'Debt Payment' ? 'debt' : SPEND_GROUP[c.name] ?? 'everyday',
-        count: expenses.filter((t) => t.category === c.name).length,
-      };
-    });
-    const active = cats.filter((c) => c.spent > 0 || c.limit > 0)
-      .sort((a, b) => Number(b.over) - Number(a.over) || (b.pct ?? -1) - (a.pct ?? -1) || b.spent - a.spent);
-    const quiet = cats.filter((c) => c.spent === 0 && c.limit === 0);
-    const limited = active.filter((c) => c.limit > 0);
-    const totalLimit = limited.reduce((s, c) => s + c.limit, 0);
-    const spentLimited = limited.reduce((s, c) => s + c.spent, 0);
-    const noLimitSpent = active.filter((c) => c.limit === 0).reduce((s, c) => s + c.spent, 0);
-    const overCats = active.filter((c) => c.over);
-    const expectedPct = (now.getDate() / daysInMonth) * 100; // where an even month would be today
-
-    // ── The five envelopes (the same groups a paycheck is split into) ────────
-    const income = buildIncomePlan(state, { today: now });
-    const groups = GROUPS.map((g) => {
-      const spent = cats.filter((c) => c.group === g.id).reduce((s, c) => s + c.spent, 0);
-      const part = income.ready ? income.month.parts.find((p) => p.id === g.id) : null;
-      const planned = part ? part.amount : cats.filter((c) => c.group === g.id).reduce((s, c) => s + c.limit, 0);
-      return {
-        ...g, spent, planned,
-        pct: planned > 0 ? (spent / planned) * 100 : null,
-        over: planned > 0 && spent > planned + 0.005,
-        left: planned - spent,
-        top: cats.filter((c) => c.group === g.id && c.spent > 0).sort((a, b) => b.spent - a.spent).slice(0, 3),
-      };
-    });
+    const budget = budgetOf(state, ym, now);
+    const { cats, active, overCats } = budget;
 
     // ── Debt ──────────────────────────────────────────────────────────────────
     const activeDebts = state.debts.filter((d) => num(d.balance) > 0);
     const totalDebt = activeDebts.reduce((s, d) => s + num(d.balance), 0);
     const strategy = state.settings.debtStrategy || STRATEGIES.AVALANCHE;
-    const budget = debtBudget(state.settings, state.debts);
-    const sim = activeDebts.length ? simulatePayoff(activeDebts, budget, strategy) : null;
+    const debtPay = debtBudget(state.settings, state.debts);
+    const sim = activeDebts.length ? simulatePayoff(activeDebts, debtPay, strategy) : null;
     const order = activeDebts.length ? getPriorityOrder(activeDebts.map((d) => ({
       ...d, balance: num(d.balance), apr: num(aprOn(d, now)), minPayment: num(d.minPayment),
     })), strategy) : [];
@@ -181,7 +174,7 @@ export function useStudioModel() {
       has: activeDebts.length > 0,
       total: totalDebt,
       debts,
-      budget,
+      budget: debtPay,
       extra: num(state.settings.extraDebtPayment),
       strategy,
       strategyLabel: { avalanche: 'Highest rate first', snowball: 'Smallest balance first' }[strategy] ?? STRATEGY_LABELS[strategy] ?? 'Your order',
@@ -209,7 +202,6 @@ export function useStudioModel() {
         return {
           id: t.id, name: t.name, amount: t.amount || 0, type: t.type, category: t.category,
           icon: cfg.icon, color: cfg.color,
-          group: t.type === 'income' ? 'savings' : t.category === 'Debt Payment' ? 'debt' : SPEND_GROUP[t.category] ?? 'everyday',
           when: t.date === todayIso ? 'Today' : t.date === yesterday ? 'Yesterday'
             : new Date(t.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
         };
@@ -235,10 +227,21 @@ export function useStudioModel() {
       detail = `About ${money(perDay)} a day until ${monthName} ends.`;
     }
 
+    const sameMoney = findSameMoney(state.transactions, state.settings);
+    const fixes = findCategoryFixes(state.transactions, { debts: state.debts, since: addDays(todayIso, -30) });
     const needs = [
+      ...((state.bankInbox?.length || 0) > 0 ? [{
+        key: 'bank', title: 'Bank deposits to check', detail: `${state.bankInbox.length} waiting: income or not?`, tag: 'Review', tone: 'warn', go: 'transactions',
+      }] : []),
+      ...(sameMoney.length > 0 ? [{
+        key: 'same', title: 'Cash you deposited?', detail: `${sameMoney.length} bank deposit${sameMoney.length === 1 ? '' : 's'} might be cash you already logged`, tag: 'Review', tone: 'warn', go: 'transactions',
+      }] : []),
+      ...(fixes.length > 0 ? [{
+        key: 'fixes', title: 'Categories to check', detail: `${fixes.length} recent merchant${fixes.length === 1 ? ' looks' : 's look'} like the wrong category`, tag: 'Review', tone: 'warn', go: 'transactions',
+      }] : []),
       ...upcoming.filter((r) => r.days <= 3).map((r) => ({
         key: r.id, icon: r.kind === 'debt' ? '💳' : r.kind === 'savings' ? '🎯' : '📄',
-        title: r.name, detail: r.amount != null ? money(r.amount) : '', tag: r.when, tone: r.days < 0 ? 'bad' : 'warn', go: r.kind === 'debt' ? 'debt' : null,
+        title: r.name, detail: r.amount != null ? money(r.amount) : '', tag: r.when, tone: r.days < 0 ? 'bad' : 'warn', go: r.kind === 'debt' || r.kind === 'promo' ? 'debt' : r.kind === 'savings' ? 'savings' : 'subscriptions',
       })),
       ...overCats.map((c) => ({
         key: `over-${c.name}`, icon: c.icon, title: c.name,
@@ -246,7 +249,19 @@ export function useStudioModel() {
       })),
     ];
 
+    // ── Six months of in and out ──────────────────────────────────────────────
+    const sixMonths = Array.from({ length: 6 }, (_, i) => {
+      const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1);
+      const key = monthISO(d);
+      return { key, label: d.toLocaleDateString('en-US', { month: 'short' }), in: getMonthIncome(key), out: getMonthExpenses(key), now: i === 5 };
+    });
+    const goals = (state.savingsGoals || []).map((g) => ({
+      id: g.id, name: g.name, saved: g.currentAmount || 0, target: g.targetAmount || 0,
+      pct: g.targetAmount > 0 ? Math.min(100, ((g.currentAmount || 0) / g.targetAmount) * 100) : 0,
+    }));
+
     return {
+      sixMonths, goals,
       now, todayIso, monthName, daysLeft, daysInMonth, dayOfMonth: now.getDate(),
       dateLong: now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }),
       greeting,
@@ -255,8 +270,7 @@ export function useStudioModel() {
       byDay,
       upcoming: upcoming.slice(0, 6), dueSoonTotal,
       needs,
-      budget: { active, quiet, totalLimit, spentLimited, noLimitSpent, overCats, expectedPct, hasLimits: limited.length > 0 },
-      groups, planReady: income.ready, planLabel: income.ready ? income.plan.label : null,
+      budget,
       debt,
       recent,
       hasData: state.transactions.length > 0 || state.debts.length > 0,

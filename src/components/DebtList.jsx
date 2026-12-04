@@ -109,7 +109,7 @@ export function DebtList({ debts, onEdit, onDelete, onPay }) {
                   );
                 })()}
                 {(stats.total > 0 || !isFullyPaid) && (
-                  <span className="whitespace-nowrap basis-full">
+                  <span className="basis-full">
                     <span className={stats.minMet ? 'text-emerald-600 font-medium' : ''}>
                       Paid {formatCurrency(stats.month)} this month{stats.minMet ? ' ✓' : ''}
                     </span>

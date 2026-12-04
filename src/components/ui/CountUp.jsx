@@ -19,6 +19,7 @@ export function CountUpText({ text }) {
   const shown = useCountUp(target);
   if (!m) return <>{text}</>;
   const decimals = (m[2].split('.')[1] ?? '').length;
-  const body = shown.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  // A year ("Jun 2030") arrives without a comma and must stay that way.
+  const body = shown.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: m[2].includes(',') || target < 1000 ? undefined : false });
   return <>{m[1]}{body}{m[3]}</>;
 }

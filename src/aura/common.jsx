@@ -221,8 +221,8 @@ export function pctText(pct) {
  * The add sheet. One structure, styled completely differently by each design (a glass sheet,
  * a paper slip, a dark stage): bottom sheet on a phone, a dialog on a wide screen.
  */
-export function AddSheet({ preset, onClose, savedText = 'Saved' }) {
-  const flow = useAddFlow({ preset, onSaved: onClose });
+export function AddSheet({ preset, onClose, onSaved, savedText = 'Saved' }) {
+  const flow = useAddFlow({ preset, onSaved: (t) => { onClose(); onSaved?.(t); } });
   useSheetKeys(flow, onClose);
   const [closing, setClosing] = useState(false);
   const close = () => { setClosing(true); setTimeout(onClose, 220); };

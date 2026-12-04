@@ -44,17 +44,6 @@ export function SettingsView() {
           </div>
         </div>
 
-        <a
-          href="#/studio"
-          className="flex items-center justify-between gap-4 rounded-2xl border border-border bg-card px-4 py-3.5 transition-colors hover:border-foreground/30"
-        >
-          <span>
-            <span className="block text-sm font-semibold text-foreground">Preview three new designs</span>
-            <span className="block text-sm text-muted-foreground mt-0.5">Tide, Envelope and Aura, shown on your own numbers. Nothing changes until you pick one.</span>
-          </span>
-          <span aria-hidden="true" className="text-lg text-muted-foreground">›</span>
-        </a>
-
         <div role="radiogroup" aria-label="Light or dark" className="seg inline-flex rounded-full border border-border bg-card/60 p-1 gap-1">
           {MODES.map(({ id, label, Icon }) => (
             <button
@@ -73,7 +62,7 @@ export function SettingsView() {
         </div>
 
         <div role="radiogroup" aria-label="Style" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
-          {THEMES.map((t) => (
+          {[...THEMES].sort((a, b) => (b.id === 'aura') - (a.id === 'aura')).map((t) => (
             <StyleCard key={t.id} theme={t} selected={style === t.id} onSelect={() => setStyle(t.id)} />
           ))}
         </div>

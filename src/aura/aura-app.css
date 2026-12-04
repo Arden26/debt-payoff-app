@@ -1,0 +1,92 @@
+/*
+ * Aura for the pages that keep the app's shared components (Activity, Savings, Recurring,
+ * Afford, Split, Settings and the lower half of Debt). Everything here is scoped to the Aura
+ * style, so the other styles are untouched.
+ */
+html[data-theme='aura'] { --eyebrow-tracking: 0; }
+html[data-theme='aura'] body { background: var(--st-bg); }
+
+html[data-theme='aura'] .au-view { font-family: 'Sora Variable', 'Sora', system-ui, sans-serif; color: var(--st-fg); }
+html[data-theme='aura'] .au-view > :not(.au) { padding-top: 6px; }
+@media (min-width: 1040px) { html[data-theme='aura'] .au-view > :not(.au) { padding-top: 26px; } }
+
+/* Page title: a light, large line, the way the hero number reads on Today */
+html[data-theme='aura'] .page-band { padding: 26px 2px 10px; align-items: flex-end; }
+html[data-theme='aura'] .page-band h1 { font-size: clamp(2.1rem, 8vw, 3rem); font-weight: 300; letter-spacing: -0.04em; line-height: 1.05; }
+html[data-theme='aura'] .page-band p { font-size: 14.5px; margin-top: 8px; color: var(--au-muted); }
+
+/* Panels */
+html[data-theme='aura'] :is(.card, .ui-card, .stat-tile) {
+  border-color: transparent;
+  border-radius: 26px;
+  background: var(--au-panel);
+  box-shadow: 0 0 0 1px var(--au-edge) inset;
+  /* no backdrop blur here: it would trap the dialogs some cards open inside themselves */
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html[data-theme='aura']:not(.dark) :is(.card, .ui-card, .stat-tile) { box-shadow: 0 0 0 1px var(--au-edge) inset, 0 18px 40px -28px rgb(60 40 160 / .35); }
+html[data-theme='aura'] :is(.card, .ui-card) :is(.card, .ui-card) { border-radius: 18px; background: var(--au-well); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-theme='aura'] .stat-tile { border-radius: 22px; }
+html[data-theme='aura'] .stat-tile .font-display { font-weight: 400; letter-spacing: -0.03em; }
+html[data-theme='aura'] :is(h2, h3, .font-display) { letter-spacing: -0.02em; }
+html[data-theme='aura'] :is(.ui-card, .card) h3 { font-weight: 550; }
+
+/* Small labels: sentence case, no mono, no tracking */
+html[data-theme='aura'] :is(.eyebrow, .label, .stat-label) {
+  font-family: inherit; text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 500; color: var(--au-muted);
+}
+html[data-theme='aura'] .stat-tile .eyebrow { font-size: 12px !important; }
+
+/* Buttons */
+html[data-theme='aura'] :is(.btn-primary, .ui-button-default) { background: var(--st-fg); color: var(--st-bg); font-weight: 600; }
+html[data-theme='aura'] :is(.btn-primary, .ui-button-default):hover { background: color-mix(in srgb, var(--st-fg) 88%, transparent); }
+html[data-theme='aura'] .btn-secondary { background: var(--au-well); color: var(--st-fg); }
+html[data-theme='aura'] .btn-secondary:hover { background: var(--au-faint); }
+
+/* Fields */
+html[data-theme='aura'] :is(.input, .ui-input, select.input, input.input, textarea.input) {
+  background: var(--au-well); border-color: transparent; border-radius: 14px; min-height: 44px; font-size: 16px;
+}
+html[data-theme='aura'] :is(.input, .ui-input):focus { box-shadow: 0 0 0 2px var(--au-focus); }
+@media (min-width: 700px) { html[data-theme='aura'] :is(.input, .ui-input) { font-size: 14.5px; } }
+
+/* Switchers */
+html[data-theme='aura'] .seg { background: var(--au-well); border-color: transparent; border-radius: 999px; padding: 4px; }
+html[data-theme='aura'] :is(.seg-item, .tab) { border-radius: 999px; }
+html[data-theme='aura'] :is(.seg-item[aria-selected='true'], .seg-item[aria-checked='true'], .tab-active) {
+  background: var(--st-fg); color: var(--st-bg); box-shadow: none;
+}
+html[data-theme='aura'] .icon-badge { border-radius: 50%; background-color: var(--au-well) !important; }
+
+/* Sheets and dialogs */
+html[data-theme='aura'] [role='dialog'] { background: var(--ad-bg); border-color: transparent; box-shadow: 0 0 0 1px var(--au-edge) inset, 0 40px 80px -30px rgb(0 0 0 / .6); border-radius: 30px 30px 0 0; font-family: 'Sora Variable', 'Sora', system-ui, sans-serif; }
+@media (min-width: 640px) { html[data-theme='aura'] [role='dialog'] { border-radius: 30px; } }
+html[data-theme='aura'] [role='dialog'] h2 { font-weight: 600; font-size: 18px; }
+
+/* Bars */
+html[data-theme='aura'] :is([role='progressbar'], .progress-track) { background: var(--au-well); }
+
+/* Older grey text classes need more light on the dark panels */
+html[data-theme='aura'].dark { --stone-400: 146 140 176; --stone-500: 164 157 194; }
+
+/* Debt on a wide screen: your debts beside your monthly amount, then the plan across the page */
+html[data-theme='aura'] .debt-item { border-color: transparent; background: var(--au-well); border-radius: 18px; }
+@media (min-width: 1280px) {
+  html[data-theme='aura'] .debt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  html[data-theme='aura'] .debt-inputs { display: contents; }
+  html[data-theme='aura'] .debt-inputs > * { margin-top: 0; }
+  html[data-theme='aura'] .debt-results { grid-column: span 2; position: static; }
+  html[data-theme='aura'] .debt-strategy { grid-column: span 2; }
+  html[data-theme='aura'] :is(.debt-health, .debt-coach) { grid-column: span 1; order: 5; }
+}
+@media (min-width: 1280px) {
+  html[data-theme='aura'] .debt-results > .grid:first-child { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  html[data-theme='aura'] .debt-strategy [role='radiogroup'] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  html[data-theme='aura'] .debt-strategy [role='radiogroup'] > * { margin-top: 0; }
+}
+
+/* Sora runs wide: let grid and flex children shrink so nothing pushes past the screen */
+:where(html[data-theme='aura'] .au-view :is(.grid, .flex) > :is(div, section, article, ul, ol, form, header)) { min-width: 0; }
+html[data-theme='aura'] .stat-tile .font-display { font-size: clamp(0.78rem, 22cqi, 1.5rem); }
+html[data-theme='aura'] th { font-family: inherit; text-transform: none; letter-spacing: 0; font-size: 12px; }
+html[data-theme='aura'] :is(.btn-primary, .btn-secondary, .btn-danger, .btn-ghost) { justify-content: center; }
