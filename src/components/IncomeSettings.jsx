@@ -10,7 +10,7 @@ export function IncomeSettings({ income, onChange, debts, strategy }) {
   const { state } = useFinance();
   // Income you log (Add → Income) is the one source the whole app uses. The typed amount
   // below only stands in until there is some.
-  const logged = useMemo(() => incomeAverage(state.transactions), [state.transactions]);
+  const logged = useMemo(() => incomeAverage(state.transactions, new Date(), state.settings), [state.transactions, state.settings]);
   const rawAmount = parseFloat(income.monthlyIncome) || 0;
   const typedMonthly =
     income.paySchedule === 'biweekly' ? biweeklyToMonthly(rawAmount) : rawAmount;

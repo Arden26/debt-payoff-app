@@ -7,6 +7,7 @@ import { EmptyState } from '../Shared/EmptyState.jsx';
 import { PageHeader, StatTile, MonthStepper } from '../ui/layout.jsx';
 import { ReviewPanel } from './ReviewPanel.jsx';
 import { findDuplicates } from '../../utils/cleanup.js';
+import { findSameMoney, incomeStatus, notCountedText } from '../../utils/incomeSource.js';
 import { findCategoryFixes, REVIEW_DAYS } from '../../utils/categorySuggest.js';
 import { addDays, toISODate } from '../../utils/formatters.js';
 import { cn } from '../../lib/utils.js';
@@ -36,7 +37,17 @@ export function TransactionsView() {
     () => findCategoryFixes(state.transactions, { debts: state.debts, since: addDays(toISODate(new Date()), -REVIEW_DAYS) }),
     [state.transactions, state.debts]
   );
-  const reviewCount = (state.bankInbox?.length || 0) + duplicates.length + categoryFixes.length;
+  // Bank deposits that look like cash already logged (Main income: Both). A pair the general
+  // duplicate check already shows isn't shown twice.
+  const sameMoney = useMemo(() => {
+    const inDuplicates = new Set(duplicates.flatMap((g) => g.items.map((t) => t.id)));
+    return findSameMoney(state.transactions, state.settings).filter((p) => !inDuplicates.has(p.bank.id));
+  }, [state.transactions, state.settings, duplicates]);
+  const flagged = useMemo(
+    () => new Set(findSameMoney(state.transactions, state.settings).map((p) => p.bank.id)),
+    [state.transactions, state.settings]
+  );
+  const reviewCount = (state.bankInbox?.length || 0) + duplicates.length + categoryFixes.length + sameMoney.length;
   const [showImport, setShowImport] = useState(false);
   const [editing, setEditing] = useState(null);
   const [openId, setOpenId] = useState(null); // transaction whose bank details are showing
@@ -63,7 +74,7 @@ export function TransactionsView() {
     }).sort((a, b) => b.date.localeCompare(a.date));
   }, [state.transactions, filter]);
 
-  const totalIncome = filtered.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+  const totalIncome = filtered.filter((t) => incomeStatus(t, state.settings, flagged).counted).reduce((s, t) => s + t.amount, 0);
   const totalExpenses = filtered.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
 
   const handleSave = (data) => {
@@ -126,7 +137,7 @@ export function TransactionsView() {
         ))}
       </div>
 
-      {view === 'review' ? <div className="max-w-3xl"><ReviewPanel duplicates={duplicates} categoryFixes={categoryFixes} /></div> : (
+      {view === 'review' ? <div className="max-w-3xl"><ReviewPanel duplicates={duplicates} categoryFixes={categoryFixes} sameMoney={sameMoney} /></div> : (
       <>
       {/* Wide screens: totals and filters stay pinned on the left while the list scrolls. */}
       <div className="grid gap-6 xl:grid-cols-[300px_minmax(0,1fr)] xl:items-start">
@@ -177,7 +188,9 @@ export function TransactionsView() {
                   const extra = bankSummary(t, accounts);
                   const details = bankDetailRows(t, accounts);
                   const open = openId === t.id && details.length > 0;
+                  const status = t.type === 'income' ? incomeStatus(t, state.settings, flagged) : null;
                   const subtitle = [
+                    status && !status.counted ? notCountedText(status.reason, state.settings) : null,
                     t.category,
                     ...(extra.length ? extra : t.bankTxnId ? ['from bank'] : []),
                     t.notes,
@@ -208,7 +221,7 @@ export function TransactionsView() {
                           <div className="text-xs text-slate-400 truncate">{subtitle}</div>
                         </div>
                       )}
-                      <span className={`text-sm font-semibold ${t.type === 'income' ? 'text-emerald-600' : 'text-slate-700'}`}>
+                      <span className={cn('text-sm font-semibold', t.type === 'income' ? 'text-emerald-600' : 'text-slate-700', status && !status.counted && 'line-through opacity-60')}>
                         {t.type === 'income' ? '+' : '−'}{fmt.currency(t.amount)}
                       </span>
                       <div className="flex gap-1 opacity-100 can-hover:opacity-0 can-hover:group-hover:opacity-100 can-hover:focus-within:opacity-100 transition-opacity ml-1">

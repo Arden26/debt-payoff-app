@@ -1,4 +1,4 @@
-import { createContext, useContext, useReducer, useEffect, useCallback, useRef, useState } from 'react';
+import { createContext, useContext, useReducer, useEffect, useCallback, useMemo, useRef, useState } from 'react';
 import { generateId, todayISO, nextOccurrence } from '../utils/formatters.js';
 import { DEFAULT_BUDGET_CATEGORIES } from '../utils/categoryConfig.js';
 import { useStorage } from '../hooks/useStorage.js';
@@ -8,12 +8,13 @@ import { STRATEGIES } from '../utils/debtCalc.js';
 import { applyBankSync, applyBankDetails } from '../utils/bankSync.js';
 import { klarnaBalance } from '../utils/klarna.js';
 import { mergeDuplicate, isReviewableIncome } from '../utils/cleanup.js';
+import { countedIncome } from '../utils/incomeSource.js';
 import { applyPayment, reversePayment, linkExistingPayments, unlinkDebt, matchDebt, isDebtPayment } from '../utils/debtLink.js';
 
 // ─── Initial State ────────────────────────────────────────────────────────────
 
 const INITIAL_STATE = {
-  transactions: [],       // { id, type, name, amount, date, category, notes, debtId?, debtApplied? }
+  transactions: [],       // { id, type, name, amount, date, category, notes, debtId?, debtApplied?, incomeSource? ('cash' | 'bank') }
   recurringItems: [],     // { id, name, amount, frequency, nextDate, category, type, color, isActive }
   savingsGoals: [],       // { id, name, targetAmount, currentAmount, deadline, color, icon }
   debts: [],              // { id, name, balance, apr, minPayment, dueDay, bankAccountId?, klarnaKey? }
@@ -30,6 +31,7 @@ const INITIAL_STATE = {
     notificationsEnabled: false,
     reminderDaysBefore: 3,
     aiEnabled: false,     // AI features are opt-in (summaries are sent to Cloudflare Workers AI)
+    incomeMode: 'mixed',  // main income: 'cash' | 'bank' | 'mixed' (see utils/incomeSource.js)
   },
 };
 
@@ -126,6 +128,7 @@ export function reducer(state, action) {
         date: item.nextDate,
         category: item.category,
         notes: '',
+        ...(item.type === 'income' && item.incomeSource ? { incomeSource: item.incomeSource } : {}),
         ...(item.debtId ? { debtId: item.debtId } : {}),
       });
       return {
@@ -360,6 +363,30 @@ export function reducer(state, action) {
       }
       return { ...state, debts, transactions: next };
     }
+    // Cash or bank (see utils/incomeSource.js). A deposit that looks like cash you already logged:
+    // 'same' leaves the deposit out of income (kept in Activity), 'different' counts both.
+    case 'SAME_MONEY': {
+      const { bankId, cashId, same } = action;
+      return {
+        ...state,
+        transactions: state.transactions.map((t) => {
+          if (t.id !== bankId) return t;
+          const { sameAsIncomeId, notSameIncome, ...rest } = t; // eslint-disable-line no-unused-vars
+          if (same === null) return rest; // undo: back to "not answered"
+          return same ? { ...rest, sameAsIncomeId: cashId } : { ...rest, notSameIncome: true };
+        }),
+      };
+    }
+    // Say cash or bank for many income entries at once (older ones that don't say yet).
+    case 'SET_INCOME_SOURCE': {
+      const ids = new Set(action.ids || []);
+      if (!ids.size || (action.source !== 'cash' && action.source !== 'bank')) return state;
+      return {
+        ...state,
+        transactions: state.transactions.map((t) => (ids.has(t.id) && t.type === 'income' ? { ...t, incomeSource: action.source } : t)),
+      };
+    }
+
     case 'KEEP_DUPLICATE':
       return {
         ...state,
@@ -392,8 +419,11 @@ export function reducer(state, action) {
 
     case 'IMPORT_TRANSACTIONS': {
       // Imported history is linked to debts but doesn't move balances (they already include it).
+      // A CSV is a bank statement, so its income is bank deposits (see utils/incomeSource.js).
       const imported = action.payload.map((t) => applyPayment(state.debts, {
         ...t,
+        importedFrom: 'csv',
+        ...(t.type === 'income' ? { incomeSource: t.incomeSource || 'bank' } : {}),
         id: generateId(),
         category: t.category || 'Other',
         notes: t.notes || '',
@@ -590,12 +620,14 @@ export function useSelectors() {
     [state.transactions]
   );
 
+  // Only income that counts under Settings → Main income (cash, bank or both).
+  const counted = useMemo(() => countedIncome(state.transactions, state.settings), [state.transactions, state.settings]);
   const getMonthIncome = useCallback(
     (yearMonth) =>
-      getMonthTransactions(yearMonth)
-        .filter((t) => t.type === 'income')
+      counted
+        .filter((t) => t.date?.startsWith(yearMonth))
         .reduce((s, t) => s + (t.amount || 0), 0),
-    [getMonthTransactions]
+    [counted]
   );
 
   const getMonthExpenses = useCallback(

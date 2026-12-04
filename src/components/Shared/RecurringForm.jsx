@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, RECURRING_TYPES } from '../../utils/categoryConfig.js';
 import { FREQ_LABELS, todayISO } from '../../utils/formatters.js';
+import { useFinance } from '../../context/FinanceContext.jsx';
+import { defaultIncomeSource, incomeMode } from '../../utils/incomeSource.js';
+import { IncomeSourcePicker } from './TransactionForm.jsx';
 
 const defaults = () => ({
   name: '', amount: '', frequency: 'monthly',
@@ -8,7 +11,13 @@ const defaults = () => ({
 });
 
 export function RecurringForm({ initialValues, onSave, onCancel }) {
-  const [values, setValues] = useState(() => ({ ...defaults(), ...initialValues }));
+  const { state } = useFinance();
+  const [values, setValues] = useState(() => ({
+    ...defaults(),
+    ...initialValues,
+    // Income: cash or bank, passed on to each payment you mark received.
+    incomeSource: initialValues?.incomeSource || defaultIncomeSource(state.settings, state.transactions),
+  }));
   const [errors, setErrors] = useState({});
 
   const set = (field) => (e) => setValues((v) => ({ ...v, [field]: e.target.value }));
@@ -28,7 +37,9 @@ export function RecurringForm({ initialValues, onSave, onCancel }) {
     const errs = validate();
     if (Object.keys(errs).length) { setErrors(errs); return; }
     const rt = RECURRING_TYPES.find((r) => r.value === values.type);
-    onSave({ ...values, amount: parseFloat(values.amount), color: rt?.color ?? values.color });
+    const out = { ...values, amount: parseFloat(values.amount), color: rt?.color ?? values.color };
+    if (out.type !== 'income') delete out.incomeSource;
+    onSave(out);
   };
 
   return (
@@ -76,6 +87,14 @@ export function RecurringForm({ initialValues, onSave, onCancel }) {
           <label className="label">Next Due / Pay Date</label>
           <input className={`input ${errors.nextDate ? 'border-red-400' : ''}`} type="date" value={values.nextDate} onChange={set('nextDate')} />
         </div>
+
+        {values.type === 'income' && (
+          <IncomeSourcePicker
+            value={values.incomeSource}
+            mode={incomeMode(state.settings)}
+            onChange={(src) => setValues((v) => ({ ...v, incomeSource: src }))}
+          />
+        )}
 
         <div className="col-span-2">
           <label className="label">Category</label>

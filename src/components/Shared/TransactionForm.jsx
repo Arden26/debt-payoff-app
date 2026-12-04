@@ -5,13 +5,19 @@ import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, getCategoryConfig } from '../../
 import { buildCategoryHistory, suggestCategory } from '../../utils/categorySuggest.js';
 import { todayISO } from '../../utils/formatters.js';
 import { DEBT_CATEGORY, matchDebt } from '../../utils/debtLink.js';
+import { defaultIncomeSource, incomeMode, incomeSourceOf } from '../../utils/incomeSource.js';
 
 const defaults = () => ({ type: 'expense', name: '', amount: '', date: todayISO(), category: 'Food', notes: '' });
 
 export function TransactionForm({ initialValues, onSave, onCancel }) {
-  const [values, setValues] = useState(() => ({ ...defaults(), ...initialValues }));
-  const [errors, setErrors] = useState({});
   const { state } = useFinance();
+  const [values, setValues] = useState(() => {
+    const v = { ...defaults(), ...initialValues };
+    // Cash or bank: what the entry already says, else your main income type (see Settings).
+    v.incomeSource = incomeSourceOf(v) ?? defaultIncomeSource(state.settings, state.transactions);
+    return v;
+  });
+  const [errors, setErrors] = useState({});
   const memory = useMemo(() => buildMerchantMemory(state.transactions), [state.transactions]);
   // Once the user picks a category themselves, stop suggesting one.
   const categoryTouched = useRef(Boolean(initialValues?.category));
@@ -65,6 +71,11 @@ export function TransactionForm({ initialValues, onSave, onCancel }) {
     const out = { ...values, amount: parseFloat(values.amount) };
     if (isDebt) out.debtId = debtChoice; // '' = not linked to a debt
     else delete out.debtId;
+    if (out.type !== 'income') {
+      delete out.incomeSource;
+      delete out.sameAsIncomeId;
+      delete out.notSameIncome;
+    }
     onSave(out);
   };
 
@@ -105,6 +116,17 @@ export function TransactionForm({ initialValues, onSave, onCancel }) {
           <label className="label">Date</label>
           <input className={`input ${errors.date ? 'border-red-400' : ''}`} type="date" value={values.date} onChange={set('date')} />
         </div>
+
+        {values.type === 'income' && (
+          <IncomeSourcePicker
+            value={values.incomeSource}
+            locked={values.source === 'bank'}
+            mode={incomeMode(state.settings)}
+            sameAs={values.sameAsIncomeId}
+            onChange={(src) => setValues((v) => ({ ...v, incomeSource: src }))}
+            onCountAgain={() => setValues((v) => ({ ...v, sameAsIncomeId: undefined, notSameIncome: true }))}
+          />
+        )}
 
         <div className="col-span-2">
           <label className="label">Category</label>
@@ -174,5 +196,44 @@ export function TransactionForm({ initialValues, onSave, onCancel }) {
         <button type="button" onClick={onCancel} className="btn-secondary">Cancel</button>
       </div>
     </form>
+  );
+}
+
+/** Income: did it come in as cash or to the bank? Bank-synced deposits are always bank. */
+export function IncomeSourcePicker({ value, locked, mode, sameAs, onChange, onCountAgain }) {
+  const ignored = (mode === 'cash' && value === 'bank') || (mode === 'bank' && value === 'cash');
+  return (
+    <div className="col-span-2">
+      <span className="label" id="income-source-label">How did you get it?</span>
+      <div role="radiogroup" aria-labelledby="income-source-label" className="grid grid-cols-2 gap-1.5">
+        {[['cash', '💵 Cash'], ['bank', '🏦 Bank deposit']].map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="radio"
+            aria-checked={value === id}
+            disabled={locked && id !== value}
+            onClick={() => onChange(id)}
+            className={`px-2 py-1.5 rounded-xl text-xs font-medium border transition-all disabled:opacity-40 ${
+              value === id ? 'border-transparent bg-emerald-500 text-white' : 'border-slate-200 text-slate-600 hover:border-slate-300 bg-card'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {locked && <p className="text-xs text-slate-400 mt-0.5">This came from your bank.</p>}
+      {ignored && (
+        <p className="text-xs text-attention mt-0.5">
+          Your main income is {mode === 'cash' ? 'cash' : 'bank deposits'}, so this won’t count as income. You can change that in Settings.
+        </p>
+      )}
+      {sameAs && mode === 'mixed' && value === 'bank' && (
+        <p className="text-xs text-muted-foreground mt-0.5">
+          Not counted: you said it’s the same money as a cash entry.{' '}
+          <button type="button" onClick={onCountAgain} className="underline font-medium text-foreground">Count it</button>
+        </p>
+      )}
+    </div>
   );
 }

@@ -1,12 +1,14 @@
 import { addDays, toISODate } from './formatters.js';
 import { BREAKDOWNS, splitAmount, SPLIT_STEP } from './splitCalc.js';
 import { debtPaymentSummary, isDebtPayment } from './debtLink.js';
+import { countedIncome } from './incomeSource.js';
 
 /**
  * "What you can afford": a budget and a healthy-debt limit worked out from the person's own data
  * every time it's shown, instead of fixed rules.
  *
- *  1. Income: the last 13 weeks (about 3 months) of logged income, bucketed by week.
+ *  1. Income: the last 13 weeks (about 3 months) of logged income, bucketed by week. Only income
+ *     that counts under Settings → Main income (cash, bank or both, see utils/incomeSource.js).
  *  2. Steadiness: how much weekly income swings (coefficient of variation). The more it swings,
  *     the bigger the cushion, so the plan runs on a "safe" income below the average.
  *  3. Spending: what actually went to bills, shopping and day-to-day over the same weeks.
@@ -43,9 +45,9 @@ export const SPEND_GROUP = {
 };
 
 /** The window: the last 13 weeks, or fewer if history is shorter. */
-function incomeWindow(transactions, today) {
+function incomeWindow(transactions, today, settings) {
   const end = toISODate(today);
-  const income = (transactions || []).filter((t) => t.type === 'income' && t.date && t.date <= end && (t.amount || 0) > 0);
+  const income = countedIncome(transactions, settings).filter((t) => t.date && t.date <= end);
   if (income.length === 0) return { end, weeks: 0, income };
   const first = income.reduce((min, t) => (t.date < min ? t.date : min), end);
   const weeks = Math.min(INCOME_WEEKS, Math.floor(daysBetween(first, end) / 7) + 1);
@@ -56,8 +58,8 @@ function incomeWindow(transactions, today) {
  * Average weekly and monthly income over the window, plus how much it swings week to week.
  * Weeks run back from today, so a weekly paycheck lands in its own week.
  */
-export function incomeAverage(transactions, today = new Date()) {
-  const { end, weeks, start, income } = incomeWindow(transactions, today);
+export function incomeAverage(transactions, today = new Date(), settings) {
+  const { end, weeks, start, income } = incomeWindow(transactions, today, settings);
   const recent = weeks ? income.filter((t) => t.date >= start) : [];
   if (recent.length === 0) {
     return { weekly: 0, monthly: 0, total: 0, weeks: 0, entries: 0, partial: false, weekTotals: [], swing: 0 };
@@ -224,7 +226,7 @@ export function recommendPlan({ planMonthly, spend, steadiness, health }) {
  * `planId` lets the person look at a different breakdown than the recommended one.
  */
 export function buildIncomePlan(state, { today = new Date(), planId } = {}) {
-  const avg = incomeAverage(state?.transactions, today);
+  const avg = incomeAverage(state?.transactions, today, state?.settings);
   if (avg.entries === 0) return { avg, ready: false };
 
   const steadiness = incomeSteadiness(avg);
