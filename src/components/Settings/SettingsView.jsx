@@ -3,7 +3,7 @@ import { useFinance } from '../../context/FinanceContext.jsx';
 import { useTheme } from '../../hooks/useTheme.js';
 import { THEMES } from '../../themes/themes.js';
 import { ReminderSettings } from '../Shared/ReminderSettings.jsx';
-import { DataPanel, SyncBadge } from '../Layout/Sidebar.jsx';
+import { DataPanel, SyncBadge } from '../Layout/DataPanel.jsx';
 import { BrandMark } from '../Layout/Brand.jsx';
 import { cn } from '../../lib/utils.js';
 import { PageHeader } from '../ui/layout.jsx';
@@ -19,7 +19,6 @@ const MODES = [
 ];
 
 // The newest styles lead the list: Aura, Tide, Envelope, then the earlier ones in their own order.
-const NEW_FIRST = ['envelope', 'tide', 'aura'];
 
 export function SettingsView() {
   const { state, dispatch, dbStatus } = useFinance();
@@ -65,7 +64,7 @@ export function SettingsView() {
         </div>
 
         <div role="radiogroup" aria-label="Style" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
-          {[...THEMES].sort((a, b) => NEW_FIRST.indexOf(b.id) - NEW_FIRST.indexOf(a.id)).map((t) => (
+          {THEMES.map((t) => (
             <StyleCard key={t.id} theme={t} selected={style === t.id} onSelect={() => setStyle(t.id)} />
           ))}
         </div>

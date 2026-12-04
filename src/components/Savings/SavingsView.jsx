@@ -5,12 +5,10 @@ import { SavingsGoalForm } from '../Shared/SavingsGoalForm.jsx';
 import { EmptyState } from '../Shared/EmptyState.jsx';
 import { PageHeader, StatTile } from '../ui/layout.jsx';
 import { fmt, daysUntil } from '../../utils/formatters.js';
-import { useTheme } from '../../hooks/useTheme.js';
 import { ProgressRing } from '../ui/ring.jsx';
 
 export function SavingsView() {
-  const { layout } = useTheme();
-  const rings = layout !== 'classic' && layout !== 'sky';
+  const rings = true; // every style shows goals as rings
   const { state, dispatch } = useFinance();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);

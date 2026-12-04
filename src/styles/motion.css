@@ -1,13 +1,9 @@
 /*
- * Motion and depth for the styles with their own layout (Mint, Vault, Sky, Bloom).
- * <html data-layout> names the layout; classic styles (Evening … Aurora) are untouched.
+ * Motion and depth for the shared pages in every style (Aura, Tide, Envelope).
  *
  * Only transform, opacity, clip-path and filter are animated, so it stays smooth on phones.
  * Everything here switches off under prefers-reduced-motion (bottom of the file).
  */
-
-@property --holo-shift { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
-@property --spin { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 
 :root {
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -43,7 +39,6 @@
 :root:not([data-layout="classic"]) .app-bottomnav { view-transition-name: app-bottomnav; }
 :root:not([data-layout="classic"]) .app-topbar { view-transition-name: app-topbar; }
 :root:not([data-layout="classic"]) .app-sidebar { view-transition-name: app-sidebar; }
-:root:is([data-layout="mint"], [data-layout="sky"]) .page-band { view-transition-name: page-band; }
 ::view-transition-group(page-band) { animation-duration: 0.5s; animation-timing-function: var(--glide); }
 ::view-transition-old(root) { animation: vt-out 0.25s ease both; }
 ::view-transition-new(root) { animation: vt-in 0.5s var(--glide) both; }
@@ -107,14 +102,7 @@
   z-index: 0;
 }
 :root:not([data-layout="classic"]) :is(.nav-item, .rail-item) { position: relative; z-index: 1; }
-/* Icon-sized highlight. */
-:root:is([data-layout="mint"], [data-layout="vault"], [data-layout="sky"]) .nav-indicator {
-  width: var(--icon-w);
-  height: var(--icon-h);
-  transform: translate(var(--icon-x), var(--icon-y));
-}
 /* Item-sized highlight (Bloom's growing pill, every sidebar). */
-:root[data-layout="bloom"] .nav-indicator,
 :root:not([data-layout="classic"]) .rail-indicator {
   width: var(--ind-w);
   height: var(--ind-h);
@@ -122,169 +110,11 @@
 }
 /* The highlight replaces each design's fixed "current" background. */
 :root:not([data-layout="classic"]) .nav-item[aria-current="page"] .nav-icon,
-:root:not([data-layout="classic"]) .rail-item[aria-current="page"],
-:root[data-layout="bloom"] .nav-item[aria-current="page"] { background: transparent !important; }
-
-[data-theme="mint"] .nav-indicator { background: rgb(var(--primary)); border-radius: 1.35rem; box-shadow: 0 8px 18px -8px rgb(0 208 158 / 0.8); }
-[data-theme="mint"] .nav-item[aria-current="page"] { color: rgb(var(--primary-foreground)); }
-[data-theme="mint"] .rail-indicator { background: rgb(0 208 158); border-radius: 9999px; box-shadow: 0 10px 22px -12px rgb(0 160 120 / 0.9); }
-[data-theme="mint"] .rail-item[aria-current="page"] { color: rgb(5 34 36); }
-[data-theme="mint"].dark .rail-indicator { background: rgb(31 224 174 / 0.14); box-shadow: inset 0 0 0 1px rgb(31 224 174 / 0.35); }
-[data-theme="mint"].dark .rail-item[aria-current="page"] { color: rgb(31 224 174); }
-
-[data-theme="vault"] .nav-indicator { background: rgb(var(--dock-fg) / 0.14); border-radius: 9999px; box-shadow: inset 0 0 0 1px rgb(var(--lime) / 0.35), 0 0 22px -4px rgb(var(--lime) / 0.45); }
-[data-theme="vault"] .nav-item[aria-current="page"] { color: rgb(var(--lime)); }
-[data-theme="vault"] .rail-indicator { background: rgb(var(--lime)); border-radius: 9999px; box-shadow: 0 0 28px -6px rgb(var(--lime) / 0.7); }
-[data-theme="vault"] .rail-item[aria-current="page"] { color: #09090A; }
-
-[data-theme="sky"] .nav-indicator { background: rgb(var(--primary) / 0.15); border-radius: 9999px; }
-[data-theme="sky"] .rail-indicator { background: rgb(var(--primary)); border-radius: 0.85rem; box-shadow: 0 10px 22px -10px rgb(47 91 255 / 0.8); }
-[data-theme="sky"] .rail-item[aria-current="page"] { color: rgb(var(--primary-foreground)); }
-
-[data-theme="bloom"] .nav-indicator { background: rgb(var(--primary)); border-radius: 9999px; box-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.15), 0 8px 18px -8px rgb(109 74 255 / 0.7); }
-:root[data-theme="bloom"] .nav-item { transition: flex 0.5s var(--spring), color 0.2s; }
-[data-theme="bloom"] .rail-indicator { background: rgb(var(--p1)); border-radius: 9999px; }
-[data-theme="bloom"] .rail-item[aria-current="page"] { color: rgb(var(--pastel-fg)); }
+:root:not([data-layout="classic"]) .rail-item[aria-current="page"] { background: transparent !important; }
 
 /* Icons pop when chosen. */
 :root:not([data-layout="classic"]) .nav-item[aria-current="page"] .nav-icon svg { animation: pop 0.5s var(--spring); }
 @keyframes pop { 0% { transform: scale(0.7); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
-
-/* ── Glass bars ─────────────────────────────────────────────────────────────── */
-[data-theme="mint"] .app-bottomnav { background: rgb(var(--card) / 0.94); backdrop-filter: blur(18px) saturate(1.6); -webkit-backdrop-filter: blur(18px) saturate(1.6); }
-[data-theme="mint"][data-scrolled="1"] .app-topbar { background: rgb(var(--band) / 0.82); backdrop-filter: blur(16px) saturate(1.5); -webkit-backdrop-filter: blur(16px) saturate(1.5); box-shadow: 0 6px 20px -12px rgb(5 34 36 / 0.5); }
-[data-theme="vault"] .app-bottomnav { background: rgb(var(--dock) / 0.72); backdrop-filter: blur(20px) saturate(1.8); -webkit-backdrop-filter: blur(20px) saturate(1.8); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 18px 40px -14px rgb(0 0 0 / 0.6); }
-[data-theme="vault"] .app-topbar { background: rgb(var(--background) / 0.7); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
-[data-theme="sky"] .app-bottomnav { background: rgb(var(--card) / 0.72); backdrop-filter: blur(20px) saturate(1.8); -webkit-backdrop-filter: blur(20px) saturate(1.8); }
-[data-theme="sky"][data-scrolled="1"] .app-topbar { background: rgb(47 91 255 / 0.8); backdrop-filter: blur(16px) saturate(1.6); -webkit-backdrop-filter: blur(16px) saturate(1.6); }
-[data-theme="sky"].dark[data-scrolled="1"] .app-topbar { background: rgb(27 60 201 / 0.8); }
-[data-theme="bloom"] .app-bottomnav { background: rgb(var(--card) / 0.75); backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5); }
-[data-theme="bloom"] .app-topbar { background: rgb(var(--background) / 0.7); }
-
-/* Sky's balance card is frosted glass over the header. */
-[data-theme="sky"] .hero-float {
-  background: rgb(var(--card) / 0.78);
-  backdrop-filter: blur(22px) saturate(1.7);
-  -webkit-backdrop-filter: blur(22px) saturate(1.7);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), var(--shadow-lg);
-  transform: perspective(1200px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-}
-[data-theme="sky"].dark .hero-float { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), var(--shadow-lg); }
-
-/* ── Living header backgrounds ──────────────────────────────────────────────── */
-/* Mint: soft light drifting through the header. */
-@media (min-width: 768px) {
-[data-theme="mint"] .page-band::before {
-  background:
-    radial-gradient(28rem 16rem at var(--b1x, 15%) 20%, rgb(255 255 255 / 0.28), transparent 60%),
-    radial-gradient(24rem 14rem at var(--b2x, 85%) 90%, rgb(109 182 254 / 0.35), transparent 60%),
-    var(--band-bg);
-  animation: band-drift 14s ease-in-out infinite alternate;
-}
-}
-@property --b1x { syntax: '<percentage>'; inherits: false; initial-value: 15%; }
-@property --b2x { syntax: '<percentage>'; inherits: false; initial-value: 85%; }
-@keyframes band-drift { to { --b1x: 70%; --b2x: 30%; } }
-
-/* Sky: the gradient slowly flows, with two glowing orbs. */
-[data-theme="sky"] .page-band::before { background-size: 220% 220%; animation: sky-flow 18s ease-in-out infinite alternate; }
-@media (min-width: 768px) {
-[data-theme="sky"] .page-band::before {
-  background:
-    radial-gradient(22rem 22rem at var(--b1x, 15%) 10%, rgb(255 255 255 / 0.22), transparent 60%),
-    radial-gradient(26rem 20rem at var(--b2x, 85%) 100%, rgb(255 120 200 / 0.28), transparent 60%),
-    var(--band-bg);
-  background-size: 100% 100%, 100% 100%, 220% 220%;
-  animation: band-drift 12s ease-in-out infinite alternate, sky-flow-3 18s ease-in-out infinite alternate;
-}
-}
-@keyframes sky-flow { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
-@keyframes sky-flow-3 { from { background-position: 0 0, 0 0, 0% 50%; } to { background-position: 0 0, 0 0, 100% 50%; } }
-
-/* Mint and Sky headers drift up and fade as you scroll (where supported). */
-@supports (animation-timeline: scroll()) {
-  :root:is([data-layout="mint"], [data-layout="sky"]) .page-band > * {
-    animation: band-parallax linear both;
-    animation-timeline: scroll(root);
-    animation-range: 0 260px;
-  }
-  @keyframes band-parallax { to { transform: translateY(-18px); } }
-}
-
-/* ── Vault: holographic payment card ────────────────────────────────────────── */
-[data-theme="vault"] .hero-card-wrap { perspective: 1100px; margin-bottom: 1.25rem; }
-[data-theme="vault"] .hero-card {
-  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-  transform-style: preserve-3d;
-  transition: transform 0.6s var(--glide), box-shadow 0.6s var(--glide);
-  animation: card-float 7s ease-in-out infinite;
-}
-[data-theme="vault"] .hero-card[data-tilting] { transition: transform 0.1s linear; animation-play-state: paused; }
-@keyframes card-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -6px; } }
-[data-theme="vault"] .hero-card > :is(.holo, .glare, .sheen) { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
-/* Foil: a rainbow that moves with the light, masked into diagonal ribs. */
-[data-theme="vault"] .hero-card .holo {
-  inset: -40%;
-  background:
-    repeating-linear-gradient(115deg,
-      hsl(320 100% 70%) 0%, hsl(200 100% 68%) 6%, hsl(90 100% 65%) 12%,
-      hsl(50 100% 66%) 18%, hsl(320 100% 70%) 24%);
-  background-size: 200% 200%;
-  background-position: var(--holo-shift) 50%;
-  transform: translate(calc(var(--px, 0) * 14%), calc(var(--py, 0) * 14%));
-  mix-blend-mode: color-dodge;
-  opacity: 0.38;
-  -webkit-mask-image: repeating-linear-gradient(115deg, #000 0 2px, rgb(0 0 0 / 0.35) 2px 5px);
-  mask-image: repeating-linear-gradient(115deg, #000 0 2px, rgb(0 0 0 / 0.35) 2px 5px);
-  animation: holo 9s ease-in-out infinite alternate;
-  transition: transform 0.4s var(--glide);
-}
-[data-theme="vault"].dark .hero-card .holo { mix-blend-mode: overlay; opacity: 0.55; }
-@keyframes holo { to { --holo-shift: 100%; } }
-[data-theme="vault"] .hero-card .glare {
-  background: radial-gradient(circle at calc(50% + var(--px, 0) * 45%) calc(35% + var(--py, 0) * 45%), rgb(255 255 255 / 0.45), transparent 48%);
-  mix-blend-mode: soft-light;
-}
-[data-theme="vault"] .hero-card .sheen {
-  inset: -30% -80%;
-  background: linear-gradient(100deg, transparent 40%, rgb(255 255 255 / 0.5) 49%, rgb(255 255 255 / 0.1) 53%, transparent 60%);
-  transform: translateX(-70%);
-  animation: sheen 5.5s var(--glide) 1s infinite;
-}
-[data-theme="vault"] .emv-chip {
-  background:
-    linear-gradient(90deg, transparent 32%, rgb(0 0 0 / 0.25) 33% 34%, transparent 35% 65%, rgb(0 0 0 / 0.25) 66% 67%, transparent 68%),
-    linear-gradient(0deg, transparent 46%, rgb(0 0 0 / 0.25) 47% 53%, transparent 54%),
-    linear-gradient(135deg, #F4D88A, #C89B3C 45%, #F8E3A3 60%, #B4862C);
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.2);
-}
-/* Lime glow under the dock's add button and the first tile. */
-[data-theme="vault"] .nav-add { box-shadow: 0 0 24px -4px rgb(var(--lime) / 0.7); }
-[data-theme="vault"] .stat-tile:first-child { box-shadow: 0 16px 40px -18px rgb(var(--lime) / 0.8); }
-
-/* ── Bloom: iridescent rim, floating tiles ──────────────────────────────────── */
-[data-theme="bloom"] .bento-a {
-  border: 3px solid transparent;
-  background:
-    linear-gradient(rgb(var(--p1)), rgb(var(--p1))) padding-box,
-    conic-gradient(from var(--spin), #FFB3C7, #B9A3FF, #9EE6CF, #FFE29A, #FFB3C7) border-box;
-  animation: spin 8s linear infinite;
-  transform: perspective(1000px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-  transition: transform 0.6s var(--glide);
-}
-[data-theme="bloom"] .bento-a[data-tilting] { transition: transform 0.1s linear; }
-@keyframes spin { to { --spin: 360deg; } }
-[data-theme="bloom"] :is(.bento-b, .bento-c) { animation: bob 6s ease-in-out infinite; }
-[data-theme="bloom"] .bento-c { animation-delay: -3s; }
-/* Keep the rim spinning and tiles bobbing after they rise in. */
-:root[data-theme="bloom"] .bento-a[data-reveal="in"] { animation: rise-in 0.7s var(--glide) backwards, spin 8s linear infinite; }
-:root[data-theme="bloom"] :is(.bento-b, .bento-c)[data-reveal="in"] { animation: rise-in 0.7s var(--glide) backwards calc(var(--i, 0) * 70ms), bob 6s ease-in-out infinite; }
-@keyframes bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -5px; } }
-[data-theme="bloom"] .bento-fill { background: linear-gradient(90deg, rgb(var(--primary)), #FF8FB1, rgb(var(--primary))); background-size: 200% 100%; animation: flow 3s linear infinite; }
-@keyframes flow { to { background-position: -200% 0; } }
-
-/* Mint's meter shimmers as it fills. */
-[data-theme="mint"] .hero-meter-fill { box-shadow: 0 6px 16px -6px rgb(5 34 36 / 0.6); }
 
 /* ── Reduced motion: keep the look, drop the movement ───────────────────────── */
 @media (prefers-reduced-motion: reduce) {

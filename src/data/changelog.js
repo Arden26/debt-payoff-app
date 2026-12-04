@@ -7,6 +7,16 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-04-three-styles',
+    date: '2026-12-04',
+    title: 'Three styles: Aura, Tide and Envelope',
+    items: [
+      'The older styles (Evening, Calm, Ledger, Block, Aurora, Mint, Vault, Sky and Bloom) are retired, so every screen has one well-tested version in each style.',
+      'If you were using one of them, the app now opens in Aura. You can switch to Tide or Envelope in Settings → Appearance.',
+      'The app is lighter too: fewer fonts to download.',
+    ],
+  },
+  {
     id: '2026-12-04-one-plan',
     date: '2026-12-04',
     title: 'One Plan page',
