@@ -260,7 +260,7 @@ export function buildIncomePlan(state, { today = new Date(), planId } = {}) {
   }
   if (health.hasDebts) {
     why.push(paid.logged
-      ? `You’ve paid about ${usd(paid.actual)} a month toward debt over the same weeks (minimums ${usd(paid.minimums)}${paid.planned > paid.minimums ? `, minimums + extra ${usd(paid.planned)}` : ''}).`
+      ? `You’ve paid about ${usd(paid.actual)} a month toward debt over the same weeks${paid.unlogged > 0.5 ? `, plus ${usd(paid.unlogged)} in minimums on debts with no payments logged` : ''} (minimums ${usd(paid.minimums)}${paid.planned > paid.minimums ? `, minimums + extra ${usd(paid.planned)}` : ''}).`
       : `No debt payments logged in these weeks yet, so this uses your minimums + extra, ${usd(paid.planned)} a month. Use Pay on Debt payoff, or pick the debt when you add a Debt Payment.`);
   }
   const ruleText = `10% of planned income is ${usd(planMonthly * DEBT_PAYMENT_LIMIT)}`;
@@ -276,7 +276,8 @@ export function buildIncomePlan(state, { today = new Date(), planId } = {}) {
 
   const byCategory = categoryAverage(state.transactions, avg.weeks, today);
   // What actually happened each month on average, income first, then where it went.
-  const debtOut = paid.logged ? paid.actual : paid.planned;
+  // Logged payments, plus the minimums of debts with nothing logged (see debtPaymentSummary).
+  const debtOut = paid.monthly;
   const overview = {
     income: avg.monthly,
     bills: spend.bills,

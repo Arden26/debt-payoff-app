@@ -179,14 +179,21 @@ export function debtPaidStats(debt, transactions, today = new Date()) {
  *  minimums   what's due (active debts)
  *  planned    minimums + the extra payment from Debt payoff
  *  actual     monthly average of logged debt payments over the last `weeks` weeks
- *  monthly    what to show as "you pay": actual when payments are logged, otherwise planned
+ *  unlogged   minimums of active debts with no payment logged in those weeks (a card whose
+ *             payments the bank sync leaves out, a loan you never log): they're still paid
+ *  monthly    what to show as "you pay": actual + unlogged when payments are logged, otherwise
+ *             planned. One logged payment to one debt never makes the others count as $0.
  */
 export function debtPaymentSummary(state, { weeks = 13, today = new Date() } = {}) {
   const debts = state?.debts || [];
-  const minimums = debts.filter((d) => num(d.balance) > 0).reduce((s, d) => s + Math.min(num(d.minPayment), num(d.balance)), 0);
+  const active = debts.filter((d) => num(d.balance) > 0);
+  const minOf = (d) => Math.min(num(d.minPayment), num(d.balance));
+  const minimums = active.reduce((s, d) => s + minOf(d), 0);
   const planned = debtBudget(state?.settings, debts);
   let total = 0;
+  let unlinked = 0;
   let count = 0;
+  const paidIds = new Set();
   if (weeks > 0) {
     const end = toISODate(today);
     const start = addDays(end, -(weeks * 7 - 1));
@@ -194,10 +201,17 @@ export function debtPaymentSummary(state, { weeks = 13, today = new Date() } = {
       if (!isDebtPayment(t) || !t.date || t.date < start || t.date > end) continue;
       total += t.amount || 0;
       count += 1;
+      if (t.debtId) paidIds.add(t.debtId);
+      else unlinked += t.amount || 0;
     }
   }
-  const actual = weeks > 0 ? (total / weeks) * WEEKS_PER_MONTH : 0;
-  return { minimums, planned, actual, logged: count > 0, monthly: count > 0 ? actual : planned };
+  // Payments not linked to a debt probably paid one of those, so they count toward its minimum.
+  const perMonth = (n) => (weeks > 0 ? (n / weeks) * WEEKS_PER_MONTH : 0);
+  const unpaidMins = active.filter((d) => !paidIds.has(d.id)).reduce((s, d) => s + minOf(d), 0);
+  const unlogged = Math.max(0, unpaidMins - perMonth(unlinked));
+  const actual = perMonth(total);
+  const logged = count > 0;
+  return { minimums, planned, actual, unlogged, logged, monthly: logged ? actual + unlogged : planned };
 }
 
 /** The budget limit for each category, with Debt Payment following the debts when it isn't set. */

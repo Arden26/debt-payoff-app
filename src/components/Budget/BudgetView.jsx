@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { fmt, monthISO } from '../../utils/formatters.js';
 import { PageHeader, StatTile, MonthStepper } from '../ui/layout.jsx';
-import { effectiveBudgetLimit } from '../../utils/debtLink.js';
+import { effectiveBudgetLimit, isDebtPayment, DEBT_CATEGORY } from '../../utils/debtLink.js';
 import { suggestLimits } from '../../utils/limitSuggest.js';
 import { LimitSuggestions } from './LimitSuggestions.jsx';
 import { useTheme } from '../../hooks/useTheme.js';
@@ -24,7 +24,8 @@ export function BudgetView() {
     const map = {};
     state.transactions
       .filter((t) => t.type === 'expense' && t.date?.startsWith(month))
-      .forEach((t) => { map[t.category] = (map[t.category] || 0) + t.amount; });
+      // A payment linked to a debt counts as a debt payment, whatever its category says.
+      .forEach((t) => { const c = isDebtPayment(t) ? DEBT_CATEGORY : t.category; map[c] = (map[c] || 0) + t.amount; });
     return map;
   }, [state.transactions, month]);
 

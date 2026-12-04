@@ -2,6 +2,7 @@ import { monthlyEquivalent, monthISO } from './formatters.js';
 import { biweeklyToMonthly, simulatePayoff, STRATEGIES, aprOn } from './debtCalc.js';
 import { incomeAverage } from './incomePlan.js';
 import { debtPaymentSummary, isDebtPayment } from './debtLink.js';
+import { normalizeMerchant } from './insights.js';
 
 // Categories that count as "needs" (essentials)
 const NEEDS_CATS = new Set(['Housing', 'Food', 'Transport', 'Healthcare', 'Utilities']);
@@ -60,9 +61,18 @@ export function analyzeFinances(state) {
     catAvg[c] = total / 3;
   });
 
-  // Add recurring bills/subscriptions
+  // Add recurring bills/subscriptions that aren't already in the transactions above. Marking a
+  // bill paid (or the bank sync) logs it as a transaction, so adding it again counted it twice.
+  const seen = new Set();
+  for (const t of transactions) {
+    if (t.type !== 'expense' || !months.some((m) => t.date?.startsWith(m))) continue;
+    if (t.recurringId) seen.add(`id:${t.recurringId}`);
+    const key = normalizeMerchant(t.name);
+    if (key) seen.add(`name:${key}`);
+  }
   recurringItems
     .filter((r) => r.isActive && r.type !== 'income')
+    .filter((r) => !seen.has(`id:${r.id}`) && !seen.has(`name:${normalizeMerchant(r.name)}`))
     .forEach((r) => {
       const c = r.category || (r.type === 'subscription' ? 'Subscriptions' : 'Other');
       catAvg[c] = (catAvg[c] || 0) + monthlyEquivalent(r.amount, r.frequency);
@@ -171,11 +181,15 @@ export function generatePersonalizedPlan(state, override) {
     }))
     .sort((a, b) => b.apr - a.apr);
 
-  const totalMins = activeDebts.reduce((s, d) => s + d.minPayment, 0);
+  // A minimum is never more than what's left (same as debtBudget).
+  const totalMins = activeDebts.reduce((s, d) => s + Math.min(d.minPayment, d.balance), 0);
 
-  // Disposable = income - needs - wants - what already goes to debt (at least the minimums)
+  // Disposable = income - needs - wants - what you already move to savings - what already goes
+  // to debt (at least the minimums). The same sum as "Left each month" on What you can afford,
+  // so the two never disagree.
   const debtOut = Math.max(totalMins, override?.currentDebt ?? 0);
-  const disposable = avgMonthlyIncome - totalNeeds - totalWants - debtOut;
+  const saving = override ? override.totalSavings ?? 0 : analysis.avgMonthlySavings ?? 0;
+  const disposable = avgMonthlyIncome - totalNeeds - totalWants - saving - debtOut;
 
   // Active goals sorted by urgency (closest deadline first)
   const today = new Date();

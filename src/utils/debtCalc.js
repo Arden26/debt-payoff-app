@@ -107,8 +107,10 @@ export function simulatePayoff(debts, monthlyBudget, strategy) {
     paidOffMonth: null,
   }));
 
-  // Ensure budget covers at least all minimum payments
-  const totalMin = state.reduce((s, d) => s + d.minPayment, 0);
+  // Ensure budget covers at least all minimum payments. A minimum is never more than what's
+  // left (a pay-in-4 plan with one payment to go), the same as debtBudget, so the plan never
+  // spends more a month than the amount shown next to it.
+  const totalMin = state.reduce((s, d) => s + Math.min(d.minPayment, d.balance), 0);
   const effectiveBudget = Math.max(monthlyBudget, totalMin);
 
   const monthlyData = [];

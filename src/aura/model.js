@@ -3,11 +3,11 @@ import { useFinance, useSelectors } from '../context/FinanceContext.jsx';
 import { monthISO, toISODate, addDays } from '../utils/formatters.js';
 import { getCategoryConfig } from '../utils/categoryConfig.js';
 import { getUpcomingReminders } from '../utils/reminders.js';
-import { effectiveBudgetLimit, debtPaidStats } from '../utils/debtLink.js';
+import { effectiveBudgetLimit, debtPaidStats, isDebtPayment, DEBT_CATEGORY } from '../utils/debtLink.js';
 import { debtBudget } from '../utils/insights.js';
 import { simulatePayoff, getPriorityOrder, aprOn, STRATEGIES, STRATEGY_LABELS } from '../utils/debtCalc.js';
 import { debtProgress } from '../utils/debtProgress.js';
-import { findSameMoney } from '../utils/incomeSource.js';
+import { findSameMoney, incomeModeCheck } from '../utils/incomeSource.js';
 import { findCategoryFixes } from '../utils/categorySuggest.js';
 
 /**
@@ -70,7 +70,12 @@ export function budgetOf(state, ym, now = new Date()) {
   const [y, m] = ym.split('-').map(Number);
   const daysInMonth = new Date(y, m, 0).getDate();
   const spentBy = {};
-  for (const t of expenses) spentBy[t.category] = (spentBy[t.category] || 0) + (t.amount || 0);
+  // A payment linked to a debt (a Klarna instalment filed under Shopping, say) is a debt payment,
+  // the same rule as What you can afford and Suggested limits.
+  for (const t of expenses) {
+    const c = isDebtPayment(t) ? DEBT_CATEGORY : t.category;
+    spentBy[c] = (spentBy[c] || 0) + (t.amount || 0);
+  }
   const known = new Set(state.budgetCategories.map((c) => c.name));
   const cats = [
     ...state.budgetCategories.map((c) => {
@@ -258,7 +263,13 @@ export function useAuraModel() {
 
     const sameMoney = findSameMoney(state.transactions, state.settings);
     const fixes = findCategoryFixes(state.transactions, { debts: state.debts, since: addDays(todayIso, -30) });
+    const modeCheck = incomeModeCheck(state.transactions, state.settings, now);
     const needs = [
+      ...(modeCheck ? [{
+        key: 'income-mode', title: 'Most of your income isn’t counted',
+        detail: `Main income is set to ${modeCheck.mode === 'cash' ? 'Cash' : 'Bank'}, so ${money(modeCheck.leftOut)} that came in ${modeCheck.mode === 'cash' ? 'to your bank' : 'as cash'} lately is left out. Switch to Both?`,
+        tag: 'Check', tone: 'warn', go: 'settings',
+      }] : []),
       ...((state.bankInbox?.length || 0) > 0 ? [{
         key: 'bank', title: 'Bank deposits to check', detail: `${state.bankInbox.length} waiting: income or not?`, tag: 'Review', tone: 'warn', go: 'transactions',
       }] : []),

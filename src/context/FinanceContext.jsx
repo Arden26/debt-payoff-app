@@ -132,6 +132,7 @@ export function reducer(state, action) {
         date: item.nextDate,
         category: item.category,
         notes: '',
+        recurringId: item.id, // so totals can tell it's this bill and not count it twice
         ...(item.type === 'income' && item.incomeSource ? { incomeSource: item.incomeSource } : {}),
         ...(item.debtId ? { debtId: item.debtId } : {}),
       });
