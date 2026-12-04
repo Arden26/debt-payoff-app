@@ -7,6 +7,17 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-04-tide-envelope',
+    date: '2026-12-04',
+    title: 'Two more looks: Tide and Envelope',
+    items: [
+      'Tide: your month is a tank of water that rises as you spend and turns warm when more goes out than comes in. Frosted glass, large titles.',
+      'Envelope: your money in five bold envelopes you can open, the month said in one big sentence, bills as tickets and buttons that press down.',
+      'Both cover every page, in light and dark, on your phone and computer.',
+      'Pick one in Settings → Appearance. Aura stays as it is.',
+    ],
+  },
+  {
     id: '2026-12-04-aura',
     date: '2026-12-04',
     title: 'A new look: Aura',

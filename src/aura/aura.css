@@ -371,3 +371,5 @@ html[data-theme='aura']:not(.dark) .au-debts i { box-shadow: none; }
   .au .au-add { width: 54px; height: 54px; }
   .au-main { padding-left: 14px; padding-right: 14px; }
 }
+.au-limit label { min-width: 0; }
+.au .au-limit input { width: 0; }

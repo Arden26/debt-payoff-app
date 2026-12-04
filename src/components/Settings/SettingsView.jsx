@@ -18,6 +18,9 @@ const MODES = [
   { id: 'system', label: 'Auto', Icon: MonitorSmartphone },
 ];
 
+// The newest styles lead the list: Aura, Tide, Envelope, then the earlier ones in their own order.
+const NEW_FIRST = ['envelope', 'tide', 'aura'];
+
 export function SettingsView() {
   const { state, dispatch, dbStatus } = useFinance();
   const { mode, style, setMode, setStyle } = useTheme();
@@ -62,7 +65,7 @@ export function SettingsView() {
         </div>
 
         <div role="radiogroup" aria-label="Style" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
-          {[...THEMES].sort((a, b) => (b.id === 'aura') - (a.id === 'aura')).map((t) => (
+          {[...THEMES].sort((a, b) => NEW_FIRST.indexOf(b.id) - NEW_FIRST.indexOf(a.id)).map((t) => (
             <StyleCard key={t.id} theme={t} selected={style === t.id} onSelect={() => setStyle(t.id)} />
           ))}
         </div>

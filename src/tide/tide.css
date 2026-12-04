@@ -453,3 +453,5 @@ html[data-theme='tide'].dark .td-limit .td-limit-save { color: #04131B; }
   .td-budget-list { order: 2; }
   .td-classic-slot { order: 3; }
 }
+.td-limit label { min-width: 0; }
+.au .td-limit input { width: 0; }

@@ -402,3 +402,6 @@ html[data-theme='envelope'].dark .ev-chip.is-bad { color: #2A0A02; }
 .ev-env .ev-stamp { position: static; display: inline-block; margin-top: 12px; }
 .ev-goals .ev-meter { background: var(--ev-well); }
 .ev-goals .ev-meter > div { background: var(--ev-green); }
+.ev-limit-scrim { grid-template-columns: minmax(0, 1fr); }
+.ev-limit { justify-self: center; }
+.au .ev-limit input { width: 0; }
