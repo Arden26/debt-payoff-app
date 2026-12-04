@@ -1,0 +1,82 @@
+/*
+ * Tide for the pages that keep the app's shared components (Activity, Savings, Recurring,
+ * Afford, Split, Settings and the lower half of Debt). Scoped to the Tide style.
+ */
+html[data-theme='tide'] { --eyebrow-tracking: 0; }
+html[data-theme='tide'] .td-view { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter Tight Variable', system-ui, sans-serif; color: var(--st-fg); }
+
+/* Page title: the same large title the Tide pages open with */
+html[data-theme='tide'] .page-band { padding: 4px 4px 12px; align-items: flex-end; }
+html[data-theme='tide'] .page-band h1 { font-size: 34px; font-weight: 750; letter-spacing: -0.025em; line-height: 1.1; }
+html[data-theme='tide'] .page-band p { font-size: 15px; margin-top: 3px; color: var(--td-muted); }
+@media (min-width: 1040px) {
+  html[data-theme='tide'] .page-band { padding: 30px 4px 14px; }
+  html[data-theme='tide'] .page-band h1 { font-size: 40px; }
+}
+
+/* Glass panels. No backdrop blur here: it would trap the dialogs some cards open inside themselves. */
+html[data-theme='tide'] :is(.card, .ui-card, .stat-tile) {
+  border-color: transparent;
+  border-radius: 26px;
+  background: var(--td-glass-strong);
+  box-shadow: 0 0 0 1px var(--td-edge) inset, var(--td-shadow);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html[data-theme='tide'] :is(.card, .ui-card) :is(.card, .ui-card) { border-radius: 18px; background: var(--td-well); box-shadow: none; }
+html[data-theme='tide'] .stat-tile { border-radius: 22px; }
+html[data-theme='tide'] .stat-tile .font-display { font-weight: 750; letter-spacing: -0.03em; font-size: clamp(0.78rem, 22cqi, 1.5rem); }
+html[data-theme='tide'] :is(.ui-card, .card) h3 { font-weight: 700; letter-spacing: -0.015em; }
+html[data-theme='tide'] .debt-item { border-color: transparent; background: var(--td-well); border-radius: 18px; }
+
+/* Small labels: sentence case, no mono, no tracking */
+html[data-theme='tide'] :is(.eyebrow, .label, .stat-label, th) {
+  font-family: inherit; text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 600; color: var(--td-muted);
+}
+html[data-theme='tide'] .stat-tile .eyebrow { font-size: 12px !important; }
+
+/* Buttons */
+html[data-theme='tide'] :is(.btn-primary, .btn-secondary, .btn-danger, .btn-ghost) { justify-content: center; font-weight: 650; }
+html[data-theme='tide'] .btn-primary { background: var(--td-tide); color: #fff; }
+html[data-theme='tide'].dark .btn-primary { color: #04131B; }
+html[data-theme='tide'] .btn-primary:hover { filter: brightness(1.07); }
+html[data-theme='tide'] .btn-secondary { background: var(--td-well); color: var(--st-fg); }
+
+/* Fields */
+html[data-theme='tide'] :is(.input, .ui-input, select.input, input.input, textarea.input) {
+  background: var(--td-well); border-color: transparent; border-radius: 14px; min-height: 44px; font-size: 16px;
+}
+html[data-theme='tide'] :is(.input, .ui-input):focus { box-shadow: 0 0 0 2px var(--au-focus); }
+@media (min-width: 700px) { html[data-theme='tide'] :is(.input, .ui-input) { font-size: 15px; } }
+
+/* Switchers */
+html[data-theme='tide'] .seg { background: var(--td-well); border-color: transparent; border-radius: 999px; padding: 4px; }
+html[data-theme='tide'] :is(.seg-item, .tab) { border-radius: 999px; }
+html[data-theme='tide'] :is(.seg-item[aria-selected='true'], .seg-item[aria-checked='true'], .tab-active) {
+  background: var(--td-glass-strong); color: var(--td-tide-ink); box-shadow: 0 0 0 1px var(--td-edge) inset, 0 4px 12px -6px rgb(0 40 50 / .4);
+}
+html[data-theme='tide'].dark :is(.seg-item[aria-selected='true'], .seg-item[aria-checked='true'], .tab-active) { background: rgb(255 255 255 / .14); }
+html[data-theme='tide'] .icon-badge { border-radius: 13px; }
+
+/* Sheets and dialogs */
+html[data-theme='tide'] [role='dialog']:not(.mr-sheet):not(.ad-sheet) { background: var(--ad-bg); border-color: transparent; box-shadow: 0 0 0 1px var(--td-edge) inset, 0 40px 80px -30px rgb(0 20 30 / .5); border-radius: 30px 30px 0 0; }
+@media (min-width: 640px) { html[data-theme='tide'] [role='dialog']:not(.mr-sheet):not(.ad-sheet) { border-radius: 30px; } }
+html[data-theme='tide'] [role='dialog'] h2 { font-weight: 700; font-size: 19px; }
+
+/* Older grey text classes need more light on the dark glass */
+html[data-theme='tide'].dark { --stone-400: 128 156 166; --stone-500: 150 176 186; }
+
+/* The system font runs narrower than most, but keep grids from pushing past the screen */
+:where(html[data-theme='tide'] .td-view :is(.grid, .flex) > :is(div, section, article, ul, ol, form, header)) { min-width: 0; }
+
+/* Debt on a wide screen: your debts beside your monthly amount, then the plan across the page */
+@media (min-width: 1280px) {
+  html[data-theme='tide'] .debt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  html[data-theme='tide'] .debt-inputs { display: contents; }
+  html[data-theme='tide'] .debt-inputs > * { margin-top: 0; }
+  html[data-theme='tide'] .debt-results { grid-column: span 2; position: static; }
+  html[data-theme='tide'] .debt-strategy { grid-column: span 2; }
+  html[data-theme='tide'] :is(.debt-health, .debt-coach) { grid-column: span 1; order: 5; }
+  html[data-theme='tide'] .debt-results > .grid:first-child { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  html[data-theme='tide'] .debt-strategy [role='radiogroup'] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  html[data-theme='tide'] .debt-strategy [role='radiogroup'] > * { margin-top: 0; }
+}

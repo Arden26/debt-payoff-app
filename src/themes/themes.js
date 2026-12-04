@@ -26,6 +26,7 @@ const FONTS = {
   fredoka: "'Fredoka Variable', system-ui, sans-serif",
   nunito: "'Nunito Variable', system-ui, sans-serif",
   poppins: "'Poppins', system-ui, sans-serif",
+  system: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter Tight Variable', system-ui, sans-serif",
 };
 
 export const THEMES = [
@@ -304,11 +305,39 @@ export const THEMES = [
       shadowLg: '0 30px 70px -30px rgb(0 0 0 / 0.9)',
     },
   },
+  {
+    id: 'tide',
+    name: 'Tide',
+    layout: 'tide',
+    description: 'Your month as a tank of water that rises as you spend. Frosted glass over slow sea light, large titles.',
+    fonts: { display: FONTS.system, sans: FONTS.system, mono: FONTS.system, hand: FONTS.system },
+    shape: { radius: '1.5rem', pill: '9999px', border: '1px', displayWeight: 700, displayTracking: '-0.025em', eyebrowTracking: '0em' },
+    light: {
+      background: '#EAF3F4', foreground: '#0C2330', card: '#FFFFFF', muted: '#DDEAEC', mutedForeground: '#4A6470',
+      border: '#D2E2E5', input: '#B7CED3', primary: '#08707A', primaryForeground: '#FFFFFF',
+      destructive: '#B8301D', destructiveForeground: '#FFFFFF', gold: '#8A5600', heart: '#D4487E',
+      income: '#0A7A58', expense: '#B8501A',
+      hues: { sage: '#0E9AA0', fern: '#0E9A6C', gold: '#D99A1F', clay: '#E8523D', peach: '#E8743A', plum: '#6B7BE8' },
+      backgroundImage: 'none',
+      shadow: '0 1px 2px rgb(12 35 48 / 0.05)',
+      shadowLg: '0 30px 70px -30px rgb(8 80 96 / 0.35)',
+    },
+    dark: {
+      background: '#04131B', foreground: '#E8F5F6', card: '#0C222C', muted: '#12303B', mutedForeground: '#8FAAB4',
+      border: '#183845', input: '#2A4E5C', primary: '#4FD8D1', primaryForeground: '#04131B',
+      destructive: '#FF7A64', destructiveForeground: '#04131B', gold: '#F2B34B', heart: '#FF8FB1',
+      income: '#55DFA6', expense: '#FF9A6B',
+      hues: { sage: '#4FD8D1', fern: '#55DFA6', gold: '#F2B34B', clay: '#FF7A64', peach: '#FF9A6B', plum: '#9DB0FF' },
+      backgroundImage: 'none',
+      shadow: '0 1px 2px rgb(0 0 0 / 0.3)',
+      shadowLg: '0 30px 70px -30px rgb(0 0 0 / 0.9)',
+    },
+  },
 ];
 
 export const DEFAULT_THEME = 'aura';
 
-/** Which page layout a style uses: 'classic' (Evening … Aurora) or its own (mint, vault, sky, bloom, aura). */
+/** Which page layout a style uses: 'classic' (Evening … Aurora) or its own (mint, vault, sky, bloom, aura, tide, envelope). */
 export function layoutOf(id) {
   return getTheme(id).layout ?? 'classic';
 }

@@ -1,0 +1,43 @@
+import { useEffect } from 'react';
+import {
+  Sun, List, PieChart, Flag, PiggyBank, RefreshCw, Scale, Divide, Settings2, ChevronRight, X,
+} from 'lucide-react';
+
+/** The pages, shared by the styles that bring their own frame (Tide, Envelope). */
+export const TABS = [
+  { id: 'dashboard', label: 'Today', Icon: Sun },
+  { id: 'transactions', label: 'Activity', Icon: List },
+  { id: 'budget', label: 'Budget', Icon: PieChart },
+  { id: 'debt', label: 'Debt', Icon: Flag },
+];
+export const MORE = [
+  { id: 'savings', label: 'Savings goals', short: 'Savings', desc: 'What you’re putting aside', Icon: PiggyBank },
+  { id: 'subscriptions', label: 'Recurring', short: 'Recurring', desc: 'Bills and subscriptions', Icon: RefreshCw },
+  { id: 'afford', label: 'What you can afford', short: 'Afford', desc: 'Your month and a suggested plan', Icon: Scale },
+  { id: 'split', label: 'Split calculator', short: 'Split', desc: 'Divide a paycheck', Icon: Divide },
+  { id: 'settings', label: 'Settings', short: 'Settings', desc: 'Look, reminders, bank, backup', Icon: Settings2 },
+];
+export const SYNC = { connected: 'Synced', connecting: 'Syncing', too_large: 'Not saved' };
+
+/** A bottom sheet listing the pages that don't fit in the tab bar. Styled by the --ad-* variables. */
+export function MoreSheet({ page, onGo, onClose }) {
+  useEffect(() => {
+    const on = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, [onClose]);
+  return (
+    <div className="au mr-scrim" onClick={onClose}>
+      <div className="mr-sheet" role="dialog" aria-label="More pages" onClick={(e) => e.stopPropagation()}>
+        <div className="mr-head"><span>More</span><button onClick={onClose} aria-label="Close"><X size={18} /></button></div>
+        {MORE.map(({ id, label, desc, Icon }) => (
+          <button key={id} className={`mr-item${page === id ? ' is-on' : ''}`} onClick={() => onGo(id)}>
+            <span className="mr-ico"><Icon size={18} /></span>
+            <span className="mr-text"><b>{label}</b><small>{desc}</small></span>
+            <ChevronRight size={16} />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
