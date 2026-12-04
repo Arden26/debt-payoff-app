@@ -150,21 +150,7 @@ function NextSteps({ p }) {
   const o = p.overview;
 
   const advice = useMemo(() => {
-<<<<<<< HEAD
     const plan = generatePersonalizedPlan(state, planOverride(p));
-=======
-    const wantsBreakdown = Object.fromEntries(
-      Object.entries(p.byCategory).filter(([c]) => (SPEND_GROUP[c] ?? 'everyday') !== 'bills' && c !== 'Savings')
-    );
-    const plan = generatePersonalizedPlan(state, {
-      avgMonthlyIncome: o.income,
-      totalNeeds: o.bills,
-      totalWants: o.everyday + o.shopping,
-      wantsBreakdown,
-      totalSavings: o.savings,
-      currentDebt: o.debt,
-    });
->>>>>>> origin/main
     // Each cut sent to debt instead: how much sooner and how much interest it saves.
     const debts = (state.debts || []).filter((d) => parseFloat(d.balance) > 0);
     const budget = Math.max(o.debt, debtBudget(state.settings, debts));

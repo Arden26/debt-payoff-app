@@ -7,7 +7,6 @@
  */
 export const CHANGELOG = [
   {
-<<<<<<< HEAD
     id: '2026-12-04-one-plan',
     date: '2026-12-04',
     title: 'One Plan page',
@@ -19,8 +18,6 @@ export const CHANGELOG = [
     ],
   },
   {
-=======
->>>>>>> origin/main
     id: '2026-12-04-numbers-agree',
     date: '2026-12-04',
     title: 'Numbers that agree everywhere',
