@@ -26,9 +26,29 @@ const Signed = ({ value }) => <CountUp value={value} format={signed} />;
 const Money = ({ value }) => <CountUp value={value} format={money} />;
 const Pct = ({ value }) => <CountUp value={value} format={(n) => `${Math.round(n)}%`} />;
 
-function Verdict({ income, spentPct }) {
-  if (income <= 0) return <>Log your pay to see how much of it you’ve spent.</>;
-  return <>{spentPct}% of your income spent{spentPct <= 50 ? ', looks good.' : spentPct <= 90 ? ', keep an eye on it.' : ', spending is ahead.'}</>;
+/**
+ * One plain sentence about this month's spending against income. When spending is more than
+ * came in, it says by how much rather than showing a huge percentage.
+ */
+function verdictOf(income, expenses, spentPct) {
+  if (income <= 0 && expenses <= 0) return { over: false, text: 'Log your pay to see how much of it you’ve spent.' };
+  if (income <= 0) return { over: true, text: `No income counted this month yet, and ${fmt.currency(expenses)} has gone out.` };
+  if (expenses > income) return { over: true, text: `You’ve spent ${fmt.currency(expenses - income)} more than came in this month.` };
+  if (spentPct <= 50) return { over: false, text: `${spentPct}% of this month’s income spent. Looks good.` };
+  if (spentPct <= 90) return { over: false, text: `${spentPct}% of this month’s income spent. Keep an eye on it.` };
+  return { over: true, text: `${spentPct}% of this month’s income spent. Nearly all of it.` };
+}
+
+function Verdict({ income, expenses, spentPct, className }) {
+  const v = verdictOf(income, expenses, spentPct);
+  return (
+    <p className={cn('flex items-start gap-1.5 text-[13px] leading-snug', className)}>
+      {v.over
+        ? <AlertTriangle className="w-4 h-4 shrink-0 mt-px verdict-warn" />
+        : <Check className="w-4 h-4 shrink-0 mt-px verdict-ok" />}
+      <span>{v.text}</span>
+    </p>
+  );
 }
 
 // ── Mint: mint header with balance and spend, a pill meter, then the sheet ────────
@@ -48,22 +68,30 @@ function MintHero({ greeting, date, monthName, income, expenses, net, spentPct }
             </div>
             <div className="pl-4 border-l hero-divider">
               <div className="flex items-center gap-1.5 text-[13px] hero-muted"><ArrowDownLeft className="w-4 h-4 hero-chip" /> Total spent</div>
-              <div className="font-display text-[26px] sm:text-[30px] leading-tight mt-1 tabular-nums hero-out">−<Money value={expenses} /></div>
+              <div className="font-display text-[26px] sm:text-[30px] leading-tight mt-1 tabular-nums hero-out"><Money value={expenses} /></div>
             </div>
           </div>
-          <div className="hero-meter relative h-7 rounded-full overflow-hidden" role="img" aria-label={`${spentPct}% of income spent`}>
-            <div className="hero-meter-fill sheen-host absolute inset-y-0 left-0 rounded-full flex items-center justify-start pl-3 text-xs font-semibold min-w-[3.25rem]" style={{ width: `${Math.min(100, spentPct)}%` }}>
-              <Pct value={spentPct} />
-            </div>
-            <span className="absolute inset-y-0 right-3 flex items-center text-xs font-semibold tabular-nums"><Money value={income} /></span>
-          </div>
-          <p className="flex items-center gap-1.5 text-[13px]">
-            <span className="w-4 h-4 rounded border hero-divider flex items-center justify-center"><Check className="w-3 h-3" /></span>
-            <Verdict income={income} spentPct={spentPct} />
-          </p>
+          <MintMeter income={income} expenses={expenses} spentPct={spentPct} />
+          <Verdict income={income} expenses={expenses} spentPct={spentPct} />
         </div>
       </div>
     </section>
+  );
+}
+
+/** Mint's pill meter: how much of the income has gone out (or that it all has, and then some). */
+function MintMeter({ income, expenses, spentPct }) {
+  const over = expenses > income;
+  const fill = income > 0 ? Math.min(100, spentPct) : expenses > 0 ? 100 : 0;
+  return (
+    <div className={cn('hero-meter relative h-8 rounded-full overflow-hidden', over && 'is-over')} role="img"
+      aria-label={over ? `Spent ${fmt.currency(expenses - income)} more than income` : `${spentPct}% of income spent`}>
+      <div className="hero-meter-fill absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.max(fill, 14)}%` }} />
+      <div className="relative z-10 h-full flex items-center justify-between px-3 text-xs font-semibold tabular-nums">
+        <span className="hero-meter-label">{over ? 'All of it, and more' : <Pct value={spentPct} />}</span>
+        {!over && fill < 72 && <span>of <Money value={income} /></span>}
+      </div>
+    </div>
   );
 }
 
@@ -76,7 +104,7 @@ function VaultHero({ greeting, mood, date, monthName, income, expenses, net }) {
       <header>
         <div className="eyebrow mb-3">{date}</div>
         <h1 className="font-display text-[40px] sm:text-[52px] xl:text-[60px] leading-[0.98]">
-          {greeting}.<br />
+          {greeting},<br />
           <span className={cn('hero-accent')}>{mood.text}</span>
         </h1>
       </header>
@@ -137,10 +165,7 @@ function SkyHero({ greeting, date, monthName, income, expenses, net, spentPct })
           <div className="h-full bg-income rounded-full" style={{ width: `${inPct}%`, opacity: total ? 1 : 0.3 }} />
           <div className="h-full bg-expense rounded-full flex-1" style={{ opacity: total ? 1 : 0.3 }} />
         </div>
-        <p className="mt-3 text-xs text-muted-foreground flex items-center gap-1.5">
-          {spentPct > 90 ? <AlertTriangle className="w-3.5 h-3.5 text-attention" /> : <Check className="w-3.5 h-3.5 text-income" />}
-          <Verdict income={income} spentPct={spentPct} />
-        </p>
+        <Verdict income={income} expenses={expenses} spentPct={spentPct} className="mt-3 !text-xs text-muted-foreground" />
       </div>
     </section>
   );
@@ -171,9 +196,14 @@ function BloomHero({ greeting, mood, date, monthName, income, expenses, net, spe
         <div><div className="text-sm font-semibold opacity-80">Went out</div><div className="font-display text-2xl tabular-nums"><Money value={expenses} /></div></div>
       </div>
       <div className="bento bento-d col-span-2 rounded-[2rem] p-5 space-y-3">
-        <div className="flex items-center justify-between text-sm font-semibold"><span>Spent of your pay</span><span className="tabular-nums"><Pct value={spentPct} /></span></div>
-        <div className="h-4 rounded-full bento-track overflow-hidden"><div className="h-full rounded-full bento-fill" style={{ width: `${Math.min(100, spentPct)}%` }} /></div>
-        <p className="text-xs font-semibold opacity-80"><Verdict income={income} spentPct={spentPct} /></p>
+        <div className="flex items-center justify-between text-sm font-semibold">
+          <span>Spent of your pay</span>
+          <span className="tabular-nums">{expenses > income ? `Over by ${fmt.currency(expenses - income)}` : <Pct value={spentPct} />}</span>
+        </div>
+        <div className="h-4 rounded-full bento-track overflow-hidden">
+          <div className={cn('h-full rounded-full bento-fill', expenses > income && 'is-over')} style={{ width: `${income > 0 ? Math.min(100, spentPct) : expenses > 0 ? 100 : 0}%` }} />
+        </div>
+        <Verdict income={income} expenses={expenses} spentPct={spentPct} className="!text-xs font-semibold opacity-80" />
       </div>
     </section>
   );

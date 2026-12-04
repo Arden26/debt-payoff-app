@@ -48,7 +48,7 @@ export function StatTile({ label, value, sub, tone = 'muted', colorValue = false
     <Comp
       onClick={onClick}
       className={cn(
-        'stat-tile text-left rounded-xl border border-border bg-card/80 px-3.5 py-3 sm:px-4 sm:py-4 min-w-0 shadow-sm transition-colors',
+        'stat-tile [container-type:inline-size] text-left rounded-xl border border-border bg-card/80 px-3.5 py-3 sm:px-4 sm:py-4 min-w-0 shadow-sm transition-colors',
         onClick && 'hover:border-foreground/20 active:scale-[0.99]',
         className
       )}
@@ -59,7 +59,7 @@ export function StatTile({ label, value, sub, tone = 'muted', colorValue = false
       </div>
       <div
         className={cn(
-          'font-display text-xl sm:text-2xl leading-tight mt-2 tabular-nums truncate',
+          'font-display text-xl sm:[font-size:clamp(1.05rem,19cqi,1.5rem)] leading-tight mt-2 tabular-nums truncate',
           colorValue ? VALUE_TONES[tone] ?? 'text-foreground' : 'text-foreground'
         )}
       >

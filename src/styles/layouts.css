@@ -74,19 +74,20 @@
   --tile-fg: 5 34 36;
   --tile-strong: 0 104 255;
 }
+/* Dark: a deep lagoon header (not the bright mint), honeydew text, mint and sky-blue accents. */
 [data-theme="mint"].dark {
-  --band: 0 162 124;
-  --band-bg: rgb(0 162 124);
-  --band-fg: 3 19 20;
-  --band-muted: 4 40 38;
-  --band-primary: 3 19 20;
-  --band-primary-fg: 241 255 243;
-  --band-chip: 241 255 243;
-  --band-chip-fg: 5 34 36;
-  --band-line: 0 120 92;
-  --band-out: 3 45 120;
-  --tile: 22 74 110;
-  --tile-fg: 241 255 243;
+  --band: 11 79 68;
+  --band-bg: linear-gradient(150deg, #11735F 0%, #0B4F44 48%, #072E2A 100%);
+  --band-fg: 234 251 243;
+  --band-muted: 160 212 197;
+  --band-primary: 31 224 174;
+  --band-primary-fg: 4 22 21;
+  --band-chip: 234 251 243;
+  --band-chip-fg: 4 22 21;
+  --band-line: 64 150 128;
+  --band-out: 134 199 255;
+  --tile: 25 66 98;
+  --tile-fg: 234 251 243;
   --tile-strong: 109 182 254;
 }
 
@@ -112,10 +113,18 @@
 [data-theme="mint"] .hero-divider { border-color: rgb(var(--band-fg) / 0.3); }
 [data-theme="mint"] .hero-out { color: rgb(var(--band-out)); }
 [data-theme="mint"] .hero-meter { background: rgb(241 255 243); color: rgb(5 34 36); }
-[data-theme="mint"] .hero-meter-fill { background: rgb(5 34 36); color: rgb(241 255 243); }
+[data-theme="mint"] .hero-meter-fill { background: rgb(5 34 36); }
+[data-theme="mint"] .hero-meter-label { color: rgb(241 255 243); }
+[data-theme="mint"] .hero-meter.is-over .hero-meter-fill { background: linear-gradient(90deg, rgb(5 34 36), rgb(150 40 60)); }
+[data-theme="mint"].dark .hero-meter { background: rgb(255 255 255 / 0.1); color: rgb(234 251 243); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08); }
+[data-theme="mint"].dark .hero-meter-fill { background: linear-gradient(90deg, #1FE0AE, #6DB6FE); }
+[data-theme="mint"].dark .hero-meter-label { color: rgb(4 22 21); }
+[data-theme="mint"].dark .hero-meter.is-over .hero-meter-fill { background: linear-gradient(90deg, #1FE0AE, #FF7A85); }
+[data-theme="mint"] .verdict-warn { color: rgb(var(--band-out)); }
+[data-theme="mint"].dark .verdict-warn { color: #FFB4A9; }
 
 /* Phone top bar continues the header colour. */
-[data-theme="mint"] :is(.app-topbar, .app-sidebar) { --peach-500: var(--band-out); }
+[data-theme="mint"] .app-topbar { --peach-500: var(--band-fg); }
 [data-theme="mint"] .app-topbar {
   background: rgb(var(--band));
   border-color: transparent;
@@ -126,20 +135,9 @@
   backdrop-filter: none;
 }
 
-/* Desktop sidebar: mint panel, honeydew pill for the current page. */
-[data-theme="mint"] .app-sidebar {
-  background: rgb(var(--band));
-  border-color: transparent;
-  backdrop-filter: none;
-  --foreground: var(--band-fg);
-  --muted-foreground: var(--band-muted);
-  --border: var(--band-line);
-  --accent: var(--band-chip);
-  --primary: var(--band-primary);
-  --primary-foreground: var(--band-primary-fg);
-  color: rgb(var(--band-fg));
-}
-[data-theme="mint"] .rail-item[aria-current="page"] { background: rgb(var(--band-chip)); color: rgb(var(--band-chip-fg)); }
+/* Desktop sidebar: a floating panel (see the shared rules at the end); mint marks the current page. */
+[data-theme="mint"] .app-sidebar { --peach-500: 0 168 128; }
+[data-theme="mint"].dark .app-sidebar { --peach-500: 31 224 174; }
 
 /* Cards: borderless pale-green panels with big corners. */
 [data-theme="mint"] :is(.card, .ui-card) {
@@ -158,6 +156,16 @@
   --expense: 0 71 171;
   --attention: 5 34 36;
   color: rgb(5 34 36);
+}
+[data-theme="mint"].dark .stat-tile {
+  background: linear-gradient(160deg, rgb(31 224 174 / 0.22), rgb(31 224 174 / 0.06));
+  box-shadow: inset 0 0 0 1px rgb(31 224 174 / 0.22), inset 0 1px 0 rgb(255 255 255 / 0.08);
+  --foreground: 234 251 243;
+  --muted-foreground: 160 212 197;
+  --income: 31 224 174;
+  --expense: 134 199 255;
+  --attention: 255 210 120;
+  color: rgb(234 251 243);
 }
 
 /* Round blue icon tiles, as in the kit's lists. */
@@ -344,7 +352,7 @@
 [data-theme="sky"] .app-topbar { background: rgb(47 91 255); border-color: transparent; --foreground: 255 255 255; --muted-foreground: 222 230 255; --border: 160 180 255; color: #fff; }
 [data-theme="sky"].dark .app-topbar { background: rgb(27 60 201); }
 
-[data-theme="sky"] :is(.card, .ui-card) { border-color: transparent; border-radius: 1.25rem; box-shadow: var(--shadow); backdrop-filter: none; background-color: rgb(var(--card)); }
+[data-theme="sky"] :is(.card, .ui-card) { border-color: transparent; border-radius: 1.25rem; box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--shadow); backdrop-filter: none; background-color: rgb(var(--card)); }
 [data-theme="sky"] .stat-tile { border-color: transparent; border-radius: 1.25rem; background: rgb(var(--card)); box-shadow: var(--shadow); }
 [data-theme="sky"] .icon-badge { background-color: rgb(var(--primary) / 0.1) !important; border-radius: 0.85rem; }
 [data-theme="sky"] .tx-group > * + * { border-color: rgb(var(--border)); }
@@ -417,7 +425,7 @@
   border-radius: 2rem;
   backdrop-filter: none;
   background-color: rgb(var(--card));
-  box-shadow: inset 0 -4px 0 rgb(0 0 0 / 0.035), var(--shadow);
+  box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), inset 0 -4px 0 rgb(0 0 0 / 0.035), var(--shadow);
 }
 [data-theme="bloom"].dark :is(.card, .ui-card) { border-color: rgb(var(--border)); }
 [data-theme="bloom"] .stat-tile { border: 0; border-radius: 1.75rem; color: rgb(var(--pastel-fg)); --foreground: var(--pastel-fg); }
@@ -505,3 +513,62 @@
 
 /* Sky: controls inside the gradient header are frosted glass. */
 [data-theme="sky"] .page-band .seg { background: rgb(255 255 255 / 0.18); border-color: rgb(255 255 255 / 0.35); }
+/* Mint dark: the month stepper in the lagoon header is smoked glass with honeydew text. */
+[data-theme="mint"].dark .page-band .seg { background: rgb(4 22 21 / 0.32); border: 1px solid rgb(var(--band-line) / 0.6); }
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * Shared polish for the four designs: desktop header panel, floating sidebar, dark depth
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/* Desktop and tablet: the coloured header is a contained panel with rounded corners, not a
+   band cut off at the page edge, and no sheet edge (that only makes sense on a phone). */
+@media (min-width: 768px) {
+  :is([data-theme="mint"], [data-theme="sky"]) .page-band {
+    margin-top: 0;
+    margin-bottom: 0;
+    padding: 2rem 2.25rem;
+    border-radius: 2rem;
+    clip-path: none;
+    overflow: hidden;
+    box-shadow: 0 30px 60px -36px rgb(var(--band-shadow, 0 0 0) / 0.55);
+  }
+  :is([data-theme="mint"], [data-theme="sky"]) .page-band::before { inset: 0; }
+  [data-theme="mint"] .page-band::after { display: none; }
+  [data-theme="mint"] .page-band { --band-shadow: 0 120 92; }
+  [data-theme="sky"] .page-band { --band-shadow: 47 91 255; }
+  [data-theme="sky"] .hero-sky { padding-bottom: 5.5rem; }
+  [data-theme="mint"] .hero-mint { padding: 2.25rem 2.5rem; }
+}
+
+/* Sidebar: a floating panel in every design (Vault keeps its black dock colour). */
+@media (min-width: 768px) {
+  :root:not([data-layout="classic"]) .app-sidebar {
+    margin: 0.75rem 0 0.75rem 0.75rem;
+    height: calc(100vh - 1.5rem);
+    top: 0.75rem;
+    border-radius: 1.75rem;
+    border: 1px solid rgb(var(--border));
+    box-shadow: var(--shadow);
+    backdrop-filter: none;
+  }
+  [data-theme="mint"] .app-sidebar { background: rgb(var(--card)); }
+  [data-theme="mint"]:not(.dark) .app-sidebar { background: rgb(255 255 255 / 0.7); border-color: rgb(var(--border)); }
+  [data-theme="vault"] .app-sidebar { border-color: rgb(255 255 255 / 0.06); }
+}
+
+/* Dark mode depth: surfaces catch a little light from above and sit on a soft shadow. */
+:root:not([data-layout="classic"]).dark :is(.card, .ui-card) {
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 0.045), rgb(255 255 255 / 0.008));
+  border-color: rgb(255 255 255 / 0.07);
+  /* Composed with Tailwind's ring so a selected card still shows its ring. */
+  box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
+    inset 0 1px 0 rgb(255 255 255 / 0.06), 0 24px 48px -28px rgb(0 0 0 / 0.85);
+}
+:root:not([data-layout="classic"]).dark .app-sidebar {
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 0.04), rgb(255 255 255 / 0.01));
+}
+/* Mint dark page: a faint lagoon glow so the page isn't a flat black. */
+[data-theme="mint"].dark body {
+  background-image: radial-gradient(60rem 30rem at 70% -10%, rgb(17 115 95 / 0.35), transparent 70%);
+}
