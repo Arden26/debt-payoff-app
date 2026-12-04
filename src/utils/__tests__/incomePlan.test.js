@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { incomeAverage, debtHealth, incomeSteadiness, spendingAverage, recommendPlan, buildIncomePlan } from '../incomePlan.js';
+import { incomeAverage, debtHealth, incomeSteadiness, spendingAverage, recommendPlan, buildIncomePlan, splitPaycheck } from '../incomePlan.js';
 import { addDays } from '../formatters.js';
 
 const TODAY = new Date(2026, 11, 3); // Dec 3, 2026
@@ -169,6 +169,27 @@ describe('buildIncomePlan', () => {
     const total = p.month.parts.reduce((s, x) => s + x.amount, 0) + p.month.leftover;
     expect(total).toBeCloseTo(p.planMonthly, 1);
     expect(p.why.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('uses your plan when you picked one, and splits a paycheck the same way', () => {
+    const state = {
+      transactions: [
+        ...weekly(13, 1000),
+        { type: 'expense', category: 'Housing', amount: 1500 * 3, date: END },
+      ],
+      debts: [{ balance: 4000, minPayment: 150, apr: 12 }],
+      settings: { extraDebtPayment: 0, planChoice: 'reconstruction' },
+    };
+    const p = buildIncomePlan(state, { today: TODAY });
+    expect(p.recommendedId).not.toBe('reconstruction');
+    expect(p.plan.id).toBe('reconstruction');
+    // A week's pay split on its own matches the plan's weekly split.
+    const week = splitPaycheck(p.planWeekly, p.plan.shares, p);
+    expect(week.parts.map((x) => x.amount)).toEqual(p.week.parts.map((x) => x.amount));
+    expect(week.required).toBeGreaterThan(0);
+    // Without income logged it's a plain percentage split.
+    const plain = splitPaycheck(1000, p.plan.shares, { ready: false });
+    expect(plain.required).toBe(0);
   });
 
   it('caps healthy debt payments at what is left after essentials', () => {

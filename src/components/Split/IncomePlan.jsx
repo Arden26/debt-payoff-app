@@ -3,7 +3,7 @@ import { useFinance } from '../../context/FinanceContext.jsx';
 import { Card, CardContent } from '../ui/card.jsx';
 import { CardHead, PageHeader, StatTile } from '../ui/layout.jsx';
 import { fmt } from '../../utils/formatters.js';
-import { BREAKDOWNS } from '../../utils/splitCalc.js';
+import { BREAKDOWNS, choosePlan } from '../../utils/splitCalc.js';
 import { buildIncomePlan, INCOME_WEEKS, SPEND_GROUP } from '../../utils/incomePlan.js';
 import { generatePersonalizedPlan } from '../../utils/smartStrategy.js';
 import { simulatePayoff, formatMonths } from '../../utils/debtCalc.js';
@@ -269,11 +269,16 @@ function NextSteps({ p }) {
 
 /** Suggested budget per week and per month, next to actual spending. */
 function BudgetTable({ p, setPlanId }) {
+  const chosenByYou = p.plan.id !== p.recommendedId;
   return (
     <Card>
       <CardContent className="pt-5 space-y-4">
-        <CardHead eyebrow="What to aim for" title="Suggested budget" />
-        <p className="text-sm text-muted-foreground -mt-1">{p.recommendedReason}</p>
+        <CardHead eyebrow="What to aim for" title={chosenByYou ? `Your plan: ${p.plan.label}` : 'Suggested budget'} />
+        <p className="text-sm text-muted-foreground -mt-1">
+          {chosenByYou
+            ? `You picked ${p.plan.label}. The split calculator and suggested budget limits use it too. ${p.recommendedReason}`
+            : `${p.recommendedReason} The split calculator and suggested budget limits use this plan too.`}
+        </p>
         <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Budget breakdown">
           {BREAKDOWNS.map((b) => {
             const active = b.id === p.plan.id;
@@ -282,7 +287,7 @@ function BudgetTable({ p, setPlanId }) {
                 key={b.id}
                 role="radio"
                 aria-checked={active}
-                onClick={() => setPlanId(b.id === p.recommendedId ? null : b.id)}
+                onClick={() => setPlanId(b.id)}
                 className={cn(
                   'px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors',
                   active ? 'border-primary/50 bg-primary/10 text-foreground' : 'border-border text-muted-foreground hover:text-foreground'
@@ -351,8 +356,10 @@ function BudgetTable({ p, setPlanId }) {
 
 /** The "What you can afford" page. */
 export function AffordView() {
-  const [planId, setPlanId] = useState(null); // null: follow the recommendation
-  const p = useIncomePlan(planId);
+  // One plan for the whole app, saved with your settings (see chosenPlanId in utils/splitCalc.js).
+  const { state, dispatch } = useFinance();
+  const p = useIncomePlan();
+  const setPlanId = (id) => dispatch({ type: 'UPDATE_SETTINGS', payload: choosePlan(state.settings, id, p.recommendedId) });
 
   return (
     <div className="space-y-6">

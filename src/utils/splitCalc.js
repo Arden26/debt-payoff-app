@@ -11,7 +11,7 @@ export const SPLIT_CATEGORIES = [
   { id: 'debt',     label: 'Debt',                 tone: 'debt' },
 ];
 
-/** Percentages per category. Each breakdown adds up to 100. Debt is extra debt payments, on top of minimums in Bills. */
+/** Percentages per category. Each breakdown adds up to 100. Debt is extra debt payments: the minimums come off the top first (see splitPaycheck in incomePlan.js). */
 export const BREAKDOWNS = [
   { id: 'ideal',          label: 'Ideal',          shares: { bills: 50, savings: 15, shopping: 10, everyday: 15, debt: 10 } },
   { id: 'conservative',   label: 'Conservative',   shares: { bills: 60, savings: 15, shopping: 10, everyday: 15, debt: 0 } },
@@ -74,7 +74,7 @@ export function resolveSplitView(settings, recommendedId) {
   const s = settings || {};
   const mode = SPLIT_VIEWS.some((v) => v.id === s.splitView) ? s.splitView : 'all';
   const find = (id) => BREAKDOWNS.find((b) => b.id === id);
-  const pickedId = find(s.splitPlan) ? s.splitPlan : BREAKDOWNS[0].id;
+  const pickedId = find(s.planChoice) ? s.planChoice : find(s.splitPlan) ? s.splitPlan : BREAKDOWNS[0].id;
   if (mode === 'suggested') {
     const rec = find(recommendedId);
     return rec
@@ -83,4 +83,30 @@ export function resolveSplitView(settings, recommendedId) {
   }
   if (mode === 'pick') return { mode, plans: [find(pickedId)], pickedId, fallback: false };
   return { mode, plans: BREAKDOWNS, pickedId, fallback: false };
+}
+
+/**
+ * Your plan: the one breakdown the whole app uses (What you can afford, suggested budget limits,
+ * the split calculator). Saved as settings.planChoice: 'suggested' (follow What you can afford's
+ * suggestion as it changes) or a breakdown id. Before planChoice existed, the split calculator's
+ * "Pick one" choice was the only one, so that counts when planChoice isn't set.
+ * Returns a breakdown id, or undefined when there's nothing to follow yet.
+ */
+export function chosenPlanId(settings, recommendedId) {
+  const s = settings || {};
+  const known = (id) => BREAKDOWNS.some((b) => b.id === id);
+  if (known(s.planChoice)) return s.planChoice;
+  if (s.planChoice !== 'suggested' && s.splitView === 'pick' && known(s.splitPlan)) return s.splitPlan;
+  return known(recommendedId) ? recommendedId : undefined;
+}
+
+/**
+ * Settings that make `id` your plan. The split calculator's view follows along, unless it's
+ * showing all plans.
+ */
+export function choosePlan(settings, id, recommendedId) {
+  const follow = id === recommendedId;
+  const out = follow ? { planChoice: 'suggested' } : { planChoice: id, splitPlan: id };
+  if (settings?.splitView !== 'all') out.splitView = follow ? 'suggested' : 'pick';
+  return out;
 }

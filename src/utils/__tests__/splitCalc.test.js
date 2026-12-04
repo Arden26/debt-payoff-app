@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { BREAKDOWNS, SPLIT_CATEGORIES, parseAmount, resolveSplitView, splitAmount } from '../splitCalc.js';
+import { BREAKDOWNS, SPLIT_CATEGORIES, parseAmount, resolveSplitView, splitAmount, chosenPlanId, choosePlan } from '../splitCalc.js';
 
 const byId = (id) => BREAKDOWNS.find((b) => b.id === id).shares;
 const amounts = ({ parts }) => Object.fromEntries(parts.map((p) => [p.id, p.amount]));
@@ -81,5 +81,26 @@ describe('split calculator view setting', () => {
     expect(ids(resolveSplitView({ splitView: 'pick', splitPlan: 'conservative' }, 'ideal'))).toEqual(['conservative']);
     expect(ids(resolveSplitView({ splitView: 'pick', splitPlan: 'gone' }, 'emergency'))).toEqual(['ideal']);
     expect(ids(resolveSplitView({ splitView: 'pick' }, 'emergency'))).toEqual(['ideal']);
+  });
+});
+
+describe('your plan', () => {
+  it('follows the suggestion unless you picked one', () => {
+    expect(chosenPlanId({}, 'conservative')).toBe('conservative');
+    expect(chosenPlanId({ planChoice: 'suggested', splitView: 'pick', splitPlan: 'ideal' }, 'conservative')).toBe('conservative');
+    expect(chosenPlanId({ planChoice: 'reconstruction' }, 'conservative')).toBe('reconstruction');
+    // Picked on the split calculator before "your plan" existed.
+    expect(chosenPlanId({ splitView: 'pick', splitPlan: 'emergency' }, 'ideal')).toBe('emergency');
+    expect(chosenPlanId({}, undefined)).toBeUndefined();
+  });
+
+  it('choosing a plan keeps the split calculator in step, unless it shows all plans', () => {
+    expect(choosePlan({ splitView: 'suggested' }, 'ideal', 'conservative')).toEqual({ planChoice: 'ideal', splitPlan: 'ideal', splitView: 'pick' });
+    expect(choosePlan({ splitView: 'pick' }, 'conservative', 'conservative')).toEqual({ planChoice: 'suggested', splitView: 'suggested' });
+    expect(choosePlan({ splitView: 'all' }, 'ideal', 'conservative')).toEqual({ planChoice: 'ideal', splitPlan: 'ideal' });
+  });
+
+  it('shows your chosen plan under Pick one', () => {
+    expect(resolveSplitView({ splitView: 'pick', planChoice: 'emergency', splitPlan: 'ideal' }).pickedId).toBe('emergency');
   });
 });
