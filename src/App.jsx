@@ -32,6 +32,8 @@ import { useAuraModel } from './aura/model.js';
 import { EnvelopeShell } from './envelope/EnvelopeShell.jsx';
 import { Today as EnvToday, Budget as EnvBudget, DebtHero as EnvDebtHero } from './envelope/Envelope.jsx';
 import { TideShell } from './tide/TideShell.jsx';
+import { PulseShell } from './pulse/PulseShell.jsx';
+import { Today as PulseToday, Budget as PulseBudget, DebtHero as PulseDebtHero } from './pulse/Pulse.jsx';
 import { Today as TideToday, Budget as TideBudget, DebtHero as TideDebtHero } from './tide/Tide.jsx';
 
 // ─── Sign-in screen ───────────────────────────────────────────────────────────
@@ -212,6 +214,7 @@ function AppShell() {
   const props = { page: shown, navigate, quickAdd, setQuickAdd, views };
   if (layout === 'envelope') return <EnvelopeApp {...props} />;
   if (layout === 'tide') return <TideApp {...props} />;
+  if (layout === 'pulse') return <PulseApp {...props} />;
   return <AuraApp {...props} />;
 }
 
@@ -274,6 +277,34 @@ function TideApp({ page, navigate, quickAdd, setQuickAdd, views }) {
         </div>
       )}
     </TideShell>
+  );
+}
+
+/** The app in the Pulse style: a rolling balance, live interest, charts you can scrub. */
+function PulseApp({ page, navigate, quickAdd, setQuickAdd, views }) {
+  const model = useAuraModel();
+  const add = (preset) => setQuickAdd(preset && preset.type ? preset : true);
+  const view = page === 'dashboard' ? <PulseToday model={model} go={navigate} onAdd={add} />
+    : page === 'budget' ? <PulseBudget />
+    : page === 'debt' ? <DebtView header={(openAdd) => <PulseDebtHero model={model} onAddDebt={openAdd} />} />
+    : views[page];
+  return (
+    <PulseShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)}>
+      <SaveBanner />
+      <div key={page} className={`ps-view ps-view-${page}`}>{view}</div>
+      <WhatsNewOnUpdate />
+      <PaycheckPrompt />
+      {quickAdd && (
+        <div className="au">
+          <AddSheet
+            preset={typeof quickAdd === 'object' ? quickAdd : undefined}
+            onClose={() => setQuickAdd(false)}
+            onSaved={(t) => { if (t.type === 'income') offerSplit(Number(t.amount)); }}
+            savedText="Logged"
+          />
+        </div>
+      )}
+    </PulseShell>
   );
 }
 

@@ -79,7 +79,7 @@ export function useTheme() {
   const toggle = useCallback(() => applyTheme({ mode: getSnapshot().resolved === 'dark' ? 'light' : 'dark' }), []);
   return {
     ...state,
-    /** The page layout of the current style: each style has its own (aura, tide, envelope). */
+    /** The page layout of the current style: each style has its own (aura, tide, envelope, pulse). */
     layout: layoutOf(state.style),
     /** Changes whenever anything visual changes — use as an effect dependency for canvases. */
     theme: `${state.style}-${state.resolved}`,

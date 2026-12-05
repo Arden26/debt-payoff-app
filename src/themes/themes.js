@@ -13,6 +13,7 @@
 const FONTS = {
   sora: "'Sora Variable', system-ui, sans-serif",
   bricolage: "'Bricolage Grotesque Variable', 'Inter Tight Variable', system-ui, sans-serif",
+  inter: "'Inter Tight Variable', -apple-system, BlinkMacSystemFont, system-ui, sans-serif",
   system: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter Tight Variable', system-ui, sans-serif",
 };
 
@@ -101,11 +102,39 @@ export const THEMES = [
       shadowLg: '0 24px 50px -24px rgb(0 0 0 / 0.9)',
     },
   },
+  {
+    id: 'pulse',
+    name: 'Pulse',
+    layout: 'pulse',
+    description: 'One big balance that rolls into place and numbers that tick live. Soft light, clean white cards, charts you can scrub, in Aura’s colours.',
+    fonts: { display: FONTS.inter, sans: FONTS.inter, mono: FONTS.inter, hand: FONTS.inter },
+    shape: { radius: '1.75rem', pill: '9999px', border: '1px', displayWeight: 600, displayTracking: '-0.04em', eyebrowTracking: '0em' },
+    light: {
+      background: '#F6F5FB', foreground: '#17132E', card: '#FFFFFF', muted: '#EEECF6', mutedForeground: '#5F5A78',
+      border: '#E7E4F2', input: '#D2CDE6', primary: '#5B45E0', primaryForeground: '#FFFFFF',
+      destructive: '#C92359', destructiveForeground: '#FFFFFF', gold: '#8F5A00', heart: '#D4487E',
+      income: '#0A7F5D', expense: '#B8501A',
+      hues: { sage: '#5B45E0', fern: '#0E9A72', gold: '#D99A1F', clay: '#D42A62', peach: '#E8743A', plum: '#8D5BE8' },
+      backgroundImage: 'none',
+      shadow: '0 1px 2px rgb(23 19 46 / 0.04)',
+      shadowLg: '0 24px 60px -28px rgb(60 40 160 / 0.28)',
+    },
+    dark: {
+      background: '#0B0A18', foreground: '#F1EEFB', card: '#15132A', muted: '#1F1C38', mutedForeground: '#A6A0C4',
+      border: '#26223F', input: '#3A3465', primary: '#A99BFF', primaryForeground: '#0B0A18',
+      destructive: '#FF6F97', destructiveForeground: '#0B0A18', gold: '#FFC062', heart: '#FF8FB1',
+      income: '#57EDBC', expense: '#FF9A6B',
+      hues: { sage: '#A99BFF', fern: '#57EDBC', gold: '#FFC062', clay: '#FF6F97', peach: '#FF9A6B', plum: '#C9A6FF' },
+      backgroundImage: 'none',
+      shadow: '0 1px 2px rgb(0 0 0 / 0.3)',
+      shadowLg: '0 30px 70px -30px rgb(0 0 0 / 0.9)',
+    },
+  },
 ];
 
 export const DEFAULT_THEME = 'aura';
 
-/** Which page layout a style uses: each style has its own (aura, tide, envelope). */
+/** Which page layout a style uses: each style has its own (aura, tide, envelope, pulse). */
 export function layoutOf(id) {
   return getTheme(id).layout;
 }
