@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   nextPayday, billsBetween, moneyOnHand, safeToSpend, cashForecast, starterFund, windfallWhatIf,
   lowerRateFinder, debtKind, checkInStatus, completeCheckIn, cardUtilization, utilLevel, buildFreedom,
-  interestOver,
+  interestOver, essentialsFloor, toggleShortPlan,
 } from '../freedom.js';
 import { buildIncomePlan } from '../incomePlan.js';
 import { simulatePayoff } from '../debtCalc.js';
@@ -163,12 +163,105 @@ describe('safeToSpend', () => {
     });
     const s = safeToSpend(state, { today: TODAY });
     expect(s.status).toBe('over');
-    expect(s.perDay).toBe(0);
+    // Never $0: the essentials floor, labelled as such, with the real number kept in raw.
+    expect(s.perDay).toBe(15);
+    expect(s.essentialsOnly).toBe(true);
+    expect(s.label).toBe('For essentials today');
     expect(s.raw).toBeLessThan(0);
+    // Rent first, and it's the one that can't be covered.
+    expect(s.short.order[0].name).toBe('Rent');
+    expect(s.short.uncovered.map((b) => b.name)).toEqual(['Rent']);
   });
 
   it('has nothing to say with no income and no balance', () => {
     expect(safeToSpend(base({ transactions: [] }), { today: TODAY }).status).toBe('none');
+  });
+});
+
+describe('essentials and short weeks', () => {
+  // Payday Fri Dec 18 (weekly, last paid Dec 11); today Thu Dec 10 is replaced by Mon Dec 14.
+  const T = '2026-12-14';
+  const groceries = Array.from({ length: 56 }, (_, i) => ({ id: `g${i}`, type: 'expense', category: 'Food', name: 'Groceries', amount: 20, date: addDays(T, -i) }));
+  const gas = Array.from({ length: 8 }, (_, i) => ({ id: `gas${i}`, type: 'expense', category: 'Transport', name: 'Shell', amount: 35, date: addDays(T, -7 * i) }));
+  function shortWeek(over = {}) {
+    return base({
+      transactions: [...weeklyPay(700, '2026-12-11'), ...groceries, ...gas],
+      debts: [
+        { id: 'card', name: 'Visa', balance: 4000, apr: 24, minPayment: 120, dueDay: 16 },
+        { id: 'car', name: 'Car loan', balance: 9000, apr: 7, minPayment: 310, dueDay: 0 },
+      ],
+      recurringItems: [
+        { id: 'carpay', type: 'bill', isActive: true, name: 'Car loan', amount: 400, frequency: 'monthly', nextDate: '2026-12-17', debtId: 'car' },
+        { id: 'power', type: 'bill', isActive: true, name: 'Electric', amount: 140, frequency: 'monthly', nextDate: '2026-12-15', category: 'Utilities' },
+        { id: 'tv', type: 'subscription', isActive: true, name: 'Streaming', amount: 18, frequency: 'monthly', nextDate: '2026-12-16' },
+      ],
+      settings: { incomeMode: 'cash', onHand: { amount: 700, at: T }, extraDebtPayment: 150, debtStrategy: 'avalanche', starterFirst: false },
+      ...over,
+    });
+  }
+
+  it('sizes the floor from food, gas and health spending, lean', () => {
+    const f = essentialsFloor(shortWeek(), { today: T });
+    // $20 a day of groceries + $35 a week of gas = $25 a day; 80% = $20.
+    expect(f.source).toBe('history');
+    expect(f.usual).toBeCloseTo(25, 0);
+    expect(f.perDay).toBe(20);
+  });
+
+  it('a typed floor wins, and the default is $15 with no history', () => {
+    expect(essentialsFloor(shortWeek({ settings: { essentialsPerDay: 30 } }), { today: T }).perDay).toBe(30);
+    expect(essentialsFloor(base(), { today: T }).perDay).toBe(15);
+  });
+
+  it('shows the floor instead of $0 when three big payments take everything, with trades that cover it', () => {
+    const s = safeToSpend(shortWeek(), { today: T });
+    expect(s.payday.date).toBe('2026-12-18');
+    expect(s.raw).toBeLessThan(5);
+    expect(s.perDay).toBe(20);
+    expect(s.essentialsOnly).toBe(true);
+    expect(s.short).not.toBeNull();
+    const keys = s.short.options.map((o) => o.key);
+    // Painless first: extra for debt, savings, the car's minimum, then pausing the subscription.
+    expect(keys[0]).toBe('extra');
+    expect(keys).toContain('min:carpay');
+    expect(keys).toContain('defer:tv-2026-12-16');
+    expect(s.short.options.find((o) => o.key === 'min:carpay').amount).toBe(90);
+    // Only the ones it takes are suggested.
+    const suggested = s.short.options.filter((o) => o.suggested);
+    expect(suggested.reduce((t, o) => t + o.amount, 0)).toBeGreaterThanOrEqual(s.short.gap - 0.5);
+    // Electric before debts before the subscription.
+    expect(s.short.order.map((b) => b.name)).toEqual(['Electric', 'Visa', 'Car loan', 'Streaming']);
+  });
+
+  it('applies only the trades you said yes to, for this pay period', () => {
+    const st = shortWeek();
+    const before = safeToSpend(st, { today: T });
+    const keys = toggleShortPlan(st, before.period, 'min:carpay');
+    const after = safeToSpend({ ...st, settings: { ...st.settings, shortPlan: keys } }, { today: T });
+    expect(after.fromMoney.total).toBeCloseTo(before.fromMoney.total + 90, 6);
+    expect(after.chosen.map((c) => c.key)).toEqual(['min:carpay']);
+    expect(after.short?.options.find((o) => o.key === 'min:carpay')).toBeUndefined();
+    // A plan for another period doesn't count.
+    const stale = safeToSpend({ ...st, settings: { ...st.settings, shortPlan: { period: '2026-12-11', keys: ['min:carpay'] } } }, { today: T });
+    expect(stale.fromMoney.total).toBeCloseTo(before.fromMoney.total, 6);
+  });
+
+  it('keeps the floor without a shortfall when your plan’s money is spent but you have plenty', () => {
+    const st = shortWeek({ settings: { incomeMode: 'cash', onHand: { amount: 3000, at: T }, extraDebtPayment: 0 } });
+    const s = safeToSpend(st, { today: T });
+    expect(s.basis).toBe('plan');
+    expect(s.essentialsOnly).toBe(true);
+    expect(s.perDay).toBe(20);
+    expect(s.short).toBeNull();
+  });
+
+  it('stays "Safe to spend" with the real number when there is room', () => {
+    const st = shortWeek({ transactions: weeklyPay(700, '2026-12-11'), settings: { incomeMode: 'cash', onHand: { amount: 3000, at: T }, extraDebtPayment: 0 } });
+    const s = safeToSpend(st, { today: T });
+    expect(s.essentialsOnly).toBe(false);
+    expect(s.short).toBeNull();
+    expect(s.label).toBe('Safe to spend today');
+    expect(s.perDay).toBeGreaterThan(15);
   });
 });
 

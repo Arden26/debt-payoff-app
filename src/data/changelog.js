@@ -7,6 +7,16 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-06-essentials',
+    date: '2026-12-06',
+    title: 'Safe to spend never says $0',
+    items: [
+      'When bills before payday take everything, Safe to spend now keeps money for food, gas and health, sized from what you usually spend on them. You can set your own amount under How this is worked out.',
+      'If you’re short, it shows the fewest changes that would cover it, like paying only minimums this paycheck, skipping savings once, pausing a subscription or moving a bill to payday. Nothing changes until you tap Do this, and it only lasts until payday.',
+      'It also lists your bills in the order to pay them, and which one to call about if there still isn’t enough.',
+    ],
+  },
+  {
     id: '2026-12-05-pulse',
     date: '2026-12-05',
     title: 'A new look: Pulse',

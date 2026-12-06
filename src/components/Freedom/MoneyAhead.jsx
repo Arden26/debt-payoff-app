@@ -3,7 +3,7 @@ import { useFinance } from '../../context/FinanceContext.jsx';
 import { CardHead } from '../ui/layout.jsx';
 import { cn } from '../../lib/utils.js';
 import { todayISO } from '../../utils/formatters.js';
-import { STARTER_MIN, STARTER_MAX } from '../../utils/freedom.js';
+import { STARTER_MIN, STARTER_MAX, toggleShortPlan } from '../../utils/freedom.js';
 import { useFreedom, usd, dayName, monthsText } from './useFreedom.js';
 
 /**
@@ -62,6 +62,119 @@ export function OnHandEditor({ onHand, compact = false, onDone }) {
   );
 }
 
+/** The essentials floor: shown in "How this is worked out", with a way to set your own. */
+function EssentialsFloor({ floor }) {
+  const { dispatch } = useFinance();
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState('');
+  const save = (e) => {
+    e.preventDefault();
+    const amount = parseFloat(String(value).replace(/[$,\s]/g, ''));
+    if (!(amount > 0)) return;
+    dispatch({ type: 'UPDATE_SETTINGS', payload: { essentialsPerDay: Math.round(amount * 100) / 100 } });
+    setValue('');
+    setOpen(false);
+  };
+  const auto = () => dispatch({ type: 'UPDATE_SETTINGS', payload: { essentialsPerDay: null } });
+  return (
+    <div className="rounded-xl bg-muted/60 px-3 py-2.5 space-y-1.5">
+      <p className="flex justify-between gap-3 text-sm">
+        <span>Kept for essentials</span>
+        <span className="tabular-nums font-semibold">{usd(floor.perDay)} a day</span>
+      </p>
+      <p className="text-xs text-muted-foreground">{floor.why} Safe to spend never goes below this.</p>
+      {open ? (
+        <form onSubmit={save} className="flex gap-2 pt-1">
+          <input className="input flex-1 min-w-0" inputMode="decimal" placeholder={String(floor.perDay)} value={value} onChange={(e) => setValue(e.target.value)} aria-label="Essentials per day" autoComplete="off" />
+          <button type="submit" className="btn-primary shrink-0" disabled={!(parseFloat(value) > 0)}>Save</button>
+          <button type="button" className="btn-secondary shrink-0" onClick={() => setOpen(false)}>Cancel</button>
+        </form>
+      ) : (
+        <div className="flex flex-wrap gap-x-3">
+          <button type="button" className="text-xs font-semibold text-primary hover:underline min-h-[32px]" onClick={() => setOpen(true)}>Set my own amount</button>
+          {floor.source === 'typed' && <button type="button" className="text-xs font-semibold text-primary hover:underline min-h-[32px]" onClick={auto}>Work it out from my spending</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Money short before payday: trades you can say yes to, and which bills to pay first. */
+function ShortPlan({ safe }) {
+  const { state, dispatch } = useFinance();
+  const [more, setMore] = useState(false);
+  const { short, chosen, period, floor } = safe;
+  const set = (key, on) => dispatch({ type: 'UPDATE_SETTINGS', payload: { shortPlan: toggleShortPlan(state, period, key, on) } });
+  const suggested = short ? short.options.filter((o) => o.suggested) : [];
+  const rest = short ? short.options.filter((o) => !o.suggested) : [];
+  const shown = more ? [...suggested, ...rest] : suggested.length ? suggested : rest.slice(0, 2);
+
+  return (
+    <div className="space-y-3">
+      {chosen.length > 0 && (
+        <div className="space-y-1">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">You chose</p>
+          <ul className="divide-y divide-border text-sm">
+            {chosen.map((c) => (
+              <li key={c.key} className="flex items-center justify-between gap-3 py-1.5">
+                <span className="min-w-0">{c.title} <span className="text-income tabular-nums">+{usd(c.amount)}</span></span>
+                <button type="button" className="text-xs font-semibold text-primary hover:underline min-h-[32px] shrink-0" onClick={() => set(c.key, false)}>Undo</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {short && shown.length > 0 && (
+        <div className="space-y-1.5">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {short.fixable ? `Ways to cover ${usd(short.gap)}` : 'Ways to close the gap'}
+          </p>
+          <ul className="space-y-2">
+            {shown.map((o) => (
+              <li key={o.key} className={cn('rounded-xl border px-3 py-2.5', o.suggested ? 'border-primary/40 bg-primary/5' : 'border-border')}>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold">{o.title} <span className="text-income tabular-nums font-medium">+{usd(o.amount)}</span></p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{o.detail}</p>
+                  </div>
+                  <button type="button" className="btn-primary shrink-0 !px-3 !py-1.5 text-xs" onClick={() => set(o.key, true)}>Do this</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {(rest.length > 0 && suggested.length > 0) && (
+            <button type="button" className="text-xs font-semibold text-primary hover:underline min-h-[32px]" onClick={() => setMore((v) => !v)}>
+              {more ? 'Fewer options' : `${rest.length} more option${rest.length === 1 ? '' : 's'}`}
+            </button>
+          )}
+          <p className="text-[11px] text-muted-foreground">Nothing changes until you tap Do this, and only until payday. Your debt plan stays as it is.</p>
+        </div>
+      )}
+
+      {short && short.order.length > 0 && (
+        <div className="space-y-1">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pay in this order</p>
+          <ol className="divide-y divide-border text-sm">
+            {short.order.map((b, i) => (
+              <li key={b.id} className="py-1.5">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="min-w-0 truncate"><span className="text-muted-foreground tabular-nums mr-2">{i + 1}.</span>{b.name} <span className="text-muted-foreground">· {dayName(b.date)}</span></span>
+                  <span className={cn('tabular-nums shrink-0', b.covered ? '' : 'text-expense font-semibold')}>{usd(b.amount)}</span>
+                </div>
+                <p className={cn('text-xs', b.covered ? 'text-muted-foreground' : 'text-expense')}>
+                  {b.covered ? b.why : `Not covered yet. Call ${b.name} before ${dayName(b.date)} and ask for a new date or a smaller payment.`}
+                </p>
+              </li>
+            ))}
+          </ol>
+          <p className="text-[11px] text-muted-foreground">After keeping {usd(floor.perDay)} a day for food, gas and health.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** 1. One number for today. */
 export function SafeToSpendCard({ className }) {
   const { safe, onHand, payday } = useFreedom();
@@ -82,21 +195,29 @@ export function SafeToSpendCard({ className }) {
   }
 
   const pay = safe.payday;
-  const words = safe.status === 'over'
-    ? safe.basis === 'plan'
-      ? `You’ve spent ${usd(-safe.total)} more than your plan’s spending money for this ${pay?.cadence?.days === 7 ? 'week' : 'pay period'}. Essentials only until payday.`
-      : `Bills and your plan need ${usd(-safe.total)} more than you have before payday. Spend only on essentials.`
-    : safe.status === 'tight'
-      ? 'Money is tight until payday. Essentials first.'
-      : `A day, for ${safe.days} day${safe.days === 1 ? '' : 's'}${pay ? ` until payday, ${dayName(pay.date)}` : ''}.`;
+  const period = pay?.cadence?.days === 7 ? 'week' : 'pay period';
+  const untilPay = pay ? ` until payday, ${dayName(pay.date)}` : '';
+  const words = safe.short
+    ? safe.short.fixable
+      ? `Bills before payday leave ${usd(Math.max(0, safe.fromMoney.total))}, which is ${usd(safe.short.gap)} short of ${usd(safe.floor.perDay)} a day for food, gas and health. ${safe.short.options.filter((o) => o.suggested).length === 1 ? 'One change covers it' : `${safe.short.options.filter((o) => o.suggested).length} changes cover it`}:`
+      : `Bills before payday are more than you have. Keep ${usd(safe.floor.perDay)} a day for essentials, make the changes below, and pay bills in the order shown.`
+    : safe.essentialsOnly
+      ? safe.basis === 'plan'
+        ? `Your plan’s spending money for this ${period} is used up${safe.fromMoney ? ', but what you have covers essentials' : ''}. Keep it to food, gas and health${untilPay}.`
+        : `Money is tight${untilPay}, so this keeps to essentials: food, gas and health.`
+      : safe.status === 'tight'
+        ? 'Money is tight until payday. Essentials first.'
+        : `A day, for ${safe.days} day${safe.days === 1 ? '' : 's'}${untilPay}.`;
 
   return (
     <section className={cn('card p-4 md:p-5 min-w-0 space-y-3', className)} aria-live="polite">
-      <CardHead eyebrow={pay ? `Until payday · ${dayName(pay.date)}` : 'This week'} title="Safe to spend today" />
+      <CardHead eyebrow={pay ? `Until payday · ${dayName(pay.date)}` : 'This week'} title={safe.label} />
       <div>
         <p className={cn('font-display text-4xl md:text-5xl tabular-nums leading-none', TONE[safe.status])}>{usd(safe.perDay)}</p>
         <p className="text-sm text-muted-foreground mt-2">{words}</p>
       </div>
+
+      {(safe.short || safe.chosen.length > 0) && <ShortPlan safe={safe} />}
 
       <button type="button" className="text-xs font-semibold text-primary hover:underline min-h-[32px]" aria-expanded={why} onClick={() => setWhy((v) => !v)}>
         {why ? 'Hide how' : 'How this is worked out'}
@@ -118,10 +239,11 @@ export function SafeToSpendCard({ className }) {
           {safe.other && (
             <p className="text-xs text-muted-foreground">
               {safe.basis === 'money'
-                ? `Your plan’s spending money would allow ${usd(Math.max(0, safe.other.perDay))} a day. This shows the lower of the two.`
-                : `What you have would allow ${usd(Math.max(0, safe.other.perDay))} a day after bills and set-asides. This shows the lower of the two.`}
+                ? `Your plan’s spending money would allow ${usd(Math.max(0, safe.other.perDay))} a day. This uses the lower of the two.`
+                : `What you have would allow ${usd(Math.max(0, safe.other.perDay))} a day after bills and set-asides. This uses the lower of the two.`}
             </p>
           )}
+          <EssentialsFloor floor={safe.floor} />
           {payday?.source === 'guess' && <p className="text-xs text-muted-foreground">Payday is a guess until you’ve logged two paychecks, or add your pay in Recurring.</p>}
           {payday?.late && <p className="text-xs text-attention">No income logged for a while, so payday is a guess.</p>}
         </div>

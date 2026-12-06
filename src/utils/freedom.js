@@ -269,6 +269,139 @@ export function starterFund(state, { income, today = new Date() } = {}) {
   };
 }
 
+// ── Essentials: the floor Safe to spend never goes under ────────────────────────
+
+/** Spending you can't skip for a week: food, getting around, health. */
+export const ESSENTIAL_CATEGORIES = ['Food', 'Transport', 'Healthcare'];
+export const ESSENTIALS_DEFAULT = 15;
+export const ESSENTIALS_MIN = 10;
+const ESSENTIALS_DAYS = 56;
+// A lean week: most of what you usually spend on essentials, not all of it.
+const LEAN = 0.8;
+
+/**
+ * How much a day to keep for groceries, gas and the pharmacy, whatever the bills say.
+ *  - typed: settings.essentialsPerDay (Safe to spend → How this is worked out).
+ *  - history: 80% of what you've spent a day on Food, Transport and Healthcare over the last
+ *    8 weeks (bills paid by a recurring item and debt payments left out), at least $10.
+ *  - default: $15 a day until there are two weeks of spending to go on.
+ */
+export function essentialsFloor(state, { today = new Date() } = {}) {
+  const todayIso = iso(today);
+  const typed = num(state?.settings?.essentialsPerDay);
+  const from = addDays(todayIso, -(ESSENTIALS_DAYS - 1));
+  let first = null;
+  let total = 0;
+  const byCat = {};
+  for (const t of state?.transactions || []) {
+    if (t.type !== 'expense' || !t.date || t.date > todayIso) continue;
+    if (!first || t.date < first) first = t.date;
+    if (t.date < from || t.recurringId || isDebtPayment(t) || !ESSENTIAL_CATEGORIES.includes(t.category)) continue;
+    total += t.amount || 0;
+    byCat[t.category] = (byCat[t.category] || 0) + (t.amount || 0);
+  }
+  const days = first ? Math.min(ESSENTIALS_DAYS, daysBetween(first, todayIso) + 1) : 0;
+  const usual = days >= 14 ? total / days : 0;
+  if (typed > 0) {
+    return { perDay: typed, source: 'typed', usual, days, why: `The ${usdText(typed)} a day you set for essentials.` };
+  }
+  if (usual > 0) {
+    const perDay = Math.max(ESSENTIALS_MIN, Math.round(usual * LEAN));
+    return {
+      perDay, source: 'history', usual, days, byCat,
+      why: `A lean version (about 80%) of the ${usdText(usual)} a day you’ve spent on food, gas and health over the last ${Math.round(days / 7)} weeks.`,
+    };
+  }
+  return { perDay: ESSENTIALS_DEFAULT, source: 'default', usual: 0, days, why: `A starting amount until there are a couple of weeks of food, gas and health spending to size it from.` };
+}
+
+const niceDay = (d) => dateOf(d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+const usdText = (n) => `$${(Math.round(n * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: n < 100 && n % 1 ? 2 : 0 })}`;
+
+// ── When money is short: trade-offs you confirm ────────────────────────────────
+
+const HOME = /\b(rent|mortgage|landlord|housing|apartment|electric|power|water|gas company|utility|utilities|insurance)\b/i;
+
+/** Which bills to pay first when there isn't enough for all of them. Lower comes first. */
+function billRank(b) {
+  if (b.kind === 'subscription') return 3;
+  if (HOME.test(b.name || '') || b.category === 'Housing' || b.category === 'Utilities') return 0;
+  if (b.kind === 'debt') return 1;
+  return 2;
+}
+
+const RANK_WHY = [
+  'Keeps a roof and the lights on.',
+  'A minimum on time avoids late fees and a hit to your credit.',
+  'Due before payday.',
+  'Easy to pause and turn back on.',
+];
+
+/**
+ * The trades you've said yes to, for this pay period only (settings.shortPlan). Each is a key:
+ *  'extra'          pay only minimums (or skip the starter fund) this paycheck
+ *  'savings'        skip this paycheck's savings
+ *  'min:<recurId>'  pay the minimum on a debt whose recurring payment is set higher
+ *  'defer:<billId>' pay a bill (or pause a subscription) after payday
+ * They lapse on their own once payday comes.
+ */
+export function shortPlanFor(state, period) {
+  const plan = state?.settings?.shortPlan;
+  if (!plan || plan.period !== period || !Array.isArray(plan.keys)) return new Set();
+  return new Set(plan.keys);
+}
+
+/** settings.shortPlan with `key` added or taken away, for UPDATE_SETTINGS. */
+export function toggleShortPlan(state, period, key, on = true) {
+  const keys = shortPlanFor(state, period);
+  if (on) keys.add(key); else keys.delete(key);
+  return keys.size ? { period, keys: [...keys] } : null;
+}
+
+/** Ways to cover a shortfall, most painless first; each says how much it frees. */
+function shortfallOptions({ state, bills, parts, fund, pay, applied }) {
+  const out = [];
+  if (parts && parts.debtExtra > 0.5 && !applied.has('extra')) {
+    out.push(fund.holdingExtra
+      ? { key: 'extra', amount: parts.debtExtra, title: 'Pause the starter fund this paycheck', detail: 'Its share waits until next payday. Your debt minimums still get paid.' }
+      : { key: 'extra', amount: parts.debtExtra, title: 'Pay only minimums this paycheck', detail: 'The extra you put on debt waits until next payday. Minimums still get paid on time, so no fees and no credit hit.' });
+  }
+  if (parts && parts.savings > 0.5 && !applied.has('savings')) {
+    out.push({ key: 'savings', amount: parts.savings, title: 'Skip savings this paycheck', detail: 'Pick it back up next payday.' });
+  }
+  for (const b of bills) {
+    if (b.kind !== 'debt' || !b.recurringId || !b.debtId) continue;
+    const debt = (state.debts || []).find((d) => d.id === b.debtId);
+    const min = debt ? Math.min(num(debt.minPayment), num(debt.balance)) : 0;
+    const key = `min:${b.recurringId}`;
+    if (min > 0 && b.amount - min > 0.5 && !applied.has(key) && !applied.has(`defer:${b.id}`)) {
+      out.push({ key, amount: b.amount - min, title: `Pay the ${usdText(min)} minimum on ${b.name}`, detail: `It’s set to pay ${usdText(b.amount)} on ${niceDay(b.date)}. The minimum keeps it in good standing; pay the rest next payday.` });
+    }
+  }
+  for (const b of bills) {
+    if (b.kind !== 'subscription' || applied.has(`defer:${b.id}`)) continue;
+    out.push({ key: `defer:${b.id}`, amount: b.amount, title: `Pause ${b.name}`, detail: `Due ${niceDay(b.date)}. Pause or skip it this month and turn it back on after payday.` });
+  }
+  if (pay) {
+    const late = bills
+      .filter((b) => b.kind !== 'subscription' && !b.late && billRank(b) > 0 && !applied.has(`defer:${b.id}`))
+      .map((b) => ({ b, wait: daysBetween(b.date, pay.date) }))
+      .filter(({ wait }) => wait > 0 && wait <= 5)
+      .sort((x, y) => x.wait - y.wait);
+    for (const { b, wait } of late) {
+      const min = applied.has(`min:${b.recurringId}`);
+      const amount = min ? (out.find((o) => o.key === `min:${b.recurringId}`)?.amount ?? b.amount) : b.amount;
+      out.push({
+        key: `defer:${b.id}`, amount, wait, title: `Pay ${b.name} on payday`,
+        detail: b.kind === 'debt'
+          ? `That’s ${wait} day${wait === 1 ? '' : 's'} after it’s due. Call first and ask to move the due date: a late fee may apply, but lenders don’t report a payment late until it’s 30 days past due.`
+          : `That’s ${wait} day${wait === 1 ? '' : 's'} after it’s due. Call before ${niceDay(b.date)} and ask for a short extension; many will give one if you ask first.`,
+      });
+    }
+  }
+  return out;
+}
+
 // ── 1. Safe to spend today ──────────────────────────────────────────────────────
 
 /**
@@ -279,6 +412,12 @@ export function starterFund(state, { income, today = new Date() } = {}) {
  *  - from your plan: the plan's day-to-day + shopping money for this pay period, less what you've
  *    spent on them since payday, spread over the same days.
  * With only one of them known, that one is used.
+ *
+ * It never says $0: below your essentials floor (essentialsFloor) it shows the floor instead,
+ * labelled "For essentials today", and when what you have can't cover the floor and the bills,
+ * `short` lists trades that would (pay minimums only, skip savings, pause a subscription, move a
+ * bill to payday) and the order to pay bills in. Nothing changes until you say yes to a trade
+ * (settings.shortPlan, this pay period only).
  */
 export function safeToSpend(state, { today = new Date(), income, payday, onHand, starter } = {}) {
   const todayIso = iso(today);
@@ -289,24 +428,53 @@ export function safeToSpend(state, { today = new Date(), income, payday, onHand,
 
   const days = Math.max(1, pay ? pay.days : 7);
   const until = pay ? addDays(pay.date, -1) : addDays(todayIso, 6);
-  const bills = billsBetween(state, todayIso, until);
-  const billsTotal = bills.reduce((s, b) => s + b.amount, 0);
+  const period = pay ? pay.date : until;
+  const applied = shortPlanFor(state, period);
+  const allBills = billsBetween(state, todayIso, until);
+  const recurCat = Object.fromEntries((state?.recurringItems || []).map((r) => [r.id, r.category]));
+  for (const b of allBills) if (b.recurringId && recurCat[b.recurringId]) b.category = recurCat[b.recurringId];
   const periodDays = pay?.cadence?.days ?? 7;
   const parts = partsFor(plan, periodDays);
   const fund = starter ?? starterFund(state, { income: plan, today: dateOf(todayIso) });
+  const floor = essentialsFloor(state, { today: todayIso });
+
+  // The trades you said yes to, applied.
+  const chosen = [];
+  const bills = [];
+  const deferred = [];
+  for (const b of allBills) {
+    if (applied.has(`defer:${b.id}`)) { deferred.push(b); continue; }
+    const minKey = `min:${b.recurringId}`;
+    if (b.recurringId && b.debtId && applied.has(minKey)) {
+      const debt = (state.debts || []).find((d) => d.id === b.debtId);
+      const min = debt ? Math.min(num(debt.minPayment), num(debt.balance)) : b.amount;
+      if (min < b.amount) {
+        chosen.push({ key: minKey, amount: b.amount - min, title: `Paying the ${usdText(min)} minimum on ${b.name}` });
+        bills.push({ ...b, amount: min, full: b.amount });
+        continue;
+      }
+    }
+    bills.push(b);
+  }
+  for (const b of deferred) chosen.push({ key: `defer:${b.id}`, amount: b.amount, title: b.kind === 'subscription' ? `${b.name} paused` : `${b.name} paid on payday` });
+  const holdExtra = parts && !applied.has('extra') ? parts.debtExtra : 0;
+  const holdSavings = parts && !applied.has('savings') ? parts.savings : 0;
+  if (parts && applied.has('extra') && parts.debtExtra > 0.5) chosen.unshift({ key: 'extra', amount: parts.debtExtra, title: fund.holdingExtra ? 'Starter fund paused this paycheck' : 'Minimums only on debt this paycheck' });
+  if (parts && applied.has('savings') && parts.savings > 0.5) chosen.splice(applied.has('extra') ? 1 : 0, 0, { key: 'savings', amount: parts.savings, title: 'Savings skipped this paycheck' });
+
+  const billsTotal = bills.reduce((s, b) => s + b.amount, 0);
 
   let fromMoney = null;
   if (cash) {
-    const hold = parts ? parts.debtExtra + parts.savings : 0;
-    const free = cash.amount - billsTotal - hold;
+    const free = cash.amount - billsTotal - holdExtra - holdSavings;
     fromMoney = {
       total: free,
       perDay: free / days,
       lines: [
         { label: cash.source === 'bank' ? 'In your bank' : 'Money you have', amount: cash.amount },
         ...(billsTotal > 0 ? [{ label: `${bills.length} bill${bills.length === 1 ? '' : 's'} before payday`, amount: -billsTotal }] : []),
-        ...(parts && parts.debtExtra > 0.5 ? [{ label: fund.holdingExtra ? 'Starter fund (instead of extra debt)' : 'Extra for debt (your plan)', amount: -parts.debtExtra }] : []),
-        ...(parts && parts.savings > 0.5 ? [{ label: 'Savings (your plan)', amount: -parts.savings }] : []),
+        ...(holdExtra > 0.5 ? [{ label: fund.holdingExtra ? 'Starter fund (instead of extra debt)' : 'Extra for debt (your plan)', amount: -holdExtra }] : []),
+        ...(holdSavings > 0.5 ? [{ label: 'Savings (your plan)', amount: -holdSavings }] : []),
       ],
     };
   }
@@ -329,25 +497,68 @@ export function safeToSpend(state, { today = new Date(), income, payday, onHand,
   }
 
   const pick = fromMoney && fromPlan ? (fromMoney.perDay <= fromPlan.perDay ? 'money' : 'plan') : fromMoney ? 'money' : 'plan';
-  const chosen = pick === 'money' ? fromMoney : fromPlan;
-  if (!chosen) return { status: 'none', reason: 'no-income' };
-  const perDay = chosen.perDay;
-  const status = perDay < -0.5 ? 'over' : perDay < 5 ? 'tight' : 'ok';
+  const picked = pick === 'money' ? fromMoney : fromPlan;
+  if (!picked) return { status: 'none', reason: 'no-income' };
+  const raw = picked.perDay;
+
+  // Below the floor: show the floor, and (when what you have can't cover it) how to make it work.
+  const essentialsOnly = raw < floor.perDay;
+  const need = floor.perDay * days;
+  let short = null;
+  if (fromMoney && fromMoney.total < need - 0.5) {
+    const gap = need - fromMoney.total;
+    const options = shortfallOptions({ state, bills, parts: parts && { ...parts, debtExtra: holdExtra, savings: holdSavings }, fund, pay, applied });
+    // The fewest trades, in order, that close the gap.
+    let covered = 0;
+    for (const o of options) {
+      if (covered >= gap - 0.5) break;
+      o.suggested = true;
+      covered += o.amount;
+    }
+    // Bills in the order to pay them, after keeping the floor for essentials.
+    let left = cash.amount - need - holdExtra - holdSavings;
+    const order = [...bills]
+      .sort((a, b) => billRank(a) - billRank(b) || a.date.localeCompare(b.date) || b.amount - a.amount)
+      .map((b) => {
+        const rank = billRank(b);
+        const ok = left >= b.amount - 0.005;
+        if (ok) left -= b.amount;
+        return { ...b, rank, why: RANK_WHY[rank], covered: ok };
+      });
+    short = {
+      gap,
+      options,
+      fixable: covered >= gap - 0.5,
+      // What's still short if you take every trade.
+      after: Math.max(0, gap - options.reduce((s, o) => s + o.amount, 0)),
+      order,
+      uncovered: order.filter((b) => !b.covered),
+    };
+  }
+
+  const perDay = essentialsOnly ? floor.perDay : raw;
+  const status = short ? (short.fixable ? 'tight' : 'over') : raw < -0.5 ? 'over' : raw < 5 || essentialsOnly ? 'tight' : 'ok';
   return {
     status,
-    perDay: Math.max(0, perDay),
-    raw: perDay,
-    total: chosen.total,
+    perDay,
+    raw,
+    total: picked.total,
     days,
     payday: pay,
     basis: pick,
-    lines: chosen.lines,
+    lines: picked.lines,
     other: pick === 'money' ? fromPlan : fromMoney,
     fromMoney,
     fromPlan,
     bills,
     billsTotal,
     onHand: cash,
+    floor,
+    essentialsOnly,
+    label: essentialsOnly ? 'For essentials today' : 'Safe to spend today',
+    short,
+    chosen,
+    period,
   };
 }
 

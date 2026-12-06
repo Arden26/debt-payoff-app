@@ -276,6 +276,13 @@ export function useAuraModel() {
         detail: `${shortDay(warn.date)}: ${money(warn.short)} short. Keep it back or move the bill after payday.`,
         tag: 'Heads up', tone: 'bad', go: 'plan',
       }] : []),
+      ...(freedom.safe.short ? [{
+        key: 'short', title: `${money(freedom.safe.short.gap)} short before payday`,
+        detail: freedom.safe.short.fixable
+          ? `Keeps ${money(freedom.safe.floor.perDay)} a day for essentials. ${freedom.safe.short.options.filter((o) => o.suggested).length} change${freedom.safe.short.options.filter((o) => o.suggested).length === 1 ? '' : 's'} would cover it.`
+          : `Even with every change, ${money(freedom.safe.short.after)} short. See which bills to pay first.`,
+        tag: 'Plan it', tone: freedom.safe.short.fixable ? 'warn' : 'bad', go: 'plan',
+      }] : []),
       ...(freedom.checkIn.due && hasAnything ? [{
         key: 'checkin', title: 'Weekly check-in',
         detail: freedom.checkIn.last ? 'Five minutes: categories, payments, how the week went.' : 'Five minutes a week: check categories, confirm payments, see progress.',
