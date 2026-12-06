@@ -213,7 +213,7 @@ function DetectedRecurring() {
           <div key={r.key} className="flex items-center gap-3 py-2.5">
             <div className="flex-1 min-w-0">
               <div className="text-sm font-semibold text-foreground truncate">{r.name}</div>
-              <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+              <div className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
                 {fmt.currency(r.amount)} {(FREQ_LABELS[r.frequency] ?? r.frequency).toLowerCase()} · seen {r.count}×
               </div>
             </div>

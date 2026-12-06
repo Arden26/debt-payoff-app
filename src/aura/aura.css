@@ -380,3 +380,12 @@ html[data-theme='aura']:not(.dark) .au-debts i { box-shadow: none; }
 }
 .au-limit label { min-width: 0; }
 .au .au-limit input { width: 0; }
+
+/* Small phones: five tabs and the add button have to share 320px. */
+@media (max-width: 359px) {
+  .au-top { gap: 8px; padding: 0 10px; }
+  .au .au-tabs button { font-size: 12px; }
+  .au .au-tabs .au-more-desk { flex-basis: 38px; }
+  .au-tabs, .au .au-add { height: 54px; }
+  .au .au-add { width: 54px; }
+}

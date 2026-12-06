@@ -41,7 +41,7 @@ export function DebtHero({ model, onAddDebt }) {
           <div className="au-orb" aria-hidden="true"><i /><i /></div>
           <p className="au-hero-label">Debt payoff</p>
           <p className="au-hero-num">$0</p>
-          <p className="au-hero-say">Nothing owed here. Add a debt to see the fastest, cheapest way out of it.</p>
+          <p className="au-hero-say">No debts added yet. Add one to see the fastest, cheapest way out of it.</p>
           <div className="au-hero-actions">{add}</div>
         </section>
       </div>

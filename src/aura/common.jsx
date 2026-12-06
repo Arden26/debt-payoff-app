@@ -256,7 +256,7 @@ export function AddSheet({ preset, onClose, onSaved, savedText = 'Saved' }) {
 
         <div className="ad-body">
           <div className="ad-left">
-            <div key={flow.shake} className={`ad-amount${flow.shake ? ' is-shake' : ''}${flow.amount ? '' : ' is-empty'}`} aria-live="polite">
+            <div key={flow.shake} className={`ad-amount${flow.shake ? ' is-shake' : ''}${flow.amount ? '' : ' is-empty'}`} aria-live="polite" role="group" aria-label="Amount">
               <span className="ad-cur">$</span>
               <span className="ad-digits">{flow.display}</span>
             </div>
@@ -323,6 +323,7 @@ export function AddSheet({ preset, onClose, onSaved, savedText = 'Saved' }) {
                   <button key={d.value} className={flow.date === d.value ? 'is-on' : ''} onClick={() => flow.setDate(d.value)}>{d.label}</button>
                 ))}
                 <label className={`ad-date${flow.dates.some((d) => d.value === flow.date) ? '' : ' is-on'}`}>
+                  <span aria-hidden="true">{flow.dates.some((d) => d.value === flow.date) ? 'Other date' : new Date(`${flow.date}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
                   <input type="date" value={flow.date} max="2099-12-31" onChange={(e) => e.target.value && flow.setDate(e.target.value)} aria-label="Another date" />
                 </label>
               </div>

@@ -22,11 +22,12 @@ export function SwipeRow({ onEdit, onDelete, children }) {
   const [drag, setDrag] = useState(false);
   const start = useRef(null);
   const base = useRef(0);
+  const now = useRef(0); // the latest offset, for the release that follows the last move
 
   const down = (e) => {
     if (e.pointerType !== 'touch') return;
     start.current = { x: e.clientX, y: e.clientY, locked: null };
-    base.current = x;
+    base.current = now.current;
   };
   const move = (e) => {
     const s = start.current;
@@ -36,23 +37,25 @@ export function SwipeRow({ onEdit, onDelete, children }) {
     if (s.locked == null && Math.hypot(dx, dy) > 8) s.locked = Math.abs(dx) > Math.abs(dy) * 1.4 ? 'x' : 'y';
     if (s.locked !== 'x') return;
     setDrag(true);
-    setX(Math.max(-OPEN - 24, Math.min(0, base.current + dx)));
+    now.current = Math.max(-OPEN - 24, Math.min(0, base.current + dx));
+    setX(now.current);
   };
   const up = () => {
     const s = start.current;
     start.current = null;
     if (!s || s.locked !== 'x') return;
     setDrag(false);
-    setX(x < -OPEN / 2 ? -OPEN : 0);
+    now.current = now.current < -OPEN / 2 ? -OPEN : 0;
+    setX(now.current);
   };
 
   return (
     <div className="ux-swipe">
       <div className="ux-swipe-acts" style={{ opacity: Math.min(1, Math.abs(x) / 36), pointerEvents: x === 0 ? 'none' : 'auto' }} aria-hidden="true">
-        <button type="button" tabIndex={-1} className="is-edit" onClick={() => { setX(0); onEdit?.(); }}><Pencil size={18} />Edit</button>
-        <button type="button" tabIndex={-1} className="is-del" onClick={() => { setX(0); onDelete(); }}><Trash2 size={18} />Delete</button>
+        <button type="button" tabIndex={-1} className="is-edit" onClick={() => { now.current = 0; setX(0); onEdit?.(); }}><Pencil size={18} />Edit</button>
+        <button type="button" tabIndex={-1} className="is-del" onClick={() => { now.current = 0; setX(0); onDelete(); }}><Trash2 size={18} />Delete</button>
       </div>
-      <div className="ux-swipe-front" style={{ transform: `translateX(${x}px)`, transition: drag ? 'none' : 'transform .25s cubic-bezier(.2,.9,.3,1)', touchAction: 'pan-y' }}
+      <div className="ux-swipe-front" style={{ transform: x === 0 ? 'none' : `translateX(${x}px)`, background: x === 0 ? 'transparent' : 'rgb(var(--card))', transition: drag ? 'none' : 'transform .25s cubic-bezier(.2,.9,.3,1)', touchAction: 'pan-y' }}
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
         {children}
       </div>

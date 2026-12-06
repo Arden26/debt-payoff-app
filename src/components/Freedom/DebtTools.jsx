@@ -61,11 +61,11 @@ export function WindfallCard({ className }) {
         <div className="space-y-2">
           <div className="grid grid-cols-2 gap-2">
             <div className="rounded-xl bg-muted/60 px-3 py-2.5">
-              <p className="text-[11px] text-muted-foreground">Debt-free sooner by</p>
+              <p className="text-xs text-muted-foreground">Debt-free sooner by</p>
               <p className="font-display text-2xl tabular-nums text-income">{w.debtFree ? 'Today' : w.monthsSooner != null ? monthsText(w.monthsSooner) || 'under a month' : '—'}</p>
             </div>
             <div className="rounded-xl bg-muted/60 px-3 py-2.5">
-              <p className="text-[11px] text-muted-foreground">Interest saved</p>
+              <p className="text-xs text-muted-foreground">Interest saved</p>
               <p className="font-display text-2xl tabular-nums text-income">{usd(w.interestSaved)}</p>
             </div>
           </div>
@@ -121,7 +121,7 @@ export function LowerRateCard({ className }) {
           </li>
         ))}
       </ul>
-      <p className="text-[11px] text-muted-foreground">Estimates over the next year at your current payment. The number to call is on the back of your card or your statement. Never close your oldest card just to move a balance.</p>
+      <p className="text-xs text-muted-foreground">Estimates over the next year at your current payment. The number to call is on the back of your card or your statement. Never close your oldest card just to move a balance.</p>
     </section>
   );
 }
@@ -201,7 +201,7 @@ export function UtilizationCard({ className }) {
           {u.missing.map((d) => <LimitInput key={d.id} debt={d} />)}
         </div>
       )}
-      <p className="text-[11px] text-muted-foreground">Under 30% on each card and overall is good, under 10% is best. Scores read the balance on your statement, so pay before the statement closes, not just by the due date. Your payoff plan still decides where extra money goes for interest.</p>
+      <p className="text-xs text-muted-foreground">Under 30% on each card and overall is good, under 10% is best. Scores read the balance on your statement, so pay before the statement closes, not just by the due date. Your payoff plan still decides where extra money goes for interest.</p>
     </section>
   );
 }

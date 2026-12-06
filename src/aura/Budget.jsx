@@ -30,6 +30,7 @@ export function Budget() {
   };
 
   const over = b.spentLimited > b.totalLimit + 0.005;
+  const autoLimit = b.active.filter((c) => c.auto && c.limit > 0).reduce((sum, c) => sum + c.limit, 0);
   const spent = b.active.filter((c) => c.spent > 0).sort((a, c) => c.spent - a.spent);
   const day = b.isThisMonth ? ` on day ${new Date().getDate()} of ${b.daysInMonth}` : '';
   const rows = [...b.active, ...b.quiet.filter((c) => c.editable)];
@@ -39,7 +40,7 @@ export function Budget() {
       <Hero
         label={b.hasLimits ? (over ? `Over your ${monthName} limits by` : `Left in your ${monthName} limits`) : `Spent in ${monthName}`}
         say={b.hasLimits
-          ? `${money(b.spentLimited)} of ${money(b.totalLimit)} used${day}.${b.noLimitSpent > 0 ? ` ${money(b.noLimitSpent)} more has no limit.` : ''}`
+          ? `${money(b.spentLimited)} of ${money(b.totalLimit)} used${day}.${autoLimit > 0 ? ` ${money(autoLimit)} of the limits is for debts, set for you.` : ''}${b.noLimitSpent > 0 ? ` ${money(b.noLimitSpent)} more has no limit.` : ''}`
           : 'No limits set yet. Tap Set limit on a category below, or use the suggested ones.'}
         foot={(
           <div className="au-stepper">

@@ -87,7 +87,7 @@ export function StrategyPanel({ strategy, onChange, debts, monthlyBudget, onMove
                   <Stat label="First win" value={r.firstWin ? r.firstWin.date : '—'} sub={r.firstWin?.name} />
                 </dl>
                 {r.target && rows.length > 1 && (
-                  <p className="pl-8 mt-2 text-[11px] text-muted-foreground">
+                  <p className="pl-8 mt-2 text-xs text-muted-foreground">
                     Extra money goes to <b className="text-foreground font-semibold">{r.target}</b> first
                   </p>
                 )}
@@ -123,7 +123,7 @@ export function StrategyPanel({ strategy, onChange, debts, monthlyBudget, onMove
             {whatIf.map((w) => (
               <div key={w.extra} className="rounded-xl border border-border bg-card p-2.5 flex flex-col gap-1">
                 <div className="font-display text-lg leading-none text-foreground">+{formatCurrency(w.extra)}<span className="text-xs font-sans text-muted-foreground">/mo</span></div>
-                <div className="text-[11px] text-muted-foreground leading-snug">
+                <div className="text-xs text-muted-foreground leading-snug">
                   {w.never ? 'Still not enough' : (
                     <>
                       Debt-free <b className="text-foreground">{w.payoffDate}</b>
@@ -135,7 +135,7 @@ export function StrategyPanel({ strategy, onChange, debts, monthlyBudget, onMove
                 {onAddExtra && (
                   <button
                     onClick={() => onAddExtra(w.extra)}
-                    className="mt-auto pt-1 text-[11px] font-semibold text-primary hover:underline flex items-center gap-0.5 self-start"
+                    className="mt-auto pt-1 text-xs font-semibold text-primary hover:underline flex items-center gap-0.5 self-start"
                   >
                     <Plus className="w-3 h-3" /> Add to plan
                   </button>
@@ -204,12 +204,12 @@ function Recommendation({ rec, rows, current, onChange, budget }) {
 function CustomOrder({ debts, onMove }) {
   return (
     <div className="border-t border-border px-3 pb-3 pt-2.5 space-y-1.5">
-      <p className="text-[11px] text-muted-foreground">Extra money goes down this list, top first:</p>
+      <p className="text-xs text-muted-foreground">Extra money goes down this list, top first:</p>
       {debts.map((d, i) => (
         <div key={d.id} className="flex items-center gap-2 rounded-lg bg-background/60 border border-border px-2.5 py-1.5">
           <span className="font-mono text-xs text-primary w-4">{i + 1}</span>
           <span className="flex-1 min-w-0 text-sm text-foreground truncate">{d.name}</span>
-          <span className="font-mono text-[11px] text-muted-foreground">{formatCurrency(parseFloat(d.balance))} · {d.apr}%</span>
+          <span className="font-mono text-xs text-muted-foreground">{formatCurrency(parseFloat(d.balance))} · {d.apr}%</span>
           <button
             onClick={() => onMove(d.id, 'up')}
             disabled={i === 0}

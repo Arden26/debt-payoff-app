@@ -11,7 +11,7 @@ function Release({ release, highlight }) {
     <article className={cn('rounded-xl p-4 space-y-2', highlight ? 'border border-primary/40 bg-primary/5' : 'bg-muted/40')}>
       <div className="flex items-baseline justify-between gap-3">
         <h3 className="font-display text-lg leading-tight text-foreground">{release.title}</h3>
-        <time dateTime={release.date} className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground shrink-0">
+        <time dateTime={release.date} className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground shrink-0">
           {fmt.dateShort(release.date)}
         </time>
       </div>
@@ -68,11 +68,12 @@ export function WhatsNewDialog({ fresh, onClose }) {
  * synced settings, so reading it on one device marks it read on the others too.
  * Brand-new accounts don't get the history; people with existing data see the latest update.
  */
-export function WhatsNewOnUpdate() {
+export function WhatsNewOnUpdate({ page }) {
   const { state, dispatch, synced } = useFinance();
   const lastSeen = state.settings.lastSeenRelease;
   const hasData = state.transactions.length > 0 || state.debts.length > 0 || state.savingsGoals.length > 0;
   const [closed, setClosed] = useState(false);
+  const [opened, setOpened] = useState(false);
 
   const fresh = useMemo(
     () => (lastSeen ? unseenReleases(lastSeen) : hasData ? [CHANGELOG[0]] : []),
@@ -87,16 +88,26 @@ export function WhatsNewOnUpdate() {
   }, [synced, lastSeen, hasData, dispatch]);
 
   if (!synced || closed || !fresh.length) return null;
+  const markSeen = () => {
+    setClosed(true);
+    dispatch({ type: 'UPDATE_SETTINGS', payload: { lastSeenRelease: LATEST_RELEASE } });
+  };
+
+  // Someone who has used the app before gets a small note on Today, not a sheet over their money.
+  // The full sheet opens from it, and it is the only way in for the very first time too.
+  const firstTime = !lastSeen;
+  if (opened || firstTime) return <WhatsNewDialog fresh={fresh} onClose={markSeen} />;
+  if (page !== 'dashboard') return null;
   return (
-    <WhatsNewDialog
-      fresh={fresh}
-      onClose={() => {
-        setClosed(true);
-        dispatch({ type: 'UPDATE_SETTINGS', payload: { lastSeenRelease: LATEST_RELEASE } });
-      }}
-    />
+    <div className="ux-new">
+      <button type="button" className="ux-new-open" onClick={() => setOpened(true)}>
+        <Sparkles size={15} aria-hidden="true" /><span><b>New:</b> {fresh[0].title}</span>
+      </button>
+      <button type="button" className="ux-new-x" onClick={markSeen} aria-label="Dismiss">×</button>
+    </div>
   );
 }
+
 
 /** Settings row that opens the full update history. */
 export function WhatsNewButton() {

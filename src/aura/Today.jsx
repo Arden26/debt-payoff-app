@@ -3,6 +3,7 @@ import { Money, hueOf, pctText, useMounted } from './common.jsx';
 import { money, compact } from './model.js';
 import { DebtHealthCard } from '../components/Split/IncomePlan.jsx';
 import { SafeStrip } from '../components/ux/SafeStrip.jsx';
+import { SetupCard } from '../components/ux/SetupCard.jsx';
 
 /** Today in Aura: the month in one lit number, the month as a line of days, what's next. */
 
@@ -80,7 +81,7 @@ function SixMonths({ months }) {
   );
 }
 
-export function Today({ model, go }) {
+export function Today({ model, go, onAdd }) {
   const { upcoming, needs, budget, debt, recent, status, goals } = model;
   const spent = budget.active.filter((c) => c.spent > 0).sort((a, b) => b.spent - a.spent);
   return (
@@ -98,6 +99,7 @@ export function Today({ model, go }) {
         <Money value={status === 'over' ? -model.left : model.left} />
       </Hero>
       <SafeStrip model={model} go={go} className="ux-safe-aura" />
+      <div className="au-grid au-grid-one"><SetupCard go={go} onAdd={onAdd} /></div>
 
       <div className="au-grid">
         <Ribbon model={model} />

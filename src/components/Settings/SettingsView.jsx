@@ -29,20 +29,12 @@ export function SettingsView({ onNavigate }) {
     <div className="space-y-8">
       <PageHeader title="Settings" />
 
-      <AccountSection onNavigate={onNavigate} />
-
-      <WhatsNewButton />
-
-      <IncomeModeSection />
-
-      <BankConnections />
-
       {/* ── Appearance ─────────────────────────────────────────── */}
       <section className="space-y-4">
         <div className="flex items-end justify-between gap-3 px-1">
           <div>
             <h2 className="eyebrow !font-mono">Appearance</h2>
-            <p className="text-sm text-muted-foreground mt-1">Built into the app, so every style works offline.</p>
+            <p className="text-xs text-muted-foreground mt-1">Built into the app, so every style works offline.</p>
           </div>
         </div>
 
@@ -70,8 +62,18 @@ export function SettingsView({ onNavigate }) {
         </div>
       </section>
 
-      <div className="grid gap-8 lg:grid-cols-2 lg:items-start">
-      <div className="space-y-8 min-w-0">
+      <IncomeModeSection />
+
+      {/* ── Reminders ──────────────────────────────────────────── */}
+      <section className="space-y-3">
+        <h2 className="eyebrow !font-mono px-1">Reminders</h2>
+        <div className="card p-4">
+          <ReminderSettings inline />
+        </div>
+      </section>
+
+      <BankConnections />
+
       {/* ── AI coach ───────────────────────────────────────────── */}
       <section className="space-y-3">
         <h2 className="eyebrow !font-mono px-1">AI money coach</h2>
@@ -92,16 +94,6 @@ export function SettingsView({ onNavigate }) {
         </div>
       </section>
 
-      {/* ── Reminders ──────────────────────────────────────────── */}
-      <section className="space-y-3">
-        <h2 className="eyebrow !font-mono px-1">Reminders</h2>
-        <div className="card p-4">
-          <ReminderSettings inline />
-        </div>
-      </section>
-
-      </div>
-
       {/* ── Backup & sync ──────────────────────────────────────── */}
       <section className="space-y-3 min-w-0">
         <div className="flex items-center justify-between px-1">
@@ -112,7 +104,9 @@ export function SettingsView({ onNavigate }) {
           <DataPanel onClose={() => {}} full />
         </div>
       </section>
-      </div>
+      <WhatsNewButton />
+
+      <AccountSection onNavigate={onNavigate} />
     </div>
   );
 }
@@ -160,10 +154,10 @@ function StyleCard({ theme, selected, onSelect }) {
               <div className="rounded-r-full bg-expense flex-1" />
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-mono text-attention border border-attention/50 bg-attention/10 rounded-full px-2 py-0.5 uppercase tracking-wider">
+              <span className="text-xs font-mono text-attention border border-attention/50 bg-attention/10 rounded-full px-2 py-0.5 uppercase tracking-wider">
                 Due today
               </span>
-              <span className="rounded-full bg-primary text-primary-foreground text-[11px] font-semibold px-3 py-1">Add</span>
+              <span className="rounded-full bg-primary text-primary-foreground text-xs font-semibold px-3 py-1">Add</span>
             </div>
           </div>
         </div>

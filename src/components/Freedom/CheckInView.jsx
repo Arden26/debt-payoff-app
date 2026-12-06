@@ -94,14 +94,14 @@ export function CheckInView({ onNavigate }) {
       <Step n={3} title="Your week" done>
         <div className="grid grid-cols-2 gap-2">
           <div className="rounded-xl bg-muted/60 px-3 py-2.5">
-            <p className="text-[11px] text-muted-foreground">Debt</p>
+            <p className="text-xs text-muted-foreground">Debt</p>
             <p className="font-display text-xl tabular-nums">{usd(checkIn.totalDebt)}</p>
             <p className={cn('text-xs', checkIn.debtChange != null && checkIn.debtChange < 0 ? 'text-income' : 'text-muted-foreground')}>
               {checkIn.debtChange == null ? `${usd(checkIn.paidDebt)} paid this week` : checkIn.debtChange < 0 ? `${usd(-checkIn.debtChange)} less than last time` : checkIn.debtChange > 0 ? `${usd(checkIn.debtChange)} more than last time` : 'Same as last time'}
             </p>
           </div>
           <div className="rounded-xl bg-muted/60 px-3 py-2.5">
-            <p className="text-[11px] text-muted-foreground">Day-to-day + shopping, 7 days</p>
+            <p className="text-xs text-muted-foreground">Day-to-day + shopping, 7 days</p>
             <p className={cn('font-display text-xl tabular-nums', !spendOk && 'text-expense')}>{usd(checkIn.weekSpent)}</p>
             <p className="text-xs text-muted-foreground">{checkIn.weekAllowance != null ? `Plan: ${usd(checkIn.weekAllowance)} a week` : 'Log income to compare with a plan'}</p>
           </div>

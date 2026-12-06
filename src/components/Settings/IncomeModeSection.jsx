@@ -28,7 +28,7 @@ export function IncomeModeSection() {
     <section className="space-y-3">
       <div className="px-1">
         <h2 className="eyebrow !font-mono">Main income</h2>
-        <p className="text-sm text-muted-foreground mt-1">
+        <p className="text-xs text-muted-foreground mt-1">
           How you get paid. It decides which income counts, so the same money isn’t counted twice. Change it anytime:
           nothing is deleted, totals just update.
         </p>

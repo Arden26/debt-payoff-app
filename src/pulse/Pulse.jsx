@@ -14,6 +14,7 @@ import { haptic } from '../lib/native.js';
 import { CatIcon, hueOf, pctText, useMounted, smoothPath, sample } from '../aura/common.jsx';
 import { money, budgetOf } from '../aura/model.js';
 import { SafeStrip } from '../components/ux/SafeStrip.jsx';
+import { SetupCard } from '../components/ux/SetupCard.jsx';
 
 /**
  * Pulse. Built like a modern savings app: one large balance that rolls into place digit by
@@ -63,7 +64,8 @@ function useLive(base, perSecond) {
   const start = useRef(Date.now());
   useEffect(() => {
     if (!(perSecond > 0)) return undefined;
-    const id = setInterval(() => setNow(Date.now()), reducedMotion() ? 1000 : 80);
+    if (reducedMotion()) return undefined; // hold still rather than tick
+    const id = setInterval(() => setNow(Date.now()), 80);
     return () => clearInterval(id);
   }, [perSecond]);
   return base + perSecond * ((now - start.current) / 1000);
@@ -275,6 +277,7 @@ export function Today({ model, go, onAdd }) {
         <div className="ps-col">
           <Hero model={model} onAdd={onAdd} />
           <SafeStrip model={model} go={go} className="ux-safe-pulse" />
+          <SetupCard go={go} onAdd={onAdd} />
           <SpendCard model={model} />
 
           {debt.has && (

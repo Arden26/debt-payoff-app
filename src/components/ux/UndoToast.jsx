@@ -6,9 +6,9 @@ export function UndoToast() {
   const t = useUndoToast();
   if (!t) return null;
   return (
-    <div className="ux-toast" role="status" aria-live="polite" key={t.id}>
+    <div className={`ux-toast${t.onUndo ? '' : ' is-note'}`} role="status" aria-live="polite" key={t.id}>
       <span>{t.message}</span>
-      <button type="button" onClick={() => { t.onUndo(); dismissUndo(); }}><Undo2 size={15} aria-hidden="true" />Undo</button>
+      {t.onUndo && <button type="button" onClick={() => { t.onUndo(); dismissUndo(); }}><Undo2 size={15} aria-hidden="true" />Undo</button>}
     </div>
   );
 }

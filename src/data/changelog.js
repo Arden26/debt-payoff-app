@@ -7,6 +7,18 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-06-easier-to-find',
+    date: '2026-12-06',
+    title: 'Easier to find things',
+    items: [
+      'Safe to spend now sits right under the headline on Today. A More tab at the end of the bar opens Plan, Check-in, Split, Savings, Recurring and Settings.',
+      'Plan and Debt have chips at the top to jump to a section, and the long reading-only parts are folded away.',
+      'Deleting no longer asks first. It happens straight away with an Undo for a few seconds. On a phone, swipe a transaction or bill left for Edit and Delete.',
+      'New accounts get a three-step Get set up list on Today. What’s new is now a small note on Today instead of a sheet over it.',
+      'Activity filters fold behind one button, Settings starts with the things you change most, and dates in the Add sheet read like Dec 3.',
+    ],
+  },
+  {
     id: '2026-12-06-essentials',
     date: '2026-12-06',
     title: 'Safe to spend never says $0',

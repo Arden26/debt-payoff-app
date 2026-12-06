@@ -167,7 +167,7 @@ function DepositRow({ item, checked, onToggle }) {
       <Landmark className="w-4 h-4 text-muted-foreground shrink-0" />
       <div className="flex-1 min-w-[120px]">
         <div className="text-sm font-semibold text-foreground break-words">{item.name}</div>
-        <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{fmt.dateShort(item.date)}</div>
+        <div className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">{fmt.dateShort(item.date)}</div>
       </div>
       <span className="text-sm font-semibold text-income tabular-nums">+{fmt.currencyExact(item.amount)}</span>
       <div className="flex items-center gap-2 w-full sm:w-auto">
@@ -215,13 +215,13 @@ function SameMoney({ pairs }) {
               <Banknote className="w-4 h-4 text-muted-foreground" aria-hidden />
               <div className="min-w-0">
                 <div className="text-sm font-semibold text-foreground break-words">{p.cash.name}</div>
-                <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Cash · {fmt.dateShort(p.cash.date)}</div>
+                <div className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">Cash · {fmt.dateShort(p.cash.date)}</div>
               </div>
               <span className="text-sm font-semibold tabular-nums text-income">+{fmt.currencyExact(p.cash.amount)}</span>
               <Landmark className="w-4 h-4 text-muted-foreground" aria-hidden />
               <div className="min-w-0">
                 <div className="text-sm font-semibold text-foreground break-words">{p.bank.name}</div>
-                <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Bank deposit · {fmt.dateShort(p.bank.date)}</div>
+                <div className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">Bank deposit · {fmt.dateShort(p.bank.date)}</div>
               </div>
               <span className="text-sm font-semibold tabular-nums text-muted-foreground">+{fmt.currencyExact(p.bank.amount)}</span>
             </div>
@@ -260,7 +260,7 @@ function Duplicates({ groups }) {
                   <div className="text-sm font-semibold text-foreground break-words">
                     {first.name} <span className="text-muted-foreground font-normal">× {g.items.length}</span>
                   </div>
-                  <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                  <div className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
                     {g.items.map((t) => fmt.dateShort(t.date)).join(' · ')} · {first.category}
                     {g.kind === 'bank' ? ' · you entered it and the bank has it too' : ''}
                   </div>
@@ -347,7 +347,7 @@ function CategoryFixRow({ group: g }) {
             Now in <span className="font-medium text-foreground">{from.icon} {g.from}</span>
             {' · '}{confidenceLabel(g.confidence)} <span className="font-medium text-foreground">{getCategoryConfig(g.to, g.type).icon} {g.to}</span>
           </div>
-          <ul className="mt-0.5 text-[11px] text-muted-foreground list-disc pl-4">
+          <ul className="mt-0.5 text-xs text-muted-foreground list-disc pl-4">
             {g.reasons.slice(0, 2).map((r) => <li key={r}>{r}</li>)}
           </ul>
         </div>

@@ -52,10 +52,13 @@ export function TransactionsView() {
   );
   const reviewCount = (state.bankInbox?.length || 0) + duplicates.length + categoryFixes.length + sameMoney.length;
   const [showImport, setShowImport] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
   const [editing, setEditing] = useState(null);
   const [openId, setOpenId] = useState(null); // transaction whose bank details are showing
   const accounts = useMemo(() => accountsById(state.bankLinks), [state.bankLinks]);
   const [filter, setFilter] = useState({ month: monthISO(new Date()), type: 'all', category: 'All', search: '' });
+
+  const activeFilters = (filter.type !== 'all' ? 1 : 0) + (filter.category !== 'All' ? 1 : 0);
 
   // Navigate months
   const changeMonth = (dir) => {
@@ -112,7 +115,6 @@ export function TransactionsView() {
           <>
             <MonthStepper label={fmt.monthYear(filter.month + '-01')} onPrev={() => changeMonth(-1)} onNext={() => changeMonth(1)} />
             <button onClick={() => setShowImport(true)} className="btn-secondary text-xs">⬆ Import CSV</button>
-            <button onClick={() => setShowForm(true)} className="btn-primary text-xs">+ Add</button>
           </>
         }
       />
@@ -131,7 +133,7 @@ export function TransactionsView() {
           >
             {label}
             {id === 'review' && reviewCount > 0 && (
-              <span className={cn('min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold flex items-center justify-center',
+              <span className={cn('min-w-[18px] h-[18px] px-1 rounded-full text-[11px] font-bold flex items-center justify-center',
                 view === id ? 'bg-primary-foreground/20' : 'bg-attention text-background')}>
                 {reviewCount}
               </span>
@@ -151,22 +153,30 @@ export function TransactionsView() {
         <StatTile label="Net" value={fmt.currency(totalIncome - totalExpenses)} tone={totalIncome - totalExpenses >= 0 ? 'income' : 'destructive'} colorValue />
       </div>
 
-      {/* Filters */}
-      <div className="flex gap-2 flex-wrap xl:flex-col">
-        <input
-          className="input flex-1 min-w-[140px] text-sm py-1.5"
-          placeholder="Search…"
-          value={filter.search}
-          onChange={(e) => setFilter((f) => ({ ...f, search: e.target.value }))}
-        />
-        <select className="input w-auto xl:w-full text-sm py-1.5" value={filter.type} onChange={(e) => setFilter((f) => ({ ...f, type: e.target.value }))}>
-          <option value="all">Income and expenses</option>
-          <option value="income">Income</option>
-          <option value="expense">Expenses</option>
-        </select>
-        <select className="input w-auto xl:w-full text-sm py-1.5" value={filter.category} onChange={(e) => setFilter((f) => ({ ...f, category: e.target.value }))}>
-          {ALL_CATS.map((c) => <option key={c} value={c}>{c === 'All' ? 'All categories' : c}</option>)}
-        </select>
+      {/* Filters: search always, the two dropdowns tucked behind one button on a phone. */}
+      <div className="space-y-2">
+        <div className="flex gap-2">
+          <input
+            className="input flex-1 min-w-0 text-sm py-1.5"
+            placeholder="Search…"
+            aria-label="Search transactions"
+            value={filter.search}
+            onChange={(e) => setFilter((f) => ({ ...f, search: e.target.value }))}
+          />
+          <button type="button" className="btn-secondary text-xs xl:hidden min-h-[40px] shrink-0" aria-expanded={showFilters} onClick={() => setShowFilters((v) => !v)}>
+            Filters{activeFilters > 0 && <span className="ml-1.5 inline-flex min-w-[18px] h-[18px] px-1 items-center justify-center rounded-full bg-primary text-primary-foreground text-[11px] font-bold">{activeFilters}</span>}
+          </button>
+        </div>
+        <div className={cn('gap-2 flex-wrap xl:flex-col xl:flex', showFilters ? 'flex' : 'hidden')}>
+          <select className="input w-auto xl:w-full text-sm py-1.5" aria-label="Type" value={filter.type} onChange={(e) => setFilter((f) => ({ ...f, type: e.target.value }))}>
+            <option value="all">Income and expenses</option>
+            <option value="income">Income</option>
+            <option value="expense">Expenses</option>
+          </select>
+          <select className="input w-auto xl:w-full text-sm py-1.5" aria-label="Category" value={filter.category} onChange={(e) => setFilter((f) => ({ ...f, category: e.target.value }))}>
+            {ALL_CATS.map((c) => <option key={c} value={c}>{c === 'All' ? 'All categories' : c}</option>)}
+          </select>
+        </div>
       </div>
 
       </aside>
