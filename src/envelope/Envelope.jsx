@@ -8,6 +8,7 @@ import { LimitSuggestions } from '../components/Budget/LimitSuggestions.jsx';
 import { DebtHealthCard } from '../components/Split/IncomePlan.jsx';
 import { Money, CatIcon, pctText, useMounted } from '../aura/common.jsx';
 import { money, compact, budgetOf } from '../aura/model.js';
+import { SetupCard } from '../components/ux/SetupCard.jsx';
 
 /**
  * Envelope. Money goes into five envelopes, the same five a paycheck is split into: Bills,
@@ -49,6 +50,8 @@ export function Today({ model, go, onAdd }) {
             <span className="ev-debt-card-r"><small>{model.safe.payday ? 'Until payday' : 'For'}</small><b>{model.safe.payday ? new Date(`${model.safe.payday.date}T00:00:00`).toLocaleDateString('en-US', { weekday: 'short' }) : `${model.safe.days} days`}</b></span>
           </button>
         )}
+
+        <SetupCard go={go} onAdd={onAdd} />
 
         <section className="ev-sec ev-sec-up">
           <header><h2>Coming up</h2>{upcoming.length > 0 && <span>{money(model.dueSoonTotal)} due</span>}</header>
@@ -349,7 +352,7 @@ export function DebtHero({ model, onAddDebt }) {
     return (
       <div className="au ev ev-debt-hero">
         <p className="ev-date">Debt payoff</p>
-        <h1 className="ev-say">Nothing owed.</h1>
+        <h1 className="ev-say">No debts added yet.</h1>
         <p className="ev-sub">Add a debt and its plan shows up here: the date you’re free, and the cheapest order to pay.</p>
         <div className="ev-acts">{add}</div>
       </div>

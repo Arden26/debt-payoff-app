@@ -312,7 +312,7 @@ html[data-theme='tide'].dark .td-debts li.is-focus .td-debt-foot button { color:
 }
 .td-tabs { display: flex; gap: 2px; padding: 5px; border-radius: 999px; }
 .au .td-tabs button {
-  width: min(72px, 16.5vw); height: 52px; border-radius: 999px;
+  width: min(64px, calc((100vw - 32px - 62px - 10px - 18px) / 5)); height: 52px; border-radius: 999px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   font-size: 11px; font-weight: 650; color: var(--td-muted);
   transition: background .25s, color .25s, transform .2s cubic-bezier(.3, 1.6, .5, 1);
@@ -440,7 +440,7 @@ html[data-theme='tide'].dark .td-limit .td-limit-save { color: #04131B; }
 }
 @media (max-width: 359px) {
   .td-dock { gap: 8px; padding: 0 10px; }
-  .au .td-tabs button { width: 15.5vw; font-size: 10.5px; }
+  .au .td-tabs button { width: calc((100vw - 20px - 56px - 8px - 18px) / 5); font-size: 10px; }
   .au .td-fab { width: 56px; height: 56px; }
   .td-main { padding-left: 12px; padding-right: 12px; }
   .td-nav { margin: 0 -12px; }

@@ -63,7 +63,7 @@ export function StatTile({ label, value, sub, tone = 'muted', colorValue = false
       >
         <CountUpText text={value} />
       </div>
-      {sub && <div className="text-[11px] text-muted-foreground truncate mt-0.5">{sub}</div>}
+      {sub && <div className="text-xs text-muted-foreground truncate mt-0.5">{sub}</div>}
     </Comp>
   );
 }

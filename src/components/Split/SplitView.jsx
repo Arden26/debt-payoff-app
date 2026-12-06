@@ -108,9 +108,9 @@ export function SplitView() {
           )}
 
           {minimumsNote && (
-            <p className="text-sm text-muted-foreground">
+            <Fold label="Why does some go to debt first?">
               Your debt minimums are {Math.round(income.minimumsShare * 100)}% of the income your plan uses, so that part of any amount goes to them first and the rest is split by the percentages. That’s how your plan splits your pay too.
-            </p>
+            </Fold>
           )}
 
           {view.mode === 'suggested' && (
@@ -180,6 +180,19 @@ export function SplitView() {
         </div>
         <span aria-hidden="true" className="text-muted-foreground">→</span>
       </a>
+    </div>
+  );
+}
+
+/** A one-line question that opens its answer, so explanations don't push the numbers off screen. */
+function Fold({ label, children }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <button type="button" className="text-xs font-semibold text-primary hover:underline min-h-[32px]" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        {open ? 'Hide' : label}
+      </button>
+      {open && <p className="text-sm text-muted-foreground mt-1">{children}</p>}
     </div>
   );
 }

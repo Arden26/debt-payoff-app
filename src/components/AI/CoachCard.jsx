@@ -172,9 +172,9 @@ export function CoachCard({ onNavigate }) {
                       </div>
                       {c.why && <p className="text-xs text-muted-foreground">{c.why}</p>}
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5">
-                        <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{c.effort} · {c.category}</span>
+                        <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">{c.effort} · {c.category}</span>
                         {impact && impact.monthsSaved > 0 && (
-                          <span className="text-[11px] text-muted-foreground">
+                          <span className="text-xs text-muted-foreground">
                             Toward debt: <b className="text-foreground font-semibold">{formatMonths(impact.monthsSaved)} sooner</b>, {fmt.currency(impact.interestSaved)} less interest
                           </span>
                         )}
@@ -233,7 +233,7 @@ export function CoachCard({ onNavigate }) {
                       Switch to {STRATEGY_LABELS[coach.debt.strategy]}
                     </Button>
                     {stratImpact && stratImpact.interestSaved !== 0 && (
-                      <span className="text-[11px] text-muted-foreground">
+                      <span className="text-xs text-muted-foreground">
                         {stratImpact.interestSaved > 0
                           ? `Saves ${fmt.currency(stratImpact.interestSaved)} in interest`
                           : `Costs ${fmt.currency(-stratImpact.interestSaved)} more interest, for quicker early wins`}
@@ -261,12 +261,12 @@ export function CoachCard({ onNavigate }) {
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-border">
-              <p className="text-[11px] text-muted-foreground pt-2">
+              <p className="text-xs text-muted-foreground pt-2">
                 Suggestions by AI, numbers checked by the app · {timeAgo(cached.at)} · Not financial advice
               </p>
               <button
                 onClick={() => dispatch({ type: 'UPDATE_SETTINGS', payload: { aiEnabled: false } })}
-                className="text-[11px] text-muted-foreground hover:text-foreground pt-2"
+                className="text-xs text-muted-foreground hover:text-foreground pt-2"
               >
                 Turn off AI
               </button>

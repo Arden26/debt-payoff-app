@@ -1,3 +1,5 @@
+import { SafeStrip } from '../components/ux/SafeStrip.jsx';
+import { SetupCard } from '../components/ux/SetupCard.jsx';
 import { useMemo, useState } from 'react';
 import { Plus, ArrowDownLeft, ArrowUpRight, ChevronRight, ChevronLeft, CalendarClock } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext.jsx';
@@ -72,16 +74,11 @@ export function Today({ model, go, onAdd }) {
     <Title title={model.greeting} sub={model.dateLong} />
     <div className="td-grid td-grid-today">
       <Tank model={model} />
+      <SafeStrip model={model} go={go} className="ux-safe-tide" />
+      <div className="ux-grid-full"><SetupCard go={go} onAdd={onAdd} /></div>
 
       <section className="td-block td-up">
         <header><h2>Coming up</h2>{upcoming.length > 0 && <span>{money(model.dueSoonTotal)} in 2 weeks</span>}</header>
-        {model.safe.status !== 'none' && (
-          <button className={`td-safe is-${model.safe.status}`} onClick={() => go('plan')}>
-            <span><small>{model.safe.label}</small><b>{money(model.safe.perDay)}</b></span>
-            <span className="td-safe-when">{model.safe.payday ? `until payday, ${new Date(`${model.safe.payday.date}T00:00:00`).toLocaleDateString('en-US', { weekday: 'short' })}` : `for ${model.safe.days} days`}</span>
-            <ChevronRight size={16} />
-          </button>
-        )}
         {upcoming.length === 0 ? (
           <p className="td-empty"><CalendarClock size={18} />Nothing due in the next two weeks.</p>
         ) : (
@@ -387,7 +384,7 @@ function Curve({ curve, height = 150, labels }) {
 /** The top of Debt payoff in Tide: the date you're free, and the balance draining to zero. */
 export function DebtHero({ model, onAddDebt }) {
   const d = model.debt;
-  const sub = d.has ? `${d.debts.length} debt${d.debts.length === 1 ? '' : 's'}, ${d.strategyLabel.toLowerCase()}` : 'Nothing owed';
+  const sub = d.has ? `${d.debts.length} debt${d.debts.length === 1 ? '' : 's'}, ${d.strategyLabel.toLowerCase()}` : 'No debts added yet';
   const add = <button className="td-pill" onClick={onAddDebt}><Plus size={16} strokeWidth={2.4} />Add debt</button>;
   if (!d.has) {
     return (
@@ -396,7 +393,7 @@ export function DebtHero({ model, onAddDebt }) {
         <section className="td-block td-free">
           <p className="td-sum-label">Owed</p>
           <p className="td-sum-num">$0</p>
-          <p className="td-free-sub">Nothing owed here. Add a debt to see the fastest, cheapest way out of it.</p>
+          <p className="td-free-sub">No debts added yet. Add one to see the fastest, cheapest way out of it.</p>
         </section>
       </div>
     );

@@ -104,7 +104,7 @@ export function AdminView({ onBack }) {
           >
             {label}
             {id === 'feedback' && newCount > 0 && (
-              <span className={cn('min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold leading-[18px] text-center',
+              <span className={cn('min-w-[18px] h-[18px] px-1 rounded-full text-[11px] font-bold leading-[18px] text-center',
                 tab === id ? 'bg-primary-foreground text-primary' : 'bg-attention text-white')}>{newCount}</span>
             )}
           </button>
@@ -147,7 +147,7 @@ function Overview({ data, onGo }) {
       <section className="card p-4 sm:p-5 space-y-3">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="eyebrow !font-mono">Most used · 30 days</h2>
-          <span className="text-[11px] text-muted-foreground">uses · people</span>
+          <span className="text-xs text-muted-foreground">uses · people</span>
         </div>
         {features.length === 0
           ? <p className="text-sm text-muted-foreground py-4">Nothing counted yet. Usage shows up here as people use the app.</p>
@@ -169,7 +169,7 @@ function Overview({ data, onGo }) {
 
 function Legend() {
   return (
-    <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+    <div className="flex items-center gap-3 text-xs text-muted-foreground">
       <span className="flex items-center gap-1"><i className="w-2 h-2 rounded-sm bg-primary inline-block" />Active</span>
       <span className="flex items-center gap-1"><i className="w-2 h-2 rounded-full bg-income inline-block" />Sign-ins</span>
       <span className="flex items-center gap-1"><i className="w-2 h-2 rounded-full bg-attention inline-block" />Sign-ups</span>
@@ -208,7 +208,7 @@ function DayBars({ days, series }) {
           </button>
         ))}
       </div>
-      <div className="flex justify-between text-[10px] text-muted-foreground font-mono">
+      <div className="flex justify-between text-[11px] text-muted-foreground font-mono">
         <span>{new Date(`${days[0]}T12:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
         <span>Today</span>
       </div>
@@ -284,7 +284,7 @@ function People({ data, post }) {
             {data.invites.map((i) => (
               <li key={i.email} className="flex items-center gap-2 rounded-lg bg-muted/50 pl-3 pr-1 py-1">
                 <span className="text-sm text-foreground truncate flex-1">{i.email}</span>
-                <span className="font-mono text-[10px] uppercase tracking-wider text-attention">Invited {ago(i.created_at)}</span>
+                <span className="font-mono text-[11px] uppercase tracking-wider text-attention">Invited {ago(i.created_at)}</span>
                 <button onClick={() => post({ action: 'uninvite', email: i.email })} aria-label={`Cancel invite for ${i.email}`} className="w-10 h-10 flex items-center justify-center text-muted-foreground hover:text-destructive">
                   <X className="w-4 h-4" />
                 </button>
@@ -309,7 +309,7 @@ function People({ data, post }) {
                   <ActiveDot iso={a.last_active} />
                 </div>
                 {a.username && <div className="text-xs text-muted-foreground truncate">{a.email}</div>}
-                <dl className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-1 text-[11px]">
+                <dl className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-1 text-xs">
                   <Fact k="Joined" v={joined(a.created_at)} />
                   <Fact k="Last active" v={dayAgo(a.last_active)} />
                   <Fact k="Last sign-in" v={a.logins ? `${ago(a.last_login)} · ${a.logins} total` : ago(a.last_login)} />
@@ -328,7 +328,7 @@ function ActiveDot({ iso }) {
   if (!iso) return null;
   const days = (Date.now() - Date.parse(`${iso}T23:59:59Z`)) / DAY;
   if (days > 7) return null;
-  return <span className="shrink-0 rounded-full bg-income/15 text-income text-[10px] font-semibold px-1.5 py-0.5">{days < 1 ? 'Today' : 'This week'}</span>;
+  return <span className="shrink-0 rounded-full bg-income/15 text-income text-[11px] font-semibold px-1.5 py-0.5">{days < 1 ? 'Today' : 'This week'}</span>;
 }
 
 function Fact({ k, v }) {
@@ -405,8 +405,8 @@ function FeedbackInbox({ items, post }) {
                   <Icon className="w-3.5 h-3.5" /> {kind.short}
                 </span>
                 {f.page && <span className="text-muted-foreground">{PAGE_NAMES[f.page] ?? f.page}</span>}
-                {f.status === 'new' && <span className="ml-auto font-mono text-[10px] uppercase tracking-wider text-attention">New</span>}
-                {f.status === 'done' && <span className="ml-auto font-mono text-[10px] uppercase tracking-wider text-income">Done</span>}
+                {f.status === 'new' && <span className="ml-auto font-mono text-[11px] uppercase tracking-wider text-attention">New</span>}
+                {f.status === 'done' && <span className="ml-auto font-mono text-[11px] uppercase tracking-wider text-income">Done</span>}
               </div>
               <p className="text-sm text-foreground whitespace-pre-wrap break-words">{f.message}</p>
               <p className="text-xs text-muted-foreground break-words">{f.from} · {ago(f.created_at)}{f.version ? ` · app ${f.version}` : ''}</p>

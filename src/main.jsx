@@ -5,6 +5,7 @@ import App from './App.jsx';
 import { applyTheme } from './hooks/useTheme.js';
 import './index.css';
 import './styles/native.css';
+import './styles/ux.css';
 import { installNative } from './lib/native.js';
 
 // The service worker serves the cached app shell first, so a new deploy would otherwise only

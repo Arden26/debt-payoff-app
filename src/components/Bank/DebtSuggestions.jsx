@@ -35,7 +35,7 @@ export function DebtSuggestions() {
               <div className="text-sm font-semibold text-foreground break-words">
                 {a.shortName || a.name}{a.mask ? ` ••${a.mask}` : ''}
               </div>
-              <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+              <div className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
                 {fmt.currency(Math.abs(a.balance || 0))} owed
                 {a.liability?.apr != null ? ` · ${a.liability.apr}% APR` : ''}
                 {a.liability?.minPayment != null ? ` · min ${fmt.currency(a.liability.minPayment)}` : ''}
@@ -58,7 +58,7 @@ export function DebtSuggestions() {
               <div className="text-sm font-semibold text-foreground break-words">
                 Klarna · {fmt.currencyExact(p.amount)} {p.cadence === 'biweekly' ? 'every 2 weeks' : 'a month'}
               </div>
-              <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+              <div className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
                 {p.total ? `${p.paid} of ${p.total} paid · ${fmt.currencyExact(p.leftToPay)} left` : `${p.paid} paid so far`}
                 {` · next ~${fmt.dateShort(p.nextDate)}`}
                 {p.guess ? ' · might be a one-off' : ''}

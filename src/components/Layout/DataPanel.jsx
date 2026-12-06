@@ -16,7 +16,7 @@ export function SyncBadge({ status, compact = false }) {
   const { dot, text } = map[status] ?? { dot: 'border border-muted-foreground/60', text: 'Offline' };
   return (
     <span
-      className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground"
+      className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground"
       title={text}
       aria-label={`Sync: ${text}`}
     >

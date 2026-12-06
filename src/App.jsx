@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useTheme } from './hooks/useTheme.js';
 import { useScrolledFlag, reducedMotion } from './lib/motion.js';
 import { Loader2, ArrowRight, ShieldCheck } from 'lucide-react';
-import { FinanceProvider } from './context/FinanceContext.jsx';
+import { FinanceProvider, useFinance } from './context/FinanceContext.jsx';
+import { showUndo } from './lib/undo.js';
 import { TransactionsView } from './components/Transactions/TransactionsView.jsx';
 import { SavingsView } from './components/Savings/SavingsView.jsx';
 import { SubscriptionsView } from './components/Subscriptions/SubscriptionsView.jsx';
@@ -15,6 +16,7 @@ import { SettingsView } from './components/Settings/SettingsView.jsx';
 import { AdminView } from './components/Admin/AdminView.jsx';
 import { track } from './lib/usage.js';
 import { BankProvider } from './hooks/useBank.jsx';
+import { UndoToast } from './components/ux/UndoToast.jsx';
 import { SaveBanner } from './components/Sync/SaveBanner.jsx';
 import { PaycheckPrompt, offerSplit } from './components/Split/Paycheck.jsx';
 import { WhatsNewOnUpdate } from './components/WhatsNew/WhatsNew.jsx';
@@ -172,7 +174,19 @@ function AppShell() {
   const [quickAdd, setQuickAdd] = useState(false);
   const { layout } = useTheme();
   const { account } = useAuth();
+  const { dbStatus } = useFinance();
   useScrolledFlag();
+
+  // The sync dot is only a colour. Say it in words when it changes to something that matters.
+  const lastSync = useRef(dbStatus);
+  useEffect(() => {
+    const was = lastSync.current;
+    lastSync.current = dbStatus;
+    if (dbStatus === was) return;
+    if (dbStatus === 'offline') showUndo('Offline. Changes are kept on this device until you’re back.', null, 5000);
+    else if (dbStatus === 'too_large') showUndo('Not saved: your data is too big to sync.', null, 8000);
+    else if (dbStatus === 'connected' && (was === 'offline' || was === 'too_large')) showUndo('Back online and saved.', null, 3000);
+  }, [dbStatus]);
 
   // The admin panel is only for the owner (the server checks too); anyone else lands on Settings.
   const shown = page === 'admin' && !account?.admin ? 'settings' : page;
@@ -212,10 +226,11 @@ function AppShell() {
   }
 
   const props = { page: shown, navigate, quickAdd, setQuickAdd, views };
-  if (layout === 'envelope') return <EnvelopeApp {...props} />;
-  if (layout === 'tide') return <TideApp {...props} />;
-  if (layout === 'pulse') return <PulseApp {...props} />;
-  return <AuraApp {...props} />;
+  const app = layout === 'envelope' ? <EnvelopeApp {...props} />
+    : layout === 'tide' ? <TideApp {...props} />
+    : layout === 'pulse' ? <PulseApp {...props} />
+    : <AuraApp {...props} />;
+  return <>{app}<UndoToast /></>;
 }
 
 /** The app in the Aura style: its own frame, its own Today, Budget and Debt hero, its own add sheet. */
@@ -225,15 +240,15 @@ function AuraApp({ page, navigate, quickAdd, setQuickAdd, views }) {
     : page === 'budget' ? (model.budget.overCats.length ? 'over' : 'ok')
     : page === 'dashboard' ? model.status
     : 'calm';
-  const view = page === 'dashboard' ? <AuraToday model={model} go={navigate} />
+  const view = page === 'dashboard' ? <AuraToday model={model} go={navigate} onAdd={(preset) => setQuickAdd(preset && preset.type ? preset : true)} />
     : page === 'budget' ? <AuraBudget />
     : page === 'debt' ? <DebtView header={(openAdd) => <DebtHero model={model} onAddDebt={openAdd} />} />
     : views[page];
   return (
     <AuraShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)} tone={tone}>
       <SaveBanner />
+      <WhatsNewOnUpdate page={page} />
       <div key={page} className={`au-view au-view-${page}`}>{view}</div>
-      <WhatsNewOnUpdate />
       <PaycheckPrompt />
       {quickAdd && (
         <div className="au">
@@ -263,8 +278,8 @@ function TideApp({ page, navigate, quickAdd, setQuickAdd, views }) {
   return (
     <TideShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)} status={status}>
       <SaveBanner />
+      <WhatsNewOnUpdate page={page} />
       <div key={page} className={`td-view td-view-${page}`}>{view}</div>
-      <WhatsNewOnUpdate />
       <PaycheckPrompt />
       {quickAdd && (
         <div className="au">
@@ -291,8 +306,8 @@ function PulseApp({ page, navigate, quickAdd, setQuickAdd, views }) {
   return (
     <PulseShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)}>
       <SaveBanner />
+      <WhatsNewOnUpdate page={page} />
       <div key={page} className={`ps-view ps-view-${page}`}>{view}</div>
-      <WhatsNewOnUpdate />
       <PaycheckPrompt />
       {quickAdd && (
         <div className="au">
@@ -311,15 +326,15 @@ function PulseApp({ page, navigate, quickAdd, setQuickAdd, views }) {
 /** The app in the Envelope style: the dark rail, the month in a sentence, envelopes you open. */
 function EnvelopeApp({ page, navigate, quickAdd, setQuickAdd, views }) {
   const model = useAuraModel();
-  const view = page === 'dashboard' ? <EnvToday model={model} go={navigate} />
+  const view = page === 'dashboard' ? <EnvToday model={model} go={navigate} onAdd={(preset) => setQuickAdd(preset && preset.type ? preset : true)} />
     : page === 'budget' ? <EnvBudget />
     : page === 'debt' ? <DebtView header={(openAdd) => <EnvDebtHero model={model} onAddDebt={openAdd} />} />
     : views[page];
   return (
     <EnvelopeShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)}>
       <SaveBanner />
+      <WhatsNewOnUpdate page={page} />
       <div key={page} className={`ev-view ev-view-${page}`}>{view}</div>
-      <WhatsNewOnUpdate />
       <PaycheckPrompt />
       {quickAdd && (
         <div className="au">

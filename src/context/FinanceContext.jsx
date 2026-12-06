@@ -420,6 +420,10 @@ export function reducer(state, action) {
       return reducer(state, { type: 'HYDRATE', payload: action.payload });
 
     // A backup restored or imported: it replaces everything.
+    // Undo for a delete: put back the parts it touched (hooks/useUndo.js).
+    case 'RESTORE_SLICES':
+      return { ...state, ...action.slices };
+
     case 'REPLACE_ALL':
       return reducer(INITIAL_STATE, { type: 'HYDRATE', payload: action.payload });
 

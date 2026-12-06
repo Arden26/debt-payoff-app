@@ -326,15 +326,15 @@ html[data-theme='pulse']:not(.dark) .ps-slider input[type='range']::-webkit-slid
 }
 .ps-tabs, .ps-fab { pointer-events: auto; }
 .ps-tabs {
-  position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 5px; border-radius: 999px;
+  position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 5px; border-radius: 999px;
   background: color-mix(in srgb, var(--ps-card) 86%, transparent);
   -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8);
   box-shadow: 0 0 0 1px var(--ps-hair) inset, 0 16px 36px -14px rgb(23 19 46 / .35);
 }
 html[data-theme='pulse'].dark .ps-tabs { box-shadow: 0 0 0 1px rgb(255 255 255 / .08) inset, 0 16px 36px -14px rgb(0 0 0 / .8); }
-.ps-tab-ind { position: absolute; top: 5px; bottom: 5px; left: 5px; width: calc((100% - 10px) / 4); border-radius: 999px; background: var(--ps-accent-soft); transform: translateX(calc(var(--i) * 100%)); transition: transform .5s cubic-bezier(.3, 1.35, .4, 1); }
+.ps-tab-ind { position: absolute; top: 5px; bottom: 5px; left: 5px; width: calc((100% - 10px) / 5); border-radius: 999px; background: var(--ps-accent-soft); transform: translateX(calc(var(--i) * 100%)); transition: transform .5s cubic-bezier(.3, 1.35, .4, 1); }
 .au .ps-tabs button {
-  position: relative; width: min(74px, 17vw); height: 52px; border-radius: 999px;
+  position: relative; width: min(66px, calc((100vw - 32px - 62px - 10px - 10px) / 5)); height: 52px; border-radius: 999px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   font-size: 11px; font-weight: 600; color: var(--ps-muted);
   transition: color .25s, transform .2s cubic-bezier(.3, 1.6, .5, 1);
@@ -410,7 +410,7 @@ html[data-theme='pulse'].dark .ps-tabs { box-shadow: 0 0 0 1px rgb(255 255 255 /
 }
 @media (max-width: 359px) {
   .ps-dock { gap: 8px; padding: 0 10px; }
-  .au .ps-tabs button { width: 15.5vw; font-size: 10.5px; }
+  .au .ps-tabs button { width: calc((100vw - 20px - 56px - 8px - 10px) / 5); font-size: 10px; }
   .au .ps-fab { width: 56px; height: 56px; }
   .ps-main { padding-left: 12px; padding-right: 12px; }
   .ps-top { margin: 0 -12px; }

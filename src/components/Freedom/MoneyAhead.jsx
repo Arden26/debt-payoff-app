@@ -57,7 +57,7 @@ export function OnHandEditor({ onHand, compact = false, onDone }) {
         <button type="submit" className="btn-primary shrink-0" disabled={!value.trim()}>Save</button>
         {onHand && <button type="button" className="btn-secondary shrink-0" onClick={() => setOpen(false)}>Cancel</button>}
       </div>
-      <p className="text-[11px] text-muted-foreground">From here on, what you log moves it up and down, so you only need to set it again if it drifts.</p>
+      <p className="text-xs text-muted-foreground">From here on, what you log moves it up and down, so you only need to set it again if it drifts.</p>
     </form>
   );
 }
@@ -148,7 +148,7 @@ function ShortPlan({ safe }) {
               {more ? 'Fewer options' : `${rest.length} more option${rest.length === 1 ? '' : 's'}`}
             </button>
           )}
-          <p className="text-[11px] text-muted-foreground">Nothing changes until you tap Do this, and only until payday. Your debt plan stays as it is.</p>
+          <p className="text-xs text-muted-foreground">Nothing changes until you tap Do this, and only until payday. Your debt plan stays as it is.</p>
         </div>
       )}
 
@@ -168,7 +168,7 @@ function ShortPlan({ safe }) {
               </li>
             ))}
           </ol>
-          <p className="text-[11px] text-muted-foreground">After keeping {usd(floor.perDay)} a day for food, gas and health.</p>
+          <p className="text-xs text-muted-foreground">After keeping {usd(floor.perDay)} a day for food, gas and health.</p>
         </div>
       )}
     </div>
@@ -283,13 +283,12 @@ function ForecastLine({ days, paydays }) {
 
 /** 2. Day by day to payday, and a warning before a bill would go below $0. */
 export function ForecastCard({ className }) {
-  const { forecast, onHand } = useFreedom();
+  const { forecast } = useFreedom();
   if (!forecast.ready) {
     return (
       <section className={cn('card p-4 md:p-5 min-w-0 space-y-3', className)}>
         <CardHead eyebrow="Next few weeks" title="Cash-flow forecast" />
-        <p className="text-sm text-muted-foreground">Add what you have now, and this shows your balance day by day with every bill, so you know before one would overdraw you.</p>
-        <OnHandEditor onHand={onHand} />
+        <p className="text-sm text-muted-foreground">Once you’ve added what you have now (in Safe to spend), this shows your balance day by day with every bill, so you know before one would overdraw you.</p>
       </section>
     );
   }
@@ -325,7 +324,7 @@ export function ForecastCard({ className }) {
           ))}
         </ul>
       )}
-      <p className="text-[11px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         Starts from {usd(forecast.start)}. Takes out bills and minimums on their dates{forecast.daily > 0 ? ` and your usual ${usd(forecast.daily)} a day of day-to-day spending` : ''}, and adds about {usd(payday?.amount || 0)} each payday.
       </p>
       <OnHandEditor onHand={onHand} compact />
@@ -366,7 +365,7 @@ export function StarterFundCard({ className }) {
           <input className="input flex-1 min-w-0" inputMode="decimal" placeholder={String(starter.suggested)} value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Starter fund target" />
           <button type="button" className="btn-primary shrink-0" onClick={create}>Start it</button>
         </div>
-        <p className="text-[11px] text-muted-foreground">Between {usd(STARTER_MIN)} and {usd(STARTER_MAX)} is plenty to start. It shows up in Savings goals too.</p>
+        <p className="text-xs text-muted-foreground">Between {usd(STARTER_MIN)} and {usd(STARTER_MAX)} is plenty to start. It shows up in Savings goals too.</p>
       </section>
     );
   }
@@ -407,7 +406,7 @@ export function StarterFundCard({ className }) {
         </>
       )}
       {state.settings.extraDebtPayment > 0 && starter.holdingExtra && (
-        <p className="text-[11px] text-muted-foreground">Your payoff date on Debt still counts the extra, so it’ll be right again once this is full.</p>
+        <p className="text-xs text-muted-foreground">Your payoff date on Debt still counts the extra, so it’ll be right again once this is full.</p>
       )}
     </section>
   );
@@ -417,8 +416,8 @@ export function StarterFundCard({ className }) {
 export function MoneyAhead({ className }) {
   return (
     <div className={cn('grid gap-4 md:gap-5 md:grid-cols-2 xl:grid-cols-3 items-start', className)}>
-      <SafeToSpendCard />
-      <ForecastCard />
+      <div data-jump="Safe to spend" className="contents"><SafeToSpendCard /></div>
+      <div data-jump="Forecast" className="contents"><ForecastCard /></div>
       <StarterFundCard />
     </div>
   );

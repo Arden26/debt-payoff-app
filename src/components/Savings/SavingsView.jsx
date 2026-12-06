@@ -4,12 +4,15 @@ import { Modal } from '../Shared/Modal.jsx';
 import { SavingsGoalForm } from '../Shared/SavingsGoalForm.jsx';
 import { EmptyState } from '../Shared/EmptyState.jsx';
 import { PageHeader, StatTile } from '../ui/layout.jsx';
+import { RowActions } from '../ux/RowActions.jsx';
+import { useUndo } from '../../hooks/useUndo.js';
 import { fmt, daysUntil } from '../../utils/formatters.js';
 import { ProgressRing } from '../ui/ring.jsx';
 
 export function SavingsView() {
   const rings = true; // every style shows goals as rings
   const { state, dispatch } = useFinance();
+  const remove = useUndo();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
   const [contributing, setContributing] = useState(null); // goal id
@@ -85,10 +88,7 @@ export function SavingsView() {
                       </div>
                     </div>
                   </div>
-                  <div className="flex gap-1 opacity-100 can-hover:opacity-0 can-hover:group-hover:opacity-100 can-hover:focus-within:opacity-100 transition-opacity">
-                    <button onClick={() => setEditing(goal)} aria-label="Edit goal" title="Edit goal" className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg">✏️</button>
-                    <button onClick={() => { if (window.confirm('Delete this goal?')) dispatch({ type: 'DELETE_SAVINGS_GOAL', id: goal.id }); }} aria-label="Delete goal" title="Delete goal" className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg">🗑️</button>
-                  </div>
+                  <RowActions what="goal" onEdit={() => setEditing(goal)} onDelete={() => remove({ type: 'DELETE_SAVINGS_GOAL', id: goal.id }, `${goal.name} deleted`)} />
                 </div>
 
                 {/* Progress: a ring in styles with their own layout, a bar otherwise */}

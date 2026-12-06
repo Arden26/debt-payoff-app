@@ -22,7 +22,7 @@ export function PulseShell({ page, onNavigate, onAdd, children }) {
   const all = [...TABS, ...MORE];
   const here = all.find((p) => p.id === page) ?? (page === 'admin' ? { id: 'admin', label: 'Admin' } : TABS[0]);
   const inMore = MORE.some((m) => m.id === page) || page === 'admin';
-  const tabIndex = TABS.findIndex((t) => t.id === page);
+  const tabIndex = inMore ? TABS.length : TABS.findIndex((t) => t.id === page);
   const go = (id) => { setMore(false); onNavigate(id); };
   const sync = <span className="ps-sync" data-status={dbStatus} title={SYNC[dbStatus] ?? 'Offline'} aria-label={`Sync: ${SYNC[dbStatus] ?? 'Offline'}`} />;
   const mode = (
@@ -57,7 +57,6 @@ export function PulseShell({ page, onNavigate, onAdd, children }) {
           <button className="ps-brand" onClick={() => go('dashboard')} aria-label="FinanceOS, go to Today"><BrandMark className="ps-mark" /></button>
           <span className="ps-top-title">{here.short ?? here.label}</span>
           {sync}{mode}
-          <button className={`ps-icon-btn${inMore ? ' is-on' : ''}`} onClick={() => setMore(true)} aria-label="More pages" aria-expanded={more}><LayoutGrid size={18} /></button>
         </header>
         <main className="ps-page">{children}</main>
       </div>
@@ -68,6 +67,7 @@ export function PulseShell({ page, onNavigate, onAdd, children }) {
           {TABS.map(({ id, label, Icon }) => (
             <button key={id} aria-current={page === id ? 'page' : undefined} onClick={() => go(id)}><Icon size={20} /><span>{label}</span></button>
           ))}
+          <button aria-current={inMore ? 'page' : undefined} aria-expanded={more} aria-label="More pages" onClick={() => setMore(true)}><LayoutGrid size={20} /><span>More</span></button>
         </nav>
         <button className="ps-fab" onClick={onAdd} aria-label="Add transaction"><Plus size={24} strokeWidth={2.4} /></button>
       </div>

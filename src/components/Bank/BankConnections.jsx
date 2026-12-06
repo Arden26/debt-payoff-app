@@ -144,7 +144,7 @@ export function BankConnections() {
                       <div className="text-xs font-medium text-foreground truncate">
                         {a.shortName || a.name}{a.mask ? ` ••${a.mask}` : ''}
                       </div>
-                      <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                      <div className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
                         {TYPE_LABEL[a.type] || a.type}
                       </div>
                     </div>
