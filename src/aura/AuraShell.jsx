@@ -73,9 +73,6 @@ export function AuraShell({ page, onNavigate, onAdd, tone = 'ok', children }) {
         <button className="au-icon-btn" onClick={toggle} aria-label={`Switch to ${resolved === 'dark' ? 'light' : 'dark'} mode`}>
           {resolved === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
         </button>
-        <button className={`au-icon-btn au-more-phone${inMore ? ' is-on' : ''}`} onClick={() => setMore(true)} aria-label="More pages" aria-expanded={more}>
-          <MoreHorizontal size={19} />
-        </button>
       </header>
 
       <div className="au au-top">
@@ -84,8 +81,9 @@ export function AuraShell({ page, onNavigate, onAdd, tone = 'ok', children }) {
           {TABS.map(({ id, label }) => (
             <button key={id} aria-current={page === id ? 'page' : undefined} onClick={() => go(id)}>{label}</button>
           ))}
-          <button className="au-more-desk" aria-current={inMore ? 'page' : undefined} aria-expanded={more} onClick={() => setMore((v) => !v)}>
-            {inMore ? MORE.find((m) => m.id === page).label.replace(' goals', '').replace('Your plan', 'Plan').replace(' calculator', '').replace('Weekly check-in', 'Check-in') : 'More'}
+          <button className="au-more-desk" aria-label="More pages" aria-current={inMore ? 'page' : undefined} aria-expanded={more} onClick={() => setMore((v) => !v)}>
+            <span className="au-more-lbl">{inMore ? MORE.find((m) => m.id === page).label.replace(' goals', '').replace('Your plan', 'Plan').replace(' calculator', '').replace('Weekly check-in', 'Check-in') : 'More'}</span>
+            <MoreHorizontal className="au-more-dots" size={20} />
           </button>
         </nav>
         <button className="au-add" onClick={onAdd} aria-label="Add transaction"><Plus size={20} strokeWidth={2.2} /><span>Add</span></button>

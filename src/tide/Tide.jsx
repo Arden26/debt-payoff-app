@@ -1,3 +1,4 @@
+import { SafeStrip } from '../components/ux/SafeStrip.jsx';
 import { useMemo, useState } from 'react';
 import { Plus, ArrowDownLeft, ArrowUpRight, ChevronRight, ChevronLeft, CalendarClock } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext.jsx';
@@ -72,16 +73,10 @@ export function Today({ model, go, onAdd }) {
     <Title title={model.greeting} sub={model.dateLong} />
     <div className="td-grid td-grid-today">
       <Tank model={model} />
+      <SafeStrip model={model} go={go} className="ux-safe-tide" />
 
       <section className="td-block td-up">
         <header><h2>Coming up</h2>{upcoming.length > 0 && <span>{money(model.dueSoonTotal)} in 2 weeks</span>}</header>
-        {model.safe.status !== 'none' && (
-          <button className={`td-safe is-${model.safe.status}`} onClick={() => go('plan')}>
-            <span><small>{model.safe.label}</small><b>{money(model.safe.perDay)}</b></span>
-            <span className="td-safe-when">{model.safe.payday ? `until payday, ${new Date(`${model.safe.payday.date}T00:00:00`).toLocaleDateString('en-US', { weekday: 'short' })}` : `for ${model.safe.days} days`}</span>
-            <ChevronRight size={16} />
-          </button>
-        )}
         {upcoming.length === 0 ? (
           <p className="td-empty"><CalendarClock size={18} />Nothing due in the next two weeks.</p>
         ) : (

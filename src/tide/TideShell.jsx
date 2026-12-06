@@ -55,7 +55,6 @@ export function TideShell({ page, onNavigate, onAdd, status = 'ok', children }) 
           <button className="td-brand" onClick={() => go('dashboard')} aria-label="FinanceOS, go to Today"><span className="td-brand-drop" /></button>
           <span className="td-nav-title">{here.short ?? here.label}</span>
           {sync}{mode}
-          <button className={`td-icon-btn${inMore ? ' is-on' : ''}`} onClick={() => setMore(true)} aria-label="More pages" aria-expanded={more}><MoreHorizontal size={20} /></button>
         </header>
         <main className="td-page">{children}</main>
       </div>
@@ -65,6 +64,7 @@ export function TideShell({ page, onNavigate, onAdd, status = 'ok', children }) 
           {TABS.map(({ id, label, Icon }) => (
             <button key={id} aria-current={page === id ? 'page' : undefined} onClick={() => go(id)}><Icon size={21} /><span>{label}</span></button>
           ))}
+          <button aria-current={inMore ? 'page' : undefined} aria-expanded={more} aria-label="More pages" onClick={() => setMore(true)}><MoreHorizontal size={21} /><span>More</span></button>
         </nav>
         <button className="td-fab" onClick={onAdd} aria-label="Add transaction"><Plus size={26} strokeWidth={2.4} /></button>
       </div>

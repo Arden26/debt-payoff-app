@@ -13,6 +13,7 @@ import { reducedMotion } from '../lib/motion.js';
 import { haptic } from '../lib/native.js';
 import { CatIcon, hueOf, pctText, useMounted, smoothPath, sample } from '../aura/common.jsx';
 import { money, budgetOf } from '../aura/model.js';
+import { SafeStrip } from '../components/ux/SafeStrip.jsx';
 
 /**
  * Pulse. Built like a modern savings app: one large balance that rolls into place digit by
@@ -273,6 +274,7 @@ export function Today({ model, go, onAdd }) {
       <div className="ps-grid ps-grid-today">
         <div className="ps-col">
           <Hero model={model} onAdd={onAdd} />
+          <SafeStrip model={model} go={go} className="ux-safe-pulse" />
           <SpendCard model={model} />
 
           {debt.has && (

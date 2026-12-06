@@ -2,6 +2,7 @@ import { ArrowRight } from 'lucide-react';
 import { Money, hueOf, pctText, useMounted } from './common.jsx';
 import { money, compact } from './model.js';
 import { DebtHealthCard } from '../components/Split/IncomePlan.jsx';
+import { SafeStrip } from '../components/ux/SafeStrip.jsx';
 
 /** Today in Aura: the month in one lit number, the month as a line of days, what's next. */
 
@@ -85,7 +86,7 @@ export function Today({ model, go }) {
   return (
     <div className="au au-bespoke">
       <Hero
-        label={`${model.greeting}. ${status === 'over' ? `${model.monthName} is running over by` : status === 'empty' ? model.monthName : `Left in ${model.monthName}`}`}
+        label={`${status === 'over' ? `${model.monthName} is running over by` : status === 'empty' ? model.monthName : `Left in ${model.monthName}`}`}
         say={model.detail}
         foot={(
           <div className="au-inout">
@@ -96,6 +97,7 @@ export function Today({ model, go }) {
       >
         <Money value={status === 'over' ? -model.left : model.left} />
       </Hero>
+      <SafeStrip model={model} go={go} className="ux-safe-aura" />
 
       <div className="au-grid">
         <Ribbon model={model} />
@@ -132,15 +134,8 @@ export function Today({ model, go }) {
           )}
         </section>
 
-        {(needs.length > 0 || debt.has || model.safe.status !== 'none') && (
+        {(needs.length > 0 || debt.has) && (
           <section className="au-sec au-side">
-            {model.safe.status !== 'none' && (
-              <button className={`au-debt-line au-safe-line is-${model.safe.status}`} onClick={() => go('plan')}>
-                <span><small>{model.safe.label}</small><b>{money(model.safe.perDay)}</b></span>
-                <span><small>{model.safe.payday ? 'Until payday' : 'For'}</small><b>{model.safe.payday ? new Date(`${model.safe.payday.date}T00:00:00`).toLocaleDateString('en-US', { weekday: 'short' }) : `${model.safe.days} days`}</b></span>
-                <ArrowRight size={18} />
-              </button>
-            )}
             {debt.has && (
               <button className="au-debt-line" onClick={() => go('debt')}>
                 <span><small>Debt</small><b>{money(debt.total)}</b></span>
