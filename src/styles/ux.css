@@ -16,3 +16,43 @@
 .au .ps-col > .ux-safe { max-width: none; margin: 0; }
 .au .ux-safe-aura { margin-top: -6px; margin-bottom: 18px; }
 @media (min-width: 1040px) { .au .ux-safe-aura { margin-top: -24px; margin-bottom: 26px; } }
+
+/* Jump chips on long pages */
+.ux-jump { position: sticky; top: calc(env(safe-area-inset-top, 0px) + var(--ux-sticky, 6px)); z-index: 20; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: -4px -4px 14px; padding: 8px 4px;
+  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); border-radius: 18px; background: rgb(var(--background) / .72); }
+.ux-jump::-webkit-scrollbar { display: none; }
+.ux-jump button { flex: none; min-height: 36px; padding: 0 14px; border-radius: 999px; font-size: 13.5px; font-weight: 550; color: inherit; opacity: .78;
+  background: color-mix(in srgb, currentColor 8%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 12%, transparent) inset; white-space: nowrap; }
+.ux-jump button[aria-current='true'] { opacity: 1; background: color-mix(in srgb, currentColor 18%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent) inset; }
+html[data-layout='tide'] .ux-jump, html[data-layout='pulse'] .ux-jump { --ux-sticky: 58px; }
+@media (min-width: 1040px) { html[data-layout='aura'] .ux-jump { --ux-sticky: 78px; } html[data-layout='tide'] .ux-jump, html[data-layout='pulse'] .ux-jump { --ux-sticky: 8px; } }
+[data-jump] { scroll-margin-top: 110px; }
+
+/* Folded cards */
+.ux-fold { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; text-align: left; color: inherit; }
+.ux-fold span { display: flex; flex-direction: column; }
+.ux-fold small { font-size: 12px; opacity: .65; letter-spacing: .04em; text-transform: uppercase; }
+.ux-fold b { font-size: 17px; font-weight: 600; }
+.ux-fold svg { flex: none; opacity: .6; transition: transform .2s; }
+.ux-fold[aria-expanded='true'] svg { transform: rotate(180deg); }
+
+/* Undo toast */
+.ux-toast { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); width: max-content; max-width: calc(100vw - 28px);
+  display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 18px; border-radius: 999px; font-size: 14.5px;
+  background: rgb(var(--foreground)); color: rgb(var(--background)); box-shadow: 0 14px 40px -12px rgb(0 0 0 / .55); animation: ux-toast-in .3s cubic-bezier(.2,.9,.3,1.1) both; }
+.ux-toast button { min-height: 40px; display: inline-flex; align-items: center; gap: 6px; padding: 0 16px; border-radius: 999px; font-weight: 650; background: rgb(var(--background) / .16); color: inherit; }
+@keyframes ux-toast-in { from { opacity: 0; transform: translate(-50%, 14px) scale(.96); } }
+@media (min-width: 1040px) { .ux-toast { bottom: 28px; } }
+@media (prefers-reduced-motion: reduce) { .ux-toast { animation: none; } }
+
+/* Row actions and swipe-to-delete */
+.ux-actions { display: flex; gap: 2px; flex: none; }
+.ux-actions button { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; color: rgb(var(--muted-foreground)); transition: background .15s, color .15s; }
+.ux-actions button:hover { background: rgb(var(--foreground) / .07); color: rgb(var(--foreground)); }
+.ux-actions button.is-danger:hover { background: rgb(var(--expense) / .12); color: rgb(var(--expense)); }
+.ux-swipe { position: relative; overflow: hidden; }
+.ux-swipe-front { position: relative; background: rgb(var(--card)); }
+.ux-swipe-acts { position: absolute; top: 0; right: 0; bottom: 0; width: 160px; display: flex; }
+.ux-swipe-acts button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12.5px; font-weight: 650; color: #fff; }
+.ux-swipe-acts .is-edit { background: #4E7DD9; }
+.ux-swipe-acts .is-del { background: rgb(var(--expense)); }

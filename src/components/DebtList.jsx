@@ -149,7 +149,7 @@ export function DebtList({ debts, onEdit, onDelete, onPay }) {
                 <PencilIcon />
               </button>
               <button
-                onClick={() => { if (window.confirm('Delete this debt? This cannot be undone.')) onDelete(debt.id); }}
+                onClick={() => onDelete(debt.id)}
                 className="min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
                 title="Delete"
               >

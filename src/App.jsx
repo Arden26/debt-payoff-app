@@ -15,6 +15,7 @@ import { SettingsView } from './components/Settings/SettingsView.jsx';
 import { AdminView } from './components/Admin/AdminView.jsx';
 import { track } from './lib/usage.js';
 import { BankProvider } from './hooks/useBank.jsx';
+import { UndoToast } from './components/ux/UndoToast.jsx';
 import { SaveBanner } from './components/Sync/SaveBanner.jsx';
 import { PaycheckPrompt, offerSplit } from './components/Split/Paycheck.jsx';
 import { WhatsNewOnUpdate } from './components/WhatsNew/WhatsNew.jsx';
@@ -212,10 +213,11 @@ function AppShell() {
   }
 
   const props = { page: shown, navigate, quickAdd, setQuickAdd, views };
-  if (layout === 'envelope') return <EnvelopeApp {...props} />;
-  if (layout === 'tide') return <TideApp {...props} />;
-  if (layout === 'pulse') return <PulseApp {...props} />;
-  return <AuraApp {...props} />;
+  const app = layout === 'envelope' ? <EnvelopeApp {...props} />
+    : layout === 'tide' ? <TideApp {...props} />
+    : layout === 'pulse' ? <PulseApp {...props} />
+    : <AuraApp {...props} />;
+  return <>{app}<UndoToast /></>;
 }
 
 /** The app in the Aura style: its own frame, its own Today, Budget and Debt hero, its own add sheet. */

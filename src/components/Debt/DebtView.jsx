@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { DebtForm } from '../DebtForm.jsx';
 import { DebtList } from '../DebtList.jsx';
@@ -14,6 +14,8 @@ import { DebtSuggestions } from '../Bank/DebtSuggestions.jsx';
 import { PageHeader, CardHead } from '../ui/layout.jsx';
 import { ProgressCard } from './ProgressCard.jsx';
 import { DebtTools } from '../Freedom/DebtTools.jsx';
+import { JumpNav } from '../ux/JumpNav.jsx';
+import { useUndo } from '../../hooks/useUndo.js';
 import { todayISO } from '../../utils/formatters.js';
 import { debtBudget } from '../../utils/insights.js';
 
@@ -26,6 +28,8 @@ const TABS = [
 /** `header`: a style's own page top, given a function that opens the add-debt form. */
 export function DebtView({ header } = {}) {
   const { state, dispatch } = useFinance();
+  const root = useRef(null);
+  const remove = useUndo();
   const [showForm, setShowForm] = useState(false);
   const [editingDebt, setEditingDebt] = useState(null);
   const [payingDebt, setPayingDebt] = useState(null);
@@ -65,12 +69,14 @@ export function DebtView({ header } = {}) {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" ref={root}>
       {header ? header(() => { setShowForm(true); setEditingDebt(null); }) : <PageHeader
         title="Debt payoff"
         subtitle={debts.length ? `${debts.length} debt${debts.length !== 1 ? 's' : ''} · ${formatCurrency(totalBalance)} to go` : 'Plan the fastest, cheapest way out of debt.'}
         actions={<button onClick={() => { setShowForm(true); setEditingDebt(null); }} className="btn-primary text-xs">+ Add debt</button>}
       />}
+
+      <JumpNav rootRef={root} deps={[Boolean(results), debts.length]} />
 
       {/*
         Phones: one column. Tablets: debts + budget side by side, results right after them.
@@ -79,13 +85,13 @@ export function DebtView({ header } = {}) {
       */}
       <div className="debt-grid grid gap-4 md:gap-5 md:grid-cols-2 xl:grid-cols-[minmax(340px,420px)_minmax(0,1fr)] xl:gap-6 xl:items-start">
         <div className="debt-inputs contents xl:block xl:space-y-5 xl:min-w-0">
-          <section className="order-1 card p-4 md:p-5 min-w-0">
+          <section data-jump="Debts" className="order-1 card p-4 md:p-5 min-w-0">
             <CardHead eyebrow="Balances" title="Your debts" className="mb-3" />
             <DebtSuggestions />
             <DebtList
               debts={debts}
               onEdit={(d) => { setEditingDebt(d); setShowForm(false); }}
-              onDelete={(id) => dispatch({ type: 'DELETE_DEBT', id })}
+              onDelete={(id) => remove({ type: 'DELETE_DEBT', id }, `${debts.find((d) => d.id === id)?.name || 'Debt'} deleted`)}
               onPay={(d) => setPayingDebt(d)}
             />
             {debts.length === 0 && !showForm && (
@@ -95,12 +101,12 @@ export function DebtView({ header } = {}) {
             )}
           </section>
 
-          <section className="order-2 card p-4 md:p-5 min-w-0">
+          <section data-jump="Monthly" className="order-2 card p-4 md:p-5 min-w-0">
             <CardHead eyebrow="Each month" title="What you put toward debt" className="mb-3" />
             <IncomeSettings income={income} onChange={setIncome} debts={debts} strategy={strategy} />
           </section>
 
-          <section className="debt-strategy order-4 md:col-span-2 card p-4 md:p-5 min-w-0">
+          <section data-jump="Strategy" className="debt-strategy order-4 md:col-span-2 card p-4 md:p-5 min-w-0">
             <CardHead eyebrow="How extra money is spent" title="Strategy" className="mb-3" />
             <StrategyPanel
               strategy={strategy}
@@ -116,9 +122,9 @@ export function DebtView({ header } = {}) {
         <div className="debt-results order-3 md:col-span-2 xl:col-span-1 xl:sticky xl:top-6 space-y-4 min-w-0">
           {results ? (
             <>
-              <Summary results={results} monthlyBudget={monthlyBudget} totalDebt={totalBalance} />
-              <ProgressCard />
-              <div className="card">
+              <div data-jump="Progress" className="space-y-4"><Summary results={results} monthlyBudget={monthlyBudget} totalDebt={totalBalance} />
+              <ProgressCard /></div>
+              <div className="card" data-jump="Chart">
                 <div className="flex items-center gap-1 p-3 border-b border-border flex-wrap">
                   {TABS.map((tab) => (
                     <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`tab ${activeTab === tab.id ? 'tab-active' : 'tab-inactive'}`}>
@@ -147,7 +153,7 @@ export function DebtView({ header } = {}) {
       </div>
 
       {/* A windfall what-if, card utilization and the lower-rate finder. */}
-      <DebtTools />
+      <div data-jump="Tools" className="contents"><DebtTools /></div>
 
       {showForm && (
         <Modal title="Add Debt" onClose={() => setShowForm(false)}>

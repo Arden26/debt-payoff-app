@@ -283,13 +283,12 @@ function ForecastLine({ days, paydays }) {
 
 /** 2. Day by day to payday, and a warning before a bill would go below $0. */
 export function ForecastCard({ className }) {
-  const { forecast, onHand } = useFreedom();
+  const { forecast } = useFreedom();
   if (!forecast.ready) {
     return (
       <section className={cn('card p-4 md:p-5 min-w-0 space-y-3', className)}>
         <CardHead eyebrow="Next few weeks" title="Cash-flow forecast" />
-        <p className="text-sm text-muted-foreground">Add what you have now, and this shows your balance day by day with every bill, so you know before one would overdraw you.</p>
-        <OnHandEditor onHand={onHand} />
+        <p className="text-sm text-muted-foreground">Once you’ve added what you have now (in Safe to spend), this shows your balance day by day with every bill, so you know before one would overdraw you.</p>
       </section>
     );
   }
@@ -417,8 +416,8 @@ export function StarterFundCard({ className }) {
 export function MoneyAhead({ className }) {
   return (
     <div className={cn('grid gap-4 md:gap-5 md:grid-cols-2 xl:grid-cols-3 items-start', className)}>
-      <SafeToSpendCard />
-      <ForecastCard />
+      <div data-jump="Safe to spend" className="contents"><SafeToSpendCard /></div>
+      <div data-jump="Forecast" className="contents"><ForecastCard /></div>
       <StarterFundCard />
     </div>
   );

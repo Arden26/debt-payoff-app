@@ -1,5 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useFinance } from '../../context/FinanceContext.jsx';
+import { RowActions, SwipeRow } from '../ux/RowActions.jsx';
+import { useUndo } from '../../hooks/useUndo.js';
 import { Modal } from '../Shared/Modal.jsx';
 import { TransactionForm } from '../Shared/TransactionForm.jsx';
 import { offerSplit } from '../Split/Paycheck.jsx';
@@ -89,9 +91,8 @@ export function TransactionsView() {
     setEditing(null);
   };
 
-  const handleDelete = (id) => {
-    if (window.confirm('Delete this transaction?')) dispatch({ type: 'DELETE_TRANSACTION', id });
-  };
+  const remove = useUndo();
+  const handleDelete = (id) => remove({ type: 'DELETE_TRANSACTION', id }, 'Transaction deleted');
 
   // Group by date
   const grouped = useMemo(() => {
@@ -199,6 +200,7 @@ export function TransactionsView() {
                   ].filter(Boolean).join(' · ');
                   return (
                     <div key={t.id}>
+                    <SwipeRow onEdit={() => setEditing(t)} onDelete={() => handleDelete(t.id)}>
                     <div className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50/60 group transition-colors">
                       <div className="icon-badge w-9 h-9 rounded-xl flex items-center justify-center text-lg flex-shrink-0" style={{ backgroundColor: cat.color + '20' }}>
                         {cat.icon}
@@ -226,11 +228,9 @@ export function TransactionsView() {
                       <span className={cn('text-sm font-semibold', t.type === 'income' ? 'amt-in text-emerald-600' : 'amt-out text-slate-700', status && !status.counted && 'line-through opacity-60')}>
                         {t.type === 'income' ? '+' : '−'}{fmt.currency(t.amount)}
                       </span>
-                      <div className="flex gap-1 opacity-100 can-hover:opacity-0 can-hover:group-hover:opacity-100 can-hover:focus-within:opacity-100 transition-opacity ml-1">
-                        <button onClick={() => setEditing(t)} aria-label="Edit transaction" title="Edit transaction" className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">✏️</button>
-                        <button onClick={() => handleDelete(t.id)} aria-label="Delete transaction" title="Delete transaction" className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors">🗑️</button>
-                      </div>
+                      <RowActions what="transaction" onEdit={() => setEditing(t)} onDelete={() => handleDelete(t.id)} className="ml-1 sr-only can-hover:not-sr-only" />
                     </div>
+                    </SwipeRow>
                     {open && <BankDetailsList rows={details} className="px-4 pb-3 sm:pl-16" />}
                     </div>
                   );

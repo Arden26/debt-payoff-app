@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { Card, CardContent } from '../ui/card.jsx';
 import { CardHead, PageHeader, StatTile } from '../ui/layout.jsx';
@@ -11,6 +11,8 @@ import { simulatePayoff, formatMonths } from '../../utils/debtCalc.js';
 import { debtBudget } from '../../utils/insights.js';
 import { cn } from '../../lib/utils.js';
 import { MoneyAhead } from '../Freedom/MoneyAhead.jsx';
+import { JumpNav } from '../ux/JumpNav.jsx';
+import { Collapsible } from '../ux/Collapsible.jsx';
 
 /** Dot / bar colour for each split category tone. */
 export const SPLIT_DOT = {
@@ -358,19 +360,22 @@ export function PlanView() {
   const p = useIncomePlan();
   const setPlanId = (id) => dispatch({ type: 'UPDATE_SETTINGS', payload: choosePlan(state.settings, id, p.recommendedId) });
 
+  const root = useRef(null);
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" ref={root}>
       <PageHeader
         title="Your plan"
         subtitle="What you can afford, healthy debt and what to do next, worked out from the income, spending and debt payments you’ve logged in the last 13 weeks. It updates as you log more."
       />
+
+      <JumpNav rootRef={root} deps={[p.ready]} />
 
       {/* Between now and payday: safe to spend today, the cash-flow forecast, the starter fund. */}
       <MoneyAhead />
 
       {!p.ready ? <><NoIncome /><CoachCard /></> : (
         <>
-          <div className="space-y-2">
+          <div className="space-y-2" data-jump="Income">
             <div className="grid grid-cols-2 gap-3">
               <StatTile label="You earn (average)" value={`${fmt.currency(p.avg.weekly)}/wk`} sub={`${fmt.currency(p.avg.monthly)} a month on average`} tone="income" />
               <StatTile
@@ -388,12 +393,12 @@ export function PlanView() {
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2 items-start">
-            <MonthOverview o={p.overview} />
-            <BudgetTable p={p} setPlanId={setPlanId} />
+            <div data-jump="Month" className="contents"><MonthOverview o={p.overview} /></div>
+            <div data-jump="Budget" className="contents"><BudgetTable p={p} setPlanId={setPlanId} /></div>
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2 items-start">
-            <Card>
+            <Card data-jump="Debt">
               <CardContent className="pt-5 space-y-4">
                 <CardHead eyebrow="For your income" title="Healthy debt" />
                 <DebtMeters health={p.health} />
@@ -405,19 +410,16 @@ export function PlanView() {
                 </p>
               </CardContent>
             </Card>
-            <NextSteps p={p} />
+            <div data-jump="Next steps" className="contents"><NextSteps p={p} /></div>
           </div>
 
-          <CoachCard />
+          <div data-jump="AI coach" className="contents"><CoachCard /></div>
 
-          <Card>
-            <CardContent className="pt-5 space-y-3">
-              <CardHead eyebrow="How it’s worked out" title="Why these numbers" />
-              <ul className="space-y-2 text-sm text-muted-foreground list-disc pl-5 marker:text-muted-foreground/50">
-                {p.why.map((line) => <li key={line}>{line}</li>)}
-              </ul>
-            </CardContent>
-          </Card>
+          <Collapsible eyebrow="How it’s worked out" title="Why these numbers">
+            <ul className="space-y-2 text-sm text-muted-foreground list-disc pl-5 marker:text-muted-foreground/50">
+              {p.why.map((line) => <li key={line}>{line}</li>)}
+            </ul>
+          </Collapsible>
         </>
       )}
     </div>

@@ -6,9 +6,12 @@ import { EmptyState } from '../Shared/EmptyState.jsx';
 import { fmt, daysUntil, monthlyEquivalent, FREQ_LABELS } from '../../utils/formatters.js';
 import { detectRecurring } from '../../utils/insights.js';
 import { PageHeader, StatTile } from '../ui/layout.jsx';
+import { RowActions, SwipeRow } from '../ux/RowActions.jsx';
+import { useUndo } from '../../hooks/useUndo.js';
 
 export function SubscriptionsView() {
   const { state, dispatch } = useFinance();
+  const remove = useUndo();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
   const [typeFilter, setTypeFilter] = useState('all');
@@ -110,7 +113,8 @@ export function SubscriptionsView() {
                     const days = daysUntil(item.nextDate);
                     const urgent = days <= 3 && type !== 'income';
                     return (
-                      <div key={item.id} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50/60 group transition-colors">
+                      <SwipeRow key={item.id} onEdit={() => setEditing(item)} onDelete={() => remove({ type: 'DELETE_RECURRING', id: item.id }, `${item.name} deleted`)}>
+                      <div className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50/60 group transition-colors">
                         {/* Pay / Receive checkbox */}
                         <button
                           onClick={() => handlePay(item)}
@@ -146,11 +150,9 @@ export function SubscriptionsView() {
                           </div>
                           <div className="text-xs text-slate-400">{fmt.currency(monthlyEquivalent(item.amount, item.frequency))}/mo</div>
                         </div>
-                        <div className="flex gap-1 opacity-100 can-hover:opacity-0 can-hover:group-hover:opacity-100 can-hover:focus-within:opacity-100 transition-opacity ml-1">
-                          <button onClick={() => setEditing(item)} aria-label="Edit subscription" title="Edit subscription" className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg">✏️</button>
-                          <button onClick={() => { if (window.confirm('Delete?')) dispatch({ type: 'DELETE_RECURRING', id: item.id }); }} aria-label="Delete subscription" title="Delete subscription" className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg">🗑️</button>
-                        </div>
+                        <RowActions what="subscription" onEdit={() => setEditing(item)} onDelete={() => remove({ type: 'DELETE_RECURRING', id: item.id }, `${item.name} deleted`)} className="ml-1 sr-only can-hover:not-sr-only" />
                       </div>
+                      </SwipeRow>
                     );
                   })}
                 </div>
