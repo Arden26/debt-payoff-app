@@ -1,0 +1,79 @@
+/*
+ * Pulse for the pages that keep the app's shared components (Activity, Savings, Recurring,
+ * Plan, Split, Settings and the lower half of Debt). Scoped to the Pulse style.
+ */
+html[data-theme='pulse'] { --eyebrow-tracking: 0; }
+html[data-theme='pulse'] .ps-view { font-family: var(--ps-font); color: var(--st-fg); }
+
+/* Page title */
+html[data-theme='pulse'] .page-band { padding: 6px 4px 12px; align-items: flex-end; }
+html[data-theme='pulse'] .page-band h1 { font-size: 30px; font-weight: 650; letter-spacing: -0.035em; line-height: 1.1; }
+html[data-theme='pulse'] .page-band p { font-size: 14.5px; margin-top: 3px; color: var(--ps-muted); }
+@media (min-width: 1040px) {
+  html[data-theme='pulse'] .page-band { padding: 0 4px 14px; }
+  html[data-theme='pulse'] .page-band h1 { font-size: 36px; }
+}
+
+/* White cards with a soft shadow, no borders */
+html[data-theme='pulse'] :is(.card, .ui-card, .stat-tile) {
+  border-color: transparent;
+  border-radius: 28px;
+  background: var(--ps-card);
+  background-image: none;
+  box-shadow: var(--ps-shadow);
+}
+html[data-theme='pulse'] :is(.card, .ui-card) :is(.card, .ui-card) { border-radius: 20px; background: var(--ps-well); box-shadow: none; }
+html[data-theme='pulse'] .stat-tile { border-radius: 24px; }
+html[data-theme='pulse'] .stat-tile .font-display { font-weight: 650; letter-spacing: -0.04em; font-size: clamp(0.78rem, 22cqi, 1.5rem); }
+html[data-theme='pulse'] :is(.ui-card, .card) h3 { font-weight: 650; letter-spacing: -0.02em; }
+html[data-theme='pulse'] .debt-item { border-color: transparent; background: var(--ps-well); border-radius: 20px; }
+
+/* Small labels: sentence case, no mono, no tracking */
+html[data-theme='pulse'] :is(.eyebrow, .label, .stat-label, th) {
+  font-family: inherit; text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 600; color: var(--ps-muted);
+}
+html[data-theme='pulse'] .stat-tile .eyebrow { font-size: 12px !important; }
+
+/* Buttons: pills */
+html[data-theme='pulse'] :is(.btn-primary, .btn-secondary, .btn-danger, .btn-ghost) { justify-content: center; font-weight: 650; border-radius: 999px; }
+html[data-theme='pulse'] .btn-primary { background: var(--ps-accent); color: var(--ps-on-accent); box-shadow: 0 10px 22px -12px color-mix(in srgb, var(--ps-accent) 80%, transparent); }
+html[data-theme='pulse'] .btn-primary:hover { filter: brightness(1.05); }
+html[data-theme='pulse'] .btn-secondary { background: var(--ps-well); color: var(--st-fg); border-color: transparent; }
+
+/* Fields */
+html[data-theme='pulse'] :is(.input, .ui-input, select.input, input.input, textarea.input) {
+  background: var(--ps-well); border-color: transparent; border-radius: 16px; min-height: 46px; font-size: 16px;
+}
+html[data-theme='pulse'] :is(.input, .ui-input):focus { box-shadow: 0 0 0 2px var(--au-focus); }
+@media (min-width: 700px) { html[data-theme='pulse'] :is(.input, .ui-input) { font-size: 15px; } }
+
+/* Switchers */
+html[data-theme='pulse'] .seg { background: var(--ps-well); border-color: transparent; border-radius: 999px; padding: 4px; }
+html[data-theme='pulse'] :is(.seg-item, .tab) { border-radius: 999px; }
+html[data-theme='pulse'] :is(.seg-item[aria-selected='true'], .seg-item[aria-checked='true'], .tab-active) {
+  background: var(--ps-card); color: var(--st-fg); box-shadow: 0 2px 8px -2px rgb(23 19 46 / .18);
+}
+html[data-theme='pulse'].dark :is(.seg-item[aria-selected='true'], .seg-item[aria-checked='true'], .tab-active) { background: #2E2A52; }
+html[data-theme='pulse'] .icon-badge { border-radius: 50%; }
+
+/* Sheets and dialogs */
+html[data-theme='pulse'] [role='dialog']:not(.mr-sheet):not(.ad-sheet) { background: var(--ad-bg); border-color: transparent; box-shadow: 0 40px 80px -30px rgb(23 19 46 / .45); border-radius: 32px 32px 0 0; font-family: var(--ps-font); }
+@media (min-width: 640px) { html[data-theme='pulse'] [role='dialog']:not(.mr-sheet):not(.ad-sheet) { border-radius: 32px; } }
+html[data-theme='pulse'] [role='dialog'] h2 { font-weight: 650; font-size: 19px; letter-spacing: -0.02em; }
+
+/* Older grey text classes need more light on dark cards */
+html[data-theme='pulse'].dark { --stone-400: 150 144 184; --stone-500: 166 160 196; }
+
+:where(html[data-theme='pulse'] .ps-view :is(.grid, .flex) > :is(div, section, article, ul, ol, form, header)) { min-width: 0; }
+
+/* Debt on a wide screen: your debts beside your monthly amount, then the plan across the page */
+@media (min-width: 1280px) {
+  html[data-theme='pulse'] .debt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  html[data-theme='pulse'] .debt-inputs { display: contents; }
+  html[data-theme='pulse'] .debt-inputs > * { margin-top: 0; }
+  html[data-theme='pulse'] .debt-results { grid-column: span 2; position: static; }
+  html[data-theme='pulse'] .debt-strategy { grid-column: span 2; }
+  html[data-theme='pulse'] .debt-results > .grid:first-child { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  html[data-theme='pulse'] .debt-strategy [role='radiogroup'] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  html[data-theme='pulse'] .debt-strategy [role='radiogroup'] > * { margin-top: 0; }
+}

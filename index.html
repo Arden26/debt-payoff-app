@@ -11,14 +11,14 @@
     <script>
       // Apply the saved style and mode before first paint (Aura + dark by default).
       try {
-        var styles = ['aura', 'tide', 'envelope'];
+        var styles = ['aura', 'tide', 'envelope', 'pulse'];
         var style = localStorage.getItem('financeos_style');
         // The older styles (Evening, Calm, Ledger, Block, Aurora, Mint, Vault, Sky, Bloom) were retired in Dec 2026: they open in Aura.
         if (styles.indexOf(style) === -1) { style = 'aura'; localStorage.setItem('financeos_style', style); }
         var mode = localStorage.getItem('financeos_theme') || 'dark';
         document.documentElement.setAttribute('data-theme', style);
         // Every style has its own layout (see layout in src/themes/themes.js).
-        document.documentElement.setAttribute('data-layout', ['aura', 'tide', 'envelope'].indexOf(style) !== -1 ? style : 'aura');
+        document.documentElement.setAttribute('data-layout', ['aura', 'tide', 'envelope', 'pulse'].indexOf(style) !== -1 ? style : 'aura');
         var dark = mode === 'system' ? window.matchMedia('(prefers-color-scheme: dark)').matches : mode !== 'light';
         if (!dark) document.documentElement.classList.remove('dark');
       } catch (e) {}

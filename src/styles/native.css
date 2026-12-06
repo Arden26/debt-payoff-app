@@ -74,7 +74,7 @@ html.standalone :is(input, textarea, [contenteditable='true'], .selectable, .sel
 
 /* ── The keyboard ─────────────────────────────────────────────────────────────────────────── */
 /* Tab bars and docks step aside while you type, like a native app's toolbar. */
-html.kb-open :is(.app-bottomnav, .au-top, .td-dock, .ev-rail-wrap) {
+html.kb-open :is(.app-bottomnav, .au-top, .td-dock, .ps-dock, .ev-rail-wrap) {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;

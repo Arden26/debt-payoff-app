@@ -7,6 +7,17 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-05-pulse',
+    date: '2026-12-05',
+    title: 'A new look: Pulse',
+    items: [
+      'Pulse puts one big number up top that rolls into place digit by digit, with a small pill under it that says how the month is going.',
+      'Drag a finger across a chart to read any day. On Debt, slide the extra you could pay each month and watch your debt-free date move.',
+      'The interest on your debts ticks up live, so you can see what it costs you today.',
+      'Same Rise logo and Aura colours, in light and dark, on your phone and computer. Pick it in Settings → Appearance.',
+    ],
+  },
+  {
     id: '2026-12-04-feedback',
     date: '2026-12-04',
     title: 'Tell us what to fix',
