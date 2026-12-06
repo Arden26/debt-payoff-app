@@ -107,7 +107,7 @@ export function CheckInView({ onNavigate }) {
           </div>
         </div>
         {safe.status !== 'none' && (
-          <p className="text-sm text-muted-foreground">Safe to spend today: <b className="text-foreground tabular-nums">{usd(safe.perDay)}</b>{safe.payday ? ` a day until ${dayName(safe.payday.date)}` : ''}.</p>
+          <p className="text-sm text-muted-foreground">{safe.label}: <b className="text-foreground tabular-nums">{usd(safe.perDay)}</b>{safe.payday ? ` a day until ${dayName(safe.payday.date)}` : ''}.</p>
         )}
         {starter.goal && !starter.full && <p className="text-sm text-muted-foreground">Starter fund: {usd(starter.saved)} of {usd(starter.target)}.</p>}
       </Step>

@@ -247,7 +247,7 @@ function SpendCard({ model }) {
       ) : (
         <p className="ps-spend-note">
           {range === 'today'
-            ? (model.safe.status !== 'none' ? `Safe to spend today: ${money(model.safe.perDay)}.` : 'Nothing else to show for today.')
+            ? (model.safe.status !== 'none' ? `${model.safe.label}: ${money(model.safe.perDay)}.` : 'Nothing else to show for today.')
             : `About ${money(out.week / 7)} a day.`}
         </p>
       )}

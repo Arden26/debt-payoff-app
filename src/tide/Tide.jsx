@@ -77,7 +77,7 @@ export function Today({ model, go, onAdd }) {
         <header><h2>Coming up</h2>{upcoming.length > 0 && <span>{money(model.dueSoonTotal)} in 2 weeks</span>}</header>
         {model.safe.status !== 'none' && (
           <button className={`td-safe is-${model.safe.status}`} onClick={() => go('plan')}>
-            <span><small>Safe to spend today</small><b>{money(model.safe.perDay)}</b></span>
+            <span><small>{model.safe.label}</small><b>{money(model.safe.perDay)}</b></span>
             <span className="td-safe-when">{model.safe.payday ? `until payday, ${new Date(`${model.safe.payday.date}T00:00:00`).toLocaleDateString('en-US', { weekday: 'short' })}` : `for ${model.safe.days} days`}</span>
             <ChevronRight size={16} />
           </button>

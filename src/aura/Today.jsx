@@ -136,7 +136,7 @@ export function Today({ model, go }) {
           <section className="au-sec au-side">
             {model.safe.status !== 'none' && (
               <button className={`au-debt-line au-safe-line is-${model.safe.status}`} onClick={() => go('plan')}>
-                <span><small>Safe to spend today</small><b>{money(model.safe.perDay)}</b></span>
+                <span><small>{model.safe.label}</small><b>{money(model.safe.perDay)}</b></span>
                 <span><small>{model.safe.payday ? 'Until payday' : 'For'}</small><b>{model.safe.payday ? new Date(`${model.safe.payday.date}T00:00:00`).toLocaleDateString('en-US', { weekday: 'short' }) : `${model.safe.days} days`}</b></span>
                 <ArrowRight size={18} />
               </button>
