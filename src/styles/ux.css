@@ -57,15 +57,6 @@ html[data-layout='tide'] .ux-jump, html[data-layout='pulse'] .ux-jump { --ux-sti
 .ux-swipe-acts .is-edit { background: #4E7DD9; }
 .ux-swipe-acts .is-del { background: rgb(var(--expense)); }
 
-/* "New:" note on Today (replaces the sheet that used to cover it after every update) */
-.ux-new { position: relative; z-index: 5; display: flex; align-items: center; justify-content: center; gap: 2px; margin: 4px auto 0; max-width: 100%; padding: 0 14px; }
-.ux-new-open { min-height: 40px; display: inline-flex; align-items: center; gap: 8px; max-width: calc(100% - 44px); padding: 0 8px 0 14px; border-radius: 999px 0 0 999px; font-size: 13.5px;
-  background: color-mix(in srgb, currentColor 9%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent) inset; color: inherit; }
-.ux-new-open span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ux-new-open svg { flex: none; }
-.ux-new-x { width: 40px; min-height: 40px; border-radius: 0 999px 999px 0; font-size: 20px; line-height: 1; color: inherit; opacity: .7;
-  background: color-mix(in srgb, currentColor 9%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent) inset; }
-
 /* Get set up list on Today */
 .au .ux-setup { margin: 8px 0 14px; padding: 16px 16px 10px; border-radius: 24px; color: inherit; text-align: left;
   background: color-mix(in srgb, currentColor 7%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 13%, transparent) inset; }
