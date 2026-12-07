@@ -159,11 +159,13 @@ function ShortPlan({ safe }) {
             {short.order.map((b, i) => (
               <li key={b.id} className="py-1.5">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="min-w-0 truncate"><span className="text-muted-foreground tabular-nums mr-2">{i + 1}.</span>{b.name} <span className="text-muted-foreground">· {dayName(b.date)}</span></span>
+                  <span className="min-w-0 truncate"><span className="text-muted-foreground tabular-nums mr-2">{i + 1}.</span>{b.name} <span className="text-muted-foreground">· {b.late ? `was due ${new Date(`${b.dueDate || b.date}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : dayName(b.date)}</span></span>
                   <span className={cn('tabular-nums shrink-0', b.covered ? '' : 'text-expense font-semibold')}>{usd(b.amount)}</span>
                 </div>
                 <p className={cn('text-xs', b.covered ? 'text-muted-foreground' : 'text-expense')}>
-                  {b.covered ? b.why : `Not covered yet. Call ${b.name} before ${dayName(b.date)} and ask for a new date or a smaller payment.`}
+                  {b.covered ? b.why : b.late
+                    ? `Overdue and not covered yet. Call ${b.name} today and ask for a new date or a smaller payment.`
+                    : `Not covered yet. Call ${b.name} before ${dayName(b.date)} and ask for a new date or a smaller payment.`}
                 </p>
               </li>
             ))}
@@ -200,7 +202,7 @@ export function SafeToSpendCard({ className }) {
   const words = safe.short
     ? safe.short.fixable
       ? `Bills before payday leave ${usd(Math.max(0, safe.fromMoney.total))}, which is ${usd(safe.short.gap)} short of ${usd(safe.floor.perDay)} a day for food, gas and health. ${safe.short.options.filter((o) => o.suggested).length === 1 ? 'One change covers it' : `${safe.short.options.filter((o) => o.suggested).length} changes cover it`}:`
-      : `Bills before payday are more than you have. Keep ${usd(safe.floor.perDay)} a day for essentials, make the changes below, and pay bills in the order shown.`
+      : `Bills before payday are more than you have. Keep ${usd(safe.floor.perDay)} a day for essentials${safe.short.options.length ? ', make the changes below,' : ''} and pay bills in the order shown.`
     : safe.essentialsOnly
       ? safe.basis === 'plan'
         ? `Your plan’s spending money for this ${period} is used up${safe.fromMoney ? ', but what you have covers essentials' : ''}. Keep it to food, gas and health${untilPay}.`
@@ -283,7 +285,7 @@ function ForecastLine({ days, paydays }) {
 
 /** 2. Day by day to payday, and a warning before a bill would go below $0. */
 export function ForecastCard({ className }) {
-  const { forecast } = useFreedom();
+  const { forecast, onHand } = useFreedom();
   if (!forecast.ready) {
     return (
       <section className={cn('card p-4 md:p-5 min-w-0 space-y-3', className)}>

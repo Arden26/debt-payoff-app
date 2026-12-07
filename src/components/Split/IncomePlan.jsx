@@ -392,12 +392,12 @@ export function PlanView() {
             </p>
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-2 items-start">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 items-start">
             <div data-jump="Month" className="contents"><MonthOverview o={p.overview} /></div>
             <div data-jump="Budget" className="contents"><BudgetTable p={p} setPlanId={setPlanId} /></div>
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-2 items-start">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 items-start">
             <Card data-jump="Debt">
               <CardContent className="pt-5 space-y-4">
                 <CardHead eyebrow="For your income" title="Healthy debt" />

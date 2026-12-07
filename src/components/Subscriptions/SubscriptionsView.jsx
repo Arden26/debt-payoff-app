@@ -137,7 +137,7 @@ export function SubscriptionsView() {
                         <div className="flex-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                             <span className="text-sm font-medium text-slate-800 truncate max-w-full">{item.name}</span>
-                            {urgent && <span className="badge badge-red text-xs whitespace-nowrap">Due soon</span>}
+                            {urgent && <span className="badge badge-red text-xs whitespace-nowrap">{days < 0 ? 'Overdue' : 'Due soon'}</span>}
                           </div>
                           <div className="text-xs text-slate-400">
                             {FREQ_LABELS[item.frequency]} ·{' '}

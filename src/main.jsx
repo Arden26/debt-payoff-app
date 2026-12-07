@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App.jsx';
+import { PageBoundary } from './components/ux/PageBoundary.jsx';
 import { applyTheme } from './hooks/useTheme.js';
 import './index.css';
 import './styles/native.css';
@@ -32,6 +33,8 @@ installNative();
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <App />
+    <PageBoundary>
+      <App />
+    </PageBoundary>
   </React.StrictMode>
 );

@@ -37,6 +37,7 @@ import { TideShell } from './tide/TideShell.jsx';
 import { PulseShell } from './pulse/PulseShell.jsx';
 import { Today as PulseToday, Budget as PulseBudget, DebtHero as PulseDebtHero } from './pulse/Pulse.jsx';
 import { Today as TideToday, Budget as TideBudget, DebtHero as TideDebtHero } from './tide/Tide.jsx';
+import { PageBoundary } from './components/ux/PageBoundary.jsx';
 
 // ─── Sign-in screen ───────────────────────────────────────────────────────────
 
@@ -248,7 +249,7 @@ function AuraApp({ page, navigate, quickAdd, setQuickAdd, views }) {
     <AuraShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)} tone={tone}>
       <SaveBanner />
       <WhatsNewOnUpdate page={page} />
-      <div key={page} className={`au-view au-view-${page}`}>{view}</div>
+      <div key={page} className={`au-view au-view-${page}`}><PageBoundary>{view}</PageBoundary></div>
       <PaycheckPrompt />
       {quickAdd && (
         <div className="au">
@@ -279,7 +280,7 @@ function TideApp({ page, navigate, quickAdd, setQuickAdd, views }) {
     <TideShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)} status={status}>
       <SaveBanner />
       <WhatsNewOnUpdate page={page} />
-      <div key={page} className={`td-view td-view-${page}`}>{view}</div>
+      <div key={page} className={`td-view td-view-${page}`}><PageBoundary>{view}</PageBoundary></div>
       <PaycheckPrompt />
       {quickAdd && (
         <div className="au">
@@ -307,7 +308,7 @@ function PulseApp({ page, navigate, quickAdd, setQuickAdd, views }) {
     <PulseShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)}>
       <SaveBanner />
       <WhatsNewOnUpdate page={page} />
-      <div key={page} className={`ps-view ps-view-${page}`}>{view}</div>
+      <div key={page} className={`ps-view ps-view-${page}`}><PageBoundary>{view}</PageBoundary></div>
       <PaycheckPrompt />
       {quickAdd && (
         <div className="au">
@@ -334,7 +335,7 @@ function EnvelopeApp({ page, navigate, quickAdd, setQuickAdd, views }) {
     <EnvelopeShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)}>
       <SaveBanner />
       <WhatsNewOnUpdate page={page} />
-      <div key={page} className={`ev-view ev-view-${page}`}>{view}</div>
+      <div key={page} className={`ev-view ev-view-${page}`}><PageBoundary>{view}</PageBoundary></div>
       <PaycheckPrompt />
       {quickAdd && (
         <div className="au">
