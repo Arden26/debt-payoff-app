@@ -64,8 +64,47 @@ export function WhatsNewDialog({ fresh, onClose }) {
   );
 }
 
+/** How much use comes first: a few taps or keys, or this long with the app on screen. */
+const USE_TAPS = 3;
+const USE_MS = 20_000;
+const QUIET_MS = 1_500; // and this long since the last tap, so it never lands mid-tap
+
 /**
- * Shows new updates once, after the app has loaded, as an iOS-style banner that slides down
+ * Calls `ready` once the person has used the app a little (USE_TAPS taps, or USE_MS on screen)
+ * and then paused for QUIET_MS, with no sheet open and the keyboard down. Returns a cleanup.
+ */
+function waitForUse(ready) {
+  let taps = 0;
+  let onScreen = 0;
+  let lastTap = Date.now();
+  let lastTick = Date.now();
+  const onTap = () => { taps += 1; lastTap = Date.now(); };
+  const busy = () =>
+    document.hidden ||
+    document.documentElement.classList.contains('kb-open') ||
+    document.querySelector('[role="dialog"], [aria-modal="true"]');
+  const tick = () => {
+    const now = Date.now();
+    if (!document.hidden) onScreen += now - lastTick;
+    lastTick = now;
+    if ((taps >= USE_TAPS || onScreen >= USE_MS) && now - lastTap >= QUIET_MS && !busy()) {
+      stop();
+      ready();
+    }
+  };
+  document.addEventListener('pointerdown', onTap, true);
+  document.addEventListener('keydown', onTap, true);
+  const timer = setInterval(tick, 500);
+  function stop() {
+    clearInterval(timer);
+    document.removeEventListener('pointerdown', onTap, true);
+    document.removeEventListener('keydown', onTap, true);
+  }
+  return stop;
+}
+
+/**
+ * Shows new updates once, after the person has used the app for a bit, as an iOS-style banner that slides down
  * from the top (see WhatsNewBanner). The last update seen is kept in the synced settings, so
  * reading it on one device marks it read on the others too.
  * Brand-new accounts don't get the history; people with existing data see the latest update.
@@ -90,12 +129,13 @@ export function WhatsNewOnUpdate() {
     }
   }, [synced, lastSeen, hasData, dispatch]);
 
-  // Let the page settle first, like a notification arriving just after an app opens.
+  // Wait until the person has been using the app for a bit, then arrive in a quiet moment, so
+  // it catches the eye instead of being swiped past on the way in.
+  const pending = synced && !closed && fresh.length > 0;
   useEffect(() => {
-    if (!synced) return undefined;
-    const t = setTimeout(() => setReady(true), 900);
-    return () => clearTimeout(t);
-  }, [synced]);
+    if (!pending || ready) return undefined;
+    return waitForUse(() => setReady(true));
+  }, [pending, ready]);
 
   if (history) return <WhatsNewDialog fresh={[]} onClose={() => setHistory(false)} />;
   if (!synced || !ready || closed || !fresh.length) return null;
