@@ -56,13 +56,29 @@ const HAPTIC_TARGETS = [
  * keyboard's height as --kb so sheets can sit on top of it, flag html.kb-open so fixed tab bars
  * get out of the way, and bring the focused field into view.
  */
+function stopContactAutofill() {
+  // iOS offers "AutoFill Contact" on anything that looks like a name field. Nothing here is a
+  // contact form, so switch autofill off for text fields (login fields keep it) just before focus.
+  const fix = (e) => {
+    const el = e.target instanceof Element ? e.target.closest('input, textarea') : null;
+    if (!el || el.hasAttribute('autocomplete') || !isTextField(el)) return;
+    if (el.tagName === 'INPUT' && !['text', 'search', ''].includes(el.getAttribute('type') || '')) return;
+    el.setAttribute('autocomplete', 'off');
+  };
+  document.addEventListener('pointerdown', fix, true);
+  document.addEventListener('focusin', fix, true);
+}
+
 function watchKeyboard() {
+  stopContactAutofill();
   const vv = window.visualViewport;
   const root = document.documentElement;
   if (vv) {
     const update = () => {
       const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
       root.style.setProperty('--kb', `${kb}px`);
+      root.style.setProperty('--vvt', `${Math.round(vv.offsetTop)}px`);
+      root.style.setProperty('--vvh', `${Math.round(vv.height)}px`);
       root.classList.toggle('kb-open', kb > 120 && isTextField(document.activeElement));
     };
     vv.addEventListener('resize', update);

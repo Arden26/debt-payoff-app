@@ -267,9 +267,16 @@ export function AddSheet({ preset, onClose, onSaved, savedText = 'Saved' }) {
                 value={flow.name}
                 onChange={(e) => flow.changeName(e.target.value)}
                 placeholder={flow.type === 'income' ? 'Where from? e.g. Paycheck' : 'What was it? e.g. Groceries'}
-                aria-label="Name"
+                aria-label="Description"
+                name="txn-description"
                 maxLength={60}
                 enterKeyHint="done"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="sentences"
+                spellCheck={false}
+                data-form-type="other"
+                data-lpignore="true"
               />
             </label>
             {flow.suggestion && (
