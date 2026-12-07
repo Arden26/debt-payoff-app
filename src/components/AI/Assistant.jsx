@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Sparkles, X, ArrowUp, Check, Plus, Loader2 } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
+import { useAuth } from '../../hooks/useAuth.jsx';
 import { useAI, aiErrorMessage } from '../../hooks/useAI.js';
 import { useSwipeToClose, haptic } from '../../lib/native.js';
 import { showUndo } from '../../lib/undo.js';
@@ -30,8 +31,12 @@ const useOpen = () => useSyncExternalStore((l) => { listeners.add(l); return () 
 // The conversation stays while the app is open (not saved or synced).
 let kept = [];
 
+/** Only the owner, and people the owner gave access in the admin panel (the server checks too). */
+export const useAssistantAllowed = () => Boolean(useAuth().account?.ai);
+
 /** The ✦ button each style puts in its header. */
 export function AskButton({ className, size = 18, label = false }) {
+  if (!useAssistantAllowed()) return null;
   return (
     <button type="button" className={className} onClick={() => { haptic(); openAssistant(); }} aria-label="Ask the assistant" title="Ask the assistant">
       <Sparkles size={size} />{label && <span>Ask</span>}
@@ -41,7 +46,8 @@ export function AskButton({ className, size = 18, label = false }) {
 
 export function Assistant({ page }) {
   const isOpen = useOpen();
-  if (!isOpen) return null;
+  const allowed = useAssistantAllowed();
+  if (!isOpen || !allowed) return null;
   return <div className="au"><AssistantSheet page={page} onClose={closeAssistant} /></div>;
 }
 

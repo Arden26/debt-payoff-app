@@ -5,9 +5,10 @@
  * POST /api/admin { action: 'invite' | 'uninvite', email }
  * POST /api/admin { action: 'feedback_status', id, status: 'new' | 'read' | 'done' }
  * POST /api/admin { action: 'feedback_delete', id }
+ * POST /api/admin { action: 'ai_grant' | 'ai_revoke', email }  (who may use the AI assistant)
  */
 import { normalizeEmail, validEmail } from '../../server/auth.js';
-import { isOwner, adminOverview, setFeedbackStatus, deleteFeedback } from '../../server/usage.js';
+import { isOwner, adminOverview, setFeedbackStatus, deleteFeedback, grantAi, revokeAi } from '../../server/usage.js';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -33,6 +34,9 @@ export async function onRequest({ request, env, data }) {
 
   const email = normalizeEmail(body?.email);
   if (!validEmail(email)) return json({ error: 'bad_email' }, 400);
+
+  if (body.action === 'ai_grant') { await grantAi(db, email); return json({ ok: true }); }
+  if (body.action === 'ai_revoke') { await revokeAi(db, email); return json({ ok: true }); }
 
   if (body.action === 'invite') {
     const exists = await db.prepare('SELECT 1 AS x FROM users WHERE email = ?1').bind(email).first();

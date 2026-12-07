@@ -113,7 +113,7 @@ export const SCENARIOS = {
   }),
 };
 
-export const ACCOUNT = { sessionId: 'e2e-session', email: 'tester@example.com', username: 'tester', admin: false, plaid: false };
+export const ACCOUNT = { sessionId: 'e2e-session', email: 'tester@example.com', username: 'tester', admin: false, plaid: false, ai: true };
 
 /**
  * Mock every /api call. `data` is what /api/load returns. Saves land in `saves` and become the
@@ -149,10 +149,10 @@ export async function mockApi(page, data, { account = ACCOUNT, ai } = {}) {
 }
 
 /** Open the app signed in with a data set, a style and a colour mode. */
-export async function openApp(page, { scenario = 'full', data, style = 'aura', mode = 'light', route = '', ai } = {}) {
+export async function openApp(page, { scenario = 'full', data, style = 'aura', mode = 'light', route = '', ai, account } = {}) {
   const payload = data ?? SCENARIOS[scenario]();
   await page.clock.install({ time: NOW }); // starts at NOW and keeps running
-  const saves = await mockApi(page, payload, { ai });
+  const saves = await mockApi(page, payload, { ai, ...(account ? { account } : {}) });
   await page.addInitScript(([s, m]) => {
     if (sessionStorage.getItem('e2e-init')) return; // keep what the test changed across reloads
     sessionStorage.setItem('e2e-init', '1');

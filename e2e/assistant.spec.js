@@ -2,7 +2,7 @@
  * The assistant: opens from every style's header, answers the quick questions from the app's own
  * numbers (no AI), and saves what the AI suggests only when you tap Add, with Undo.
  */
-import { test, expect, openApp, STYLES, SCENARIOS } from './fixtures.js';
+import { test, expect, openApp, STYLES, SCENARIOS, ACCOUNT } from './fixtures.js';
 
 const waitForSave = (saves, pred) => expect.poll(() => saves.some(pred), { timeout: 10_000 }).toBe(true);
 const lastSave = (saves) => saves[saves.length - 1];
@@ -108,3 +108,12 @@ test('says why when the AI is unavailable, and keeps working', async ({ page, er
   await expect(sheet.locator('.as-msg.is-bot').last()).toContainText('Nothing logged');
   expect(errors).toEqual([]);
 });
+
+for (const style of STYLES) {
+  test(`${style}: hidden for accounts without assistant access`, async ({ page, errors }) => {
+    await openApp(page, { style, account: { ...ACCOUNT, ai: false } });
+    await expect(page.getByRole('button', { name: 'Add transaction' }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Ask the assistant' })).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+}

@@ -7,16 +7,6 @@
  */
 export const CHANGELOG = [
   {
-    id: '2026-12-07-assistant',
-    date: '2026-12-07',
-    title: 'Ask the assistant',
-    items: [
-      'Tap ✦ at the top of any page to ask about your money: what you can spend, what’s due, when you’ll be debt-free, or anything else.',
-      'Tell it about a debt, bill, subscription or purchase and it fills in the details for you. Nothing is saved until you tap Add, and Undo takes it back.',
-      'The quick questions are answered by the app itself, even offline. Typed questions use the same AI as the coach.',
-    ],
-  },
-  {
     id: '2026-12-07-smoother',
     date: '2026-12-07',
     title: 'Smoother everyday use',

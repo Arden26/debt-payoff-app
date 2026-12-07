@@ -155,3 +155,27 @@ withDb('admin panel API', () => {
     expect((await api('/api/admin', owner.cookie)).body.invites.map((i) => i.email)).toEqual(['next@example.com']);
   });
 });
+
+withDb('AI assistant access', () => {
+  const me = async (cookie) => {
+    const request = new Request(`${ORIGIN}/api/auth/me`, { headers: { Cookie: cookie, Origin: ORIGIN } });
+    return (await (await authRoute({ request, env, params: { action: 'me' } })).json()).account;
+  };
+
+  it('is the owner’s only, until the owner adds someone’s email', async () => {
+    const { owner, friend } = await ownerAndFriend();
+    expect(owner.body.account.ai).toBe(true);
+    expect(friend.body.account.ai).toBe(false);
+    expect((await me(friend.cookie)).ai).toBe(false);
+
+    // Only the owner can grant it.
+    expect((await api('/api/admin', friend.cookie, { action: 'ai_grant', email: 'friend@example.com' })).status).toBe(403);
+    expect((await api('/api/admin', owner.cookie, { action: 'ai_grant', email: 'Friend@Example.com ' })).status).toBe(200);
+    expect((await me(friend.cookie)).ai).toBe(true);
+    expect((await api('/api/admin', owner.cookie)).body.aiAccess.map((a) => a.email)).toEqual(['friend@example.com']);
+
+    await api('/api/admin', owner.cookie, { action: 'ai_revoke', email: 'friend@example.com' });
+    expect((await me(friend.cookie)).ai).toBe(false);
+    expect((await api('/api/admin', owner.cookie)).body.aiAccess).toEqual([]);
+  });
+});

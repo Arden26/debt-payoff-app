@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ChevronLeft, Loader2, RefreshCw, UserPlus, X, Check, Trash2, Eye, ShieldCheck, Inbox,
+  ChevronLeft, Loader2, RefreshCw, UserPlus, X, Check, Trash2, Eye, ShieldCheck, Inbox, Sparkles,
 } from 'lucide-react';
 import { PageHeader, StatTile } from '../ui/layout.jsx';
 import { FEEDBACK_KINDS } from '../Feedback/FeedbackSheet.jsx';
@@ -294,6 +294,8 @@ function People({ data, post }) {
         )}
       </section>
 
+      <AiAccess data={data} post={post} />
+
       <section className="space-y-3">
         <h2 className="eyebrow !font-mono px-1">{accounts.length} account{accounts.length === 1 ? '' : 's'}</h2>
         <ul className="card divide-y divide-border overflow-hidden">
@@ -321,6 +323,62 @@ function People({ data, post }) {
         </ul>
       </section>
     </div>
+  );
+}
+
+/** Who may use the AI assistant: you always; anyone else only once you add their email here. */
+function AiAccess({ data, post }) {
+  const [email, setEmail] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const list = data.aiAccess ?? [];
+
+  async function grant(e) {
+    e.preventDefault();
+    if (!email.trim()) return;
+    setBusy(true);
+    const err = await post({ action: 'ai_grant', email: email.trim() });
+    setBusy(false);
+    if (err) setError(err === 'bad_email' ? 'Enter a valid email.' : 'Couldn’t save. Try again.');
+    else { setEmail(''); setError(''); haptic(); }
+  }
+
+  return (
+    <section className="card p-4 space-y-3">
+      <div>
+        <div className="text-sm font-semibold text-foreground flex items-center gap-1.5"><Sparkles className="w-4 h-4 text-primary" /> AI assistant</div>
+        <p className="text-xs text-muted-foreground mt-0.5">Only you have the assistant. Add someone’s email to give it to them too; they see it the next time they open the app.</p>
+      </div>
+      <form onSubmit={grant} className="flex gap-2">
+        <input
+          type="email"
+          className="input flex-1 min-w-0"
+          placeholder="name@example.com"
+          aria-label="Email to give the assistant to"
+          autoCapitalize="none"
+          autoCorrect="off"
+          value={email}
+          onChange={(e) => { setEmail(e.target.value); setError(''); }}
+        />
+        <button type="submit" disabled={busy || !email.trim()} className="btn-primary text-sm flex items-center gap-1.5 shrink-0">
+          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Give access
+        </button>
+      </form>
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+      {list.length > 0 && (
+        <ul className="space-y-1.5">
+          {list.map((i) => (
+            <li key={i.email} className="flex items-center gap-2 rounded-lg bg-muted/50 pl-3 pr-1 py-1">
+              <span className="text-sm text-foreground truncate flex-1">{i.email}</span>
+              <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">Added {ago(i.created_at)}</span>
+              <button onClick={() => post({ action: 'ai_revoke', email: i.email })} aria-label={`Remove assistant access for ${i.email}`} className="w-10 h-10 flex items-center justify-center text-muted-foreground hover:text-destructive">
+                <X className="w-4 h-4" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
