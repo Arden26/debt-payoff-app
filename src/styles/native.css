@@ -80,11 +80,20 @@ html.kb-open :is(.app-bottomnav, .au-top, .td-dock, .ps-dock, .ev-rail-wrap) {
   pointer-events: none;
 }
 /* Bottom sheets ride on top of the keyboard instead of hiding behind it. */
-html.kb-open :is(.ad-scrim, .mr-scrim, .au-more-scrim, .ev-limit-scrim, .sheet-scrim) { padding-bottom: var(--kb, 0px); }
-html.kb-open .ad-sheet { max-height: calc(100dvh - var(--kb, 0px) - 12px); }
+html.kb-open :is(.ad-scrim, .mr-scrim, .au-more-scrim, .ev-limit-scrim, .sheet-scrim) { padding-bottom: 0; }
+/* iOS slides the visual viewport instead of resizing the page, so pin each scrim to the part of
+   the screen you can actually see (--vvt = how far it slid, --vvh = its height). Without this a
+   tall sheet gets pushed up and clipped at the top. */
+@media (pointer: coarse) {
+  html.kb-open :is(.ad-scrim, .mr-scrim, .au-more-scrim, .ev-limit-scrim, .sheet-scrim) {
+    top: var(--vvt, 0px); bottom: auto; height: var(--vvh, 100dvh); inset-inline: 0;
+  }
+}
+html.kb-open .ad-sheet { max-height: calc(var(--vvh, 100dvh) - 12px); }
 
 /* ── Shared bottom sheet (Shared/Modal) ───────────────────────────────────────────────────── */
 .sheet-panel { max-height: calc(92dvh - var(--kb, 0px)); }
+html.kb-open .sheet-panel { max-height: calc(var(--vvh, 100dvh) - 12px); }
 .sheet-grab { display: none; }
 @media (max-width: 639px) {
   .sheet-panel {
