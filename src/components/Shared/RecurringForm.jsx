@@ -63,20 +63,20 @@ export function RecurringForm({ initialValues, onSave, onCancel }) {
 
       <div className="grid grid-cols-2 gap-3">
         <div className="col-span-2">
-          <label className="label">Name</label>
-          <input className={`input ${errors.name ? 'border-red-400' : ''}`} placeholder="Netflix, Rent, Salary…" value={values.name} onChange={set('name')} autoFocus />
+          <label className="label" htmlFor="rec-name">Name</label>
+          <input id="rec-name" className={`input ${errors.name ? 'border-red-400' : ''}`} placeholder="Netflix, Rent, Salary…" value={values.name} onChange={set('name')} autoFocus />
           {errors.name && <p className="text-xs text-red-500 mt-0.5">{errors.name}</p>}
         </div>
 
         <div>
-          <label className="label">Amount ($)</label>
-          <input className={`input ${errors.amount ? 'border-red-400' : ''}`} type="number" min="0" step="0.01" value={values.amount} onChange={set('amount')} />
+          <label className="label" htmlFor="rec-amount">Amount ($)</label>
+          <input id="rec-amount" className={`input ${errors.amount ? 'border-red-400' : ''}`} type="number" inputMode="decimal" min="0" step="0.01" value={values.amount} onChange={set('amount')} />
           {errors.amount && <p className="text-xs text-red-500 mt-0.5">{errors.amount}</p>}
         </div>
 
         <div>
-          <label className="label">Frequency</label>
-          <select className="input" value={values.frequency} onChange={set('frequency')}>
+          <label className="label" htmlFor="rec-frequency">Frequency</label>
+          <select id="rec-frequency" className="input" value={values.frequency} onChange={set('frequency')}>
             {Object.entries(FREQ_LABELS).map(([v, l]) => (
               <option key={v} value={v}>{l}</option>
             ))}
@@ -84,8 +84,8 @@ export function RecurringForm({ initialValues, onSave, onCancel }) {
         </div>
 
         <div className="col-span-2">
-          <label className="label">Next Due / Pay Date</label>
-          <input className={`input ${errors.nextDate ? 'border-red-400' : ''}`} type="date" value={values.nextDate} onChange={set('nextDate')} />
+          <label className="label" htmlFor="rec-next-due-pay-date">Next Due / Pay Date</label>
+          <input id="rec-next-due-pay-date" className={`input ${errors.nextDate ? 'border-red-400' : ''}`} type="date" value={values.nextDate} onChange={set('nextDate')} />
         </div>
 
         {values.type === 'income' && (
@@ -103,6 +103,7 @@ export function RecurringForm({ initialValues, onSave, onCancel }) {
               <button
                 key={c.name}
                 type="button"
+                aria-pressed={values.category === c.name}
                 onClick={() => setValues((v) => ({ ...v, category: c.name }))}
                 className={`flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-medium border transition-all ${
                   values.category === c.name ? 'border-transparent text-white' : 'border-slate-200 text-slate-600 bg-card'

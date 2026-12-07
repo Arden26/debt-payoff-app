@@ -74,25 +74,25 @@ export function SavingsGoalForm({ initialValues, onSave, onCancel }) {
 
       <div className="grid grid-cols-2 gap-3">
         <div className="col-span-2">
-          <label className="label">Goal Name</label>
-          <input className={`input ${errors.name ? 'border-red-400' : ''}`} placeholder="Emergency Fund, New Car…" value={values.name} onChange={set('name')} autoFocus />
+          <label className="label" htmlFor="goal-goal-name">Goal Name</label>
+          <input id="goal-goal-name" className={`input ${errors.name ? 'border-red-400' : ''}`} placeholder="Emergency Fund, New Car…" value={values.name} onChange={set('name')} autoFocus />
           {errors.name && <p className="text-xs text-red-500 mt-0.5">{errors.name}</p>}
         </div>
 
         <div>
-          <label className="label">Target ($)</label>
-          <input className={`input ${errors.targetAmount ? 'border-red-400' : ''}`} type="number" min="0" step="100" value={values.targetAmount} onChange={set('targetAmount')} />
+          <label className="label" htmlFor="goal-target">Target ($)</label>
+          <input id="goal-target" className={`input ${errors.targetAmount ? 'border-red-400' : ''}`} type="number" inputMode="decimal" min="0" step="100" value={values.targetAmount} onChange={set('targetAmount')} />
           {errors.targetAmount && <p className="text-xs text-red-500 mt-0.5">{errors.targetAmount}</p>}
         </div>
 
         <div>
-          <label className="label">Already Saved ($)</label>
-          <input className="input" type="number" min="0" step="0.01" value={values.currentAmount} onChange={set('currentAmount')} />
+          <label className="label" htmlFor="goal-already-saved">Already Saved ($)</label>
+          <input id="goal-already-saved" className="input" type="number" inputMode="decimal" min="0" step="0.01" value={values.currentAmount} onChange={set('currentAmount')} />
         </div>
 
         <div className="col-span-2">
-          <label className="label">Target Date</label>
-          <input className={`input ${errors.deadline ? 'border-red-400' : ''}`} type="date" value={values.deadline} onChange={set('deadline')} />
+          <label className="label" htmlFor="goal-target-date">Target Date</label>
+          <input id="goal-target-date" className={`input ${errors.deadline ? 'border-red-400' : ''}`} type="date" value={values.deadline} onChange={set('deadline')} />
         </div>
       </div>
 

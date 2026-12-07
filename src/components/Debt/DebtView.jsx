@@ -221,7 +221,7 @@ function DebtPaymentForm({ debt, onSave, onCancel }) {
 
       {/* Quick amount buttons */}
       <div>
-        <label className="label">Payment Amount ($)</label>
+        <label className="label" htmlFor="pay-amount">Payment Amount ($)</label>
         <div className="flex gap-2 mb-2">
           {[debt.minPayment, debt.minPayment * 2, balance].filter(Boolean).map((v, i) => (
             <button
@@ -236,8 +236,10 @@ function DebtPaymentForm({ debt, onSave, onCancel }) {
           ))}
         </div>
         <input
+          id="pay-amount"
           className={`input ${error ? 'border-red-400' : ''}`}
           type="number"
+          inputMode="decimal"
           min="0.01"
           max={balance}
           step="0.01"
@@ -250,13 +252,13 @@ function DebtPaymentForm({ debt, onSave, onCancel }) {
       </div>
 
       <div>
-        <label className="label">Payment Date</label>
-        <input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <label className="label" htmlFor="pay-payment-date">Payment Date</label>
+        <input id="pay-payment-date" className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       </div>
 
       <div>
-        <label className="label">Notes (optional)</label>
-        <input className="input" placeholder="e.g. March payment, extra principal…" value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <label className="label" htmlFor="pay-notes-optional">Notes (optional)</label>
+        <input id="pay-notes-optional" className="input" placeholder="e.g. March payment, extra principal…" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
 
       <div className="flex gap-2 pt-1">

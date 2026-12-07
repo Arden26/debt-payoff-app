@@ -75,6 +75,7 @@ export function ReminderSettings({ inline = false }) {
             disabled={requesting}
             role="switch"
             aria-checked={enabled}
+            aria-label="Payment reminders"
             className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 disabled:opacity-40 ${
               enabled ? 'bg-blue-600' : 'bg-slate-200'
             }`}
@@ -127,6 +128,7 @@ export function ReminderSettings({ inline = false }) {
             </div>
             <input
               type="range"
+              aria-label="Days before a payment to remind me"
               min="1"
               max="14"
               step="1"

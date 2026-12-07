@@ -271,6 +271,9 @@ export function AddSheet({ preset, onClose, onSaved, savedText = 'Saved' }) {
                 name="txn-description"
                 maxLength={60}
                 enterKeyHint="done"
+                // "done" on the iPhone keyboard puts the keyboard away so the keypad and
+                // the Add button are back in view.
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
                 autoComplete="off"
                 autoCorrect="off"
                 autoCapitalize="sentences"

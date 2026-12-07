@@ -106,8 +106,8 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false })
       <div className="grid grid-cols-2 gap-2">
         {/* Name */}
         <div className="col-span-2">
-          <label className="label">Debt Name</label>
-          <input
+          <label className="label" htmlFor="debt-debt-name">Debt Name</label>
+          <input id="debt-debt-name"
             className={`input ${errors.name ? 'border-red-400 focus:ring-red-400' : ''}`}
             placeholder="Chase Sapphire, Student Loan…"
             value={values.name}
@@ -119,10 +119,11 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false })
 
         {/* Balance */}
         <div>
-          <label className="label">Balance ($)</label>
-          <input
+          <label className="label" htmlFor="debt-balance">Balance ($)</label>
+          <input id="debt-balance"
             className={`input ${errors.balance ? 'border-red-400' : ''}`}
             type="number"
+            inputMode="decimal"
             min="0"
             step="0.01"
             placeholder="2000"
@@ -136,10 +137,11 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false })
 
         {/* APR */}
         <div>
-          <label className="label">APR (%)</label>
-          <input
+          <label className="label" htmlFor="debt-apr">APR (%)</label>
+          <input id="debt-apr"
             className={`input ${errors.apr ? 'border-red-400' : ''}`}
             type="number"
+            inputMode="decimal"
             min="0"
             max="100"
             step="0.01"
@@ -189,10 +191,11 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false })
         {promo && (
           <>
             <div>
-              <label className="label">Promo APR (%)</label>
-              <input
+              <label className="label" htmlFor="debt-promo-apr">Promo APR (%)</label>
+              <input id="debt-promo-apr"
                 className={`input ${errors.promoApr ? 'border-red-400' : ''}`}
                 type="number"
+                inputMode="decimal"
                 min="0"
                 max="100"
                 step="0.01"
@@ -203,8 +206,8 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false })
               {errors.promoApr && <p className="text-xs text-red-500 mt-0.5">{errors.promoApr}</p>}
             </div>
             <div>
-              <label className="label">Promo ends on</label>
-              <input
+              <label className="label" htmlFor="debt-promo-ends-on">Promo ends on</label>
+              <input id="debt-promo-ends-on"
                 className={`input ${errors.promoEnd ? 'border-red-400' : ''}`}
                 type="date"
                 value={values.promoEnd}
@@ -220,10 +223,11 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false })
 
         {/* Min Payment */}
         <div className="col-span-2">
-          <label className="label">Minimum Monthly Payment ($)</label>
-          <input
+          <label className="label" htmlFor="debt-minimum-monthly-payment">Minimum Monthly Payment ($)</label>
+          <input id="debt-minimum-monthly-payment"
             className={`input ${errors.minPayment ? 'border-red-400' : ''}`}
             type="number"
+            inputMode="decimal"
             min="0"
             step="0.01"
             placeholder="50"
@@ -242,10 +246,11 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false })
 
         {/* Due day (optional) — lets this debt get a payment reminder like bills do */}
         <div className="col-span-2">
-          <label className="label">Payment Due Day (optional)</label>
-          <input
+          <label className="label" htmlFor="debt-payment-due-day-optional">Payment Due Day (optional)</label>
+          <input id="debt-payment-due-day-optional"
             className={`input ${errors.dueDay ? 'border-red-400' : ''}`}
             type="number"
+            inputMode="numeric"
             min="1"
             max="31"
             placeholder="e.g. 15"

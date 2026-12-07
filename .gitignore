@@ -9,3 +9,5 @@ migrate-to-supabase.mjs
 
 # Local Cloudflare dev state (simulated D1 etc.)
 .wrangler/
+test-results/
+playwright-report/

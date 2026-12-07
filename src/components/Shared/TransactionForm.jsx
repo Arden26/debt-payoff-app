@@ -101,20 +101,20 @@ export function TransactionForm({ initialValues, onSave, onCancel }) {
 
       <div className="grid grid-cols-2 gap-3">
         <div className="col-span-2">
-          <label className="label">Description</label>
-          <input className={`input ${errors.name ? 'border-red-400' : ''}`} placeholder="Coffee, Rent, Paycheck…" value={values.name} onChange={set('name')} autoFocus />
+          <label className="label" htmlFor="txn-description">Description</label>
+          <input id="txn-description" className={`input ${errors.name ? 'border-red-400' : ''}`} placeholder="Coffee, Rent, Paycheck…" value={values.name} onChange={set('name')} autoFocus={!initialValues?.id} />
           {errors.name && <p className="text-xs text-red-500 mt-0.5">{errors.name}</p>}
         </div>
 
         <div>
-          <label className="label">Amount ($)</label>
-          <input className={`input ${errors.amount ? 'border-red-400' : ''}`} type="number" min="0" step="0.01" placeholder="0.00" value={values.amount} onChange={set('amount')} />
+          <label className="label" htmlFor="txn-amount">Amount ($)</label>
+          <input id="txn-amount" className={`input ${errors.amount ? 'border-red-400' : ''}`} type="number" inputMode="decimal" min="0" step="0.01" placeholder="0.00" value={values.amount} onChange={set('amount')} />
           {errors.amount && <p className="text-xs text-red-500 mt-0.5">{errors.amount}</p>}
         </div>
 
         <div>
-          <label className="label">Date</label>
-          <input className={`input ${errors.date ? 'border-red-400' : ''}`} type="date" value={values.date} onChange={set('date')} />
+          <label className="label" htmlFor="txn-date">Date</label>
+          <input id="txn-date" className={`input ${errors.date ? 'border-red-400' : ''}`} type="date" value={values.date} onChange={set('date')} />
         </div>
 
         {values.type === 'income' && (
@@ -150,6 +150,7 @@ export function TransactionForm({ initialValues, onSave, onCancel }) {
               <button
                 key={c.name}
                 type="button"
+                aria-pressed={values.category === c.name}
                 onClick={() => { categoryTouched.current = true; setValues((v) => ({ ...v, category: c.name })); }}
                 className={`flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-medium border transition-all ${
                   values.category === c.name
@@ -166,8 +167,8 @@ export function TransactionForm({ initialValues, onSave, onCancel }) {
 
         {isDebt && debts.length > 0 && (
           <div className="col-span-2">
-            <label className="label">Which debt?</label>
-            <select className="input" value={debtChoice} onChange={(e) => setValues((v) => ({ ...v, debtId: e.target.value }))}>
+            <label className="label" htmlFor="txn-which-debt">Which debt?</label>
+            <select id="txn-which-debt" className="input" value={debtChoice} onChange={(e) => setValues((v) => ({ ...v, debtId: e.target.value }))}>
               <option value="">Not linked to a debt</option>
               {debts.map((d) => (
                 <option key={d.id} value={d.id}>{d.name}</option>
@@ -184,8 +185,8 @@ export function TransactionForm({ initialValues, onSave, onCancel }) {
         )}
 
         <div className="col-span-2">
-          <label className="label">Notes (optional)</label>
-          <input className="input" placeholder="Add a note…" value={values.notes} onChange={set('notes')} />
+          <label className="label" htmlFor="txn-notes-optional">Notes (optional)</label>
+          <input id="txn-notes-optional" className="input" placeholder="Add a note…" value={values.notes} onChange={set('notes')} />
         </div>
       </div>
 
