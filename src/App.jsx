@@ -255,7 +255,7 @@ function AuraApp({ page, navigate, quickAdd, setQuickAdd, views }) {
   return (
     <AuraShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)} tone={tone}>
       <SaveBanner />
-      <WhatsNewOnUpdate page={page} />
+      <WhatsNewOnUpdate />
       <div key={page} className={`au-view au-view-${page}`}><PageBoundary>{view}</PageBoundary></div>
       <PaycheckPrompt />
       {quickAdd && (
@@ -286,7 +286,7 @@ function TideApp({ page, navigate, quickAdd, setQuickAdd, views }) {
   return (
     <TideShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)} status={status}>
       <SaveBanner />
-      <WhatsNewOnUpdate page={page} />
+      <WhatsNewOnUpdate />
       <div key={page} className={`td-view td-view-${page}`}><PageBoundary>{view}</PageBoundary></div>
       <PaycheckPrompt />
       {quickAdd && (
@@ -314,7 +314,7 @@ function PulseApp({ page, navigate, quickAdd, setQuickAdd, views }) {
   return (
     <PulseShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)}>
       <SaveBanner />
-      <WhatsNewOnUpdate page={page} />
+      <WhatsNewOnUpdate />
       <div key={page} className={`ps-view ps-view-${page}`}><PageBoundary>{view}</PageBoundary></div>
       <PaycheckPrompt />
       {quickAdd && (
@@ -341,7 +341,7 @@ function EnvelopeApp({ page, navigate, quickAdd, setQuickAdd, views }) {
   return (
     <EnvelopeShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)}>
       <SaveBanner />
-      <WhatsNewOnUpdate page={page} />
+      <WhatsNewOnUpdate />
       <div key={page} className={`ev-view ev-view-${page}`}><PageBoundary>{view}</PageBoundary></div>
       <PaycheckPrompt />
       {quickAdd && (

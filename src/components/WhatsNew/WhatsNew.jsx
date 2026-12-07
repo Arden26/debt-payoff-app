@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Sparkles, ChevronDown } from 'lucide-react';
+import { WhatsNewBanner } from './WhatsNewBanner.jsx';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { Modal } from '../Shared/Modal.jsx';
 import { CHANGELOG, LATEST_RELEASE, unseenReleases } from '../../data/changelog.js';
@@ -64,16 +65,18 @@ export function WhatsNewDialog({ fresh, onClose }) {
 }
 
 /**
- * Shows new updates once, after the app has loaded. The last update seen is kept in the
- * synced settings, so reading it on one device marks it read on the others too.
+ * Shows new updates once, after the app has loaded, as an iOS-style banner that slides down
+ * from the top (see WhatsNewBanner). The last update seen is kept in the synced settings, so
+ * reading it on one device marks it read on the others too.
  * Brand-new accounts don't get the history; people with existing data see the latest update.
  */
-export function WhatsNewOnUpdate({ page }) {
+export function WhatsNewOnUpdate() {
   const { state, dispatch, synced } = useFinance();
   const lastSeen = state.settings.lastSeenRelease;
   const hasData = state.transactions.length > 0 || state.debts.length > 0 || state.savingsGoals.length > 0;
   const [closed, setClosed] = useState(false);
-  const [opened, setOpened] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [history, setHistory] = useState(false);
 
   const fresh = useMemo(
     () => (lastSeen ? unseenReleases(lastSeen) : hasData ? [CHANGELOG[0]] : []),
@@ -87,27 +90,27 @@ export function WhatsNewOnUpdate({ page }) {
     }
   }, [synced, lastSeen, hasData, dispatch]);
 
-  if (!synced || closed || !fresh.length) return null;
+  // Let the page settle first, like a notification arriving just after an app opens.
+  useEffect(() => {
+    if (!synced) return undefined;
+    const t = setTimeout(() => setReady(true), 900);
+    return () => clearTimeout(t);
+  }, [synced]);
+
+  if (history) return <WhatsNewDialog fresh={[]} onClose={() => setHistory(false)} />;
+  if (!synced || !ready || closed || !fresh.length) return null;
   const markSeen = () => {
     setClosed(true);
     dispatch({ type: 'UPDATE_SETTINGS', payload: { lastSeenRelease: LATEST_RELEASE } });
   };
-
-  // Someone who has used the app before gets a small note on Today, not a sheet over their money.
-  // The full sheet opens from it, and it is the only way in for the very first time too.
-  const firstTime = !lastSeen;
-  if (opened || firstTime) return <WhatsNewDialog fresh={fresh} onClose={markSeen} />;
-  if (page !== 'dashboard') return null;
   return (
-    <div className="ux-new">
-      <button type="button" className="ux-new-open" onClick={() => setOpened(true)}>
-        <Sparkles size={15} aria-hidden="true" /><span><b>New:</b> {fresh[0].title}</span>
-      </button>
-      <button type="button" className="ux-new-x" onClick={markSeen} aria-label="Dismiss">×</button>
-    </div>
+    <WhatsNewBanner
+      fresh={fresh}
+      onDone={markSeen}
+      onHistory={() => { markSeen(); setHistory(true); }}
+    />
   );
 }
-
 
 /** Settings row that opens the full update history. */
 export function WhatsNewButton() {
