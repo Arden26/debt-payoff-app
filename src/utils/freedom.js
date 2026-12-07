@@ -120,7 +120,7 @@ export function billsBetween(state, from, to) {
     let d = r.nextDate;
     // Not marked paid and already past: due now (once, however many periods it's behind).
     if (d < from) {
-      out.push({ id: `${r.id}-${d}`, date: from, name: r.name, amount: num(r.amount), kind, late: true, recurringId: r.id, debtId: r.debtId });
+      out.push({ id: `${r.id}-${d}`, date: from, dueDate: d, name: r.name, amount: num(r.amount), kind, late: true, recurringId: r.id, debtId: r.debtId });
       for (let i = 0; i < 400 && d < from; i++) d = nextOccurrence({ ...r, nextDate: d });
     }
     for (let i = 0; i < 120 && d <= to; i++) {

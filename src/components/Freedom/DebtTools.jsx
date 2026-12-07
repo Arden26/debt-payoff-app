@@ -93,7 +93,7 @@ export function LowerRateCard({ className }) {
   return (
     <section className={cn('card p-4 md:p-5 min-w-0 space-y-3', className)}>
       <CardHead eyebrow="Worth a phone call" title="Lower your rate" />
-      <ul className="grid gap-3 lg:grid-cols-2 items-start">
+      <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2 items-start">
         {lowerRate.debts.map((d) => (
           <li key={d.id} className="rounded-xl border border-border px-3 py-3 space-y-2">
             <div className="min-w-0">
