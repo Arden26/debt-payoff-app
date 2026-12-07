@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Sparkles, X, ArrowUp, Check, Plus, Loader2 } from 'lucide-react';
+import { Sparkles, X, ArrowUp, Check, Plus, Loader2, ImagePlus } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { useAuth } from '../../hooks/useAuth.jsx';
 import { useAI, aiErrorMessage } from '../../hooks/useAI.js';
 import { useSwipeToClose, haptic } from '../../lib/native.js';
 import { showUndo } from '../../lib/undo.js';
 import { track } from '../../lib/usage.js';
+import { shrinkPhoto, MAX_PHOTOS } from '../../lib/photos.js';
 import {
   buildAssistantFacts, QUICK_QUESTIONS, matchQuick, localAnswer, prepareProposal,
 } from '../../utils/assistant.js';
@@ -16,7 +17,9 @@ import './assistant.css';
  * fills in the details for you to confirm. Opens from the ✦ button in every style's header.
  *
  * - Quick questions are answered by the app itself (no AI, work offline).
- * - Anything else goes to the same AI as the coach, with a summary of your numbers.
+ * - Anything else goes to the AI with a summary of your numbers and recent activity.
+ * - Photos (receipts, bills, statements) can be attached; they're shrunk on the phone, sent with
+ *   that message only, and kept in memory for this chat (never saved or synced).
  * - Suggested changes are cards: nothing is saved until you tap Add, and Undo puts it back.
  */
 
@@ -24,12 +27,28 @@ import './assistant.css';
 let open = false;
 const listeners = new Set();
 const emit = () => listeners.forEach((l) => l());
-export function openAssistant() { open = true; emit(); }
-export function closeAssistant() { open = false; emit(); }
+export function openAssistant() { expireIfOld(); open = true; emit(); }
+export function closeAssistant() { open = false; if (kept.length) markClosed(); emit(); }
 const useOpen = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => open, () => false);
 
-// The conversation stays while the app is open (not saved or synced).
+// The conversation lives only in this phone's memory while the app is open: never saved, synced
+// or kept on the server. It's wiped by New chat, when the app is closed, and CHAT_TTL after the
+// sheet is closed (checked again on open, since a phone pauses timers in the background).
+export const CHAT_TTL_MS = 25 * 60 * 1000;
 let kept = [];
+let closedAt = null;
+let wipeTimer = null;
+function wipeChat() { kept = []; closedAt = null; clearTimeout(wipeTimer); wipeTimer = null; }
+function markClosed() {
+  closedAt = Date.now();
+  clearTimeout(wipeTimer);
+  wipeTimer = setTimeout(wipeChat, CHAT_TTL_MS);
+}
+function expireIfOld() {
+  if (closedAt != null && Date.now() - closedAt >= CHAT_TTL_MS) wipeChat();
+  closedAt = null;
+  clearTimeout(wipeTimer);
+}
 
 /** Only the owner, and people the owner gave access in the admin panel (the server checks too). */
 export const useAssistantAllowed = () => Boolean(useAuth().account?.ai);
@@ -56,6 +75,9 @@ function AssistantSheet({ page, onClose }) {
   const { run, loading, error, clearError } = useAI();
   const [messages, setMessages] = useState(kept);
   const [text, setText] = useState('');
+  const [photos, setPhotos] = useState([]); // waiting to be sent: { id, type, data, url }
+  const [photoNote, setPhotoNote] = useState(null);
+  const fileRef = useRef(null);
   const [closing, setClosing] = useState(false);
   const listRef = useRef(null);
   const inputRef = useRef(null);
@@ -81,16 +103,36 @@ function AssistantSheet({ page, onClose }) {
 
   const add = (msg) => setMessages((m) => [...m, { id: `${Date.now()}-${Math.random()}`, ...msg }]);
 
+  async function pickPhotos(files) {
+    setPhotoNote(null);
+    const room = MAX_PHOTOS - photos.length;
+    const list = [...(files || [])].slice(0, Math.max(0, room));
+    if (files?.length > room) setPhotoNote(`Up to ${MAX_PHOTOS} photos at a time.`);
+    for (const file of list) {
+      try {
+        const p = await shrinkPhoto(file);
+        setPhotos((cur) => (cur.length >= MAX_PHOTOS ? cur : [...cur, { id: `${Date.now()}-${Math.random()}`, ...p }]));
+      } catch {
+        setPhotoNote('That photo couldn’t be read. Try a JPEG or PNG, or take it again.');
+      }
+    }
+  }
+
   async function ask(question, quickId) {
     const q = String(question || '').trim();
-    if (!q || loading) return;
+    const sending = quickId ? [] : photos;
+    if ((!q && !sending.length) || loading) return;
     clearError();
     setText('');
-    const history = [...messages, { role: 'user', content: q }];
-    add({ role: 'user', content: q });
+    setPhotoNote(null);
+    if (sending.length) setPhotos([]);
+    const images = sending.map(({ type, data, url }) => ({ type, data, url }));
+    const userMsg = { role: 'user', content: q, ...(images.length ? { images } : {}) };
+    const history = [...messages, userMsg];
+    add(userMsg);
     const facts = buildAssistantFacts(state, { page });
 
-    const quick = quickId ?? matchQuick(q);
+    const quick = images.length ? null : quickId ?? matchQuick(q);
     if (quick) {
       track('assistant:quick');
       const answer = localAnswer(quick, facts);
@@ -98,9 +140,14 @@ function AssistantSheet({ page, onClose }) {
     }
     if (!aiOn) { add({ role: 'assistant', content: '', needsAi: true }); return; }
 
+    if (images.length) track('assistant:photo');
     const res = await run('chat', {
       facts,
-      messages: history.filter((m) => m.content && !m.needsAi).map((m) => ({ role: m.role, content: m.content })),
+      messages: history.filter((m) => (m.content || m.images?.length) && !m.needsAi).map((m) => ({
+        role: m.role,
+        content: m.content || '',
+        ...(m.images?.length ? { images: m.images.map(({ type, data }) => ({ type, data })) } : {}),
+      })),
     });
     if (res?.chat) add({ role: 'assistant', content: res.chat.reply, proposals: res.chat.proposals.map((p) => ({ raw: p, status: 'new' })) });
   }
@@ -128,8 +175,9 @@ function AssistantSheet({ page, onClose }) {
     const lastQ = [...messages].reverse().find((m) => m.role === 'user');
     setMessages((list) => list.filter((m) => !m.needsAi));
     if (lastQ) {
-      // Ask again now it's on (the setting reaches state on the next render).
+      // Ask again now it's on (the setting reaches state on the next render), photos included.
       setMessages((list) => list.filter((m) => m.id !== lastQ.id));
+      if (lastQ.images?.length) setPhotos(lastQ.images.map((p, i) => ({ id: `${lastQ.id}-${i}`, ...p })));
       setTimeout(() => askRef.current(lastQ.content), 0);
     }
   }
@@ -145,7 +193,7 @@ function AssistantSheet({ page, onClose }) {
         <div className="ad-grab" aria-hidden="true" />
         <div className="as-head">
           <span className="as-title"><Sparkles size={17} /> Assistant</span>
-          {!empty && <button className="as-clear" onClick={() => { setMessages([]); clearError(); }}>New chat</button>}
+          {!empty && <button className="as-clear" onClick={() => { wipeChat(); setMessages([]); setPhotos([]); setPhotoNote(null); clearError(); }} title="Deletes this chat">New chat</button>}
           <button className="ad-close" onClick={close} aria-label="Close"><X size={18} /></button>
         </div>
 
@@ -153,16 +201,25 @@ function AssistantSheet({ page, onClose }) {
           {empty && (
             <div className="as-intro">
               <p className="as-hello">Ask about your money, or tell me what to add.</p>
-              <p className="as-eg">“Add my Chase card, $2,400 at 24.99%, $75 minimum due on the 15th.” “Netflix is $15.49 a month.” “Can I afford $200 on shoes this week?”</p>
-              <p className="as-note">I answer from your numbers in the app. Nothing changes until you tap Add.{aiOn ? ' Typed questions are sent with a summary of your money to Cloudflare’s AI, like the coach.' : ''}</p>
+              <p className="as-eg">“How did I do between my last two paychecks?” “Add my Chase card, $2,400 at 24.99%, $75 minimum due on the 15th.” “Can I afford $200 on shoes this week?” Or send a photo of a receipt, bill or statement.</p>
+              <p className="as-note">I answer from your numbers and history in the app. Nothing changes until you tap Add.{aiOn ? ' Typed questions and photos are sent with a summary of your money and recent activity to the AI.' : ''} Chats stay on this phone only and are deleted 25 minutes after you close them (or now, with New chat).</p>
             </div>
           )}
           {messages.map((m) => (
             m.role === 'user'
-              ? <div key={m.id} className="as-msg is-me">{m.content}</div>
+              ? (
+                <div key={m.id} className={`as-msg is-me${m.images?.length ? ' has-photos' : ''}`}>
+                  {m.images?.length > 0 && (
+                    <div className="as-photos">
+                      {m.images.map((p, i) => <img key={i} src={p.url} alt={`Photo ${i + 1}`} />)}
+                    </div>
+                  )}
+                  {m.content && <span>{m.content}</span>}
+                </div>
+              )
               : m.needsAi ? (
                 <div key={m.id} className="as-msg is-bot">
-                  <p>To answer that I need the AI, which is off. Turning it on sends a summary of your numbers (no notes or bank logins) to Cloudflare’s AI when you ask something. The quick questions below work without it.</p>
+                  <p>To answer that I need the AI, which is off. Turning it on sends a summary of your numbers and recent activity (no notes or bank logins), and any photo you attach, to the AI when you ask something. The quick questions below work without it.</p>
                   <button className="as-turn-on" onClick={turnOnAi}><Sparkles size={15} /> Turn on AI and ask</button>
                 </div>
               ) : (
@@ -185,18 +242,49 @@ function AssistantSheet({ page, onClose }) {
             <button key={q.id} className="ad-chip" onClick={() => ask(q.text, q.id)} disabled={loading}>{q.text}</button>
           ))}
         </div>
+        {(photos.length > 0 || photoNote) && (
+          <div className="as-pending" data-no-swipe>
+            {photos.map((p) => (
+              <div key={p.id} className="as-thumb">
+                <img src={p.url} alt="Photo to send" />
+                <button type="button" onClick={() => setPhotos((cur) => cur.filter((x) => x.id !== p.id))} aria-label="Remove photo"><X size={13} strokeWidth={2.8} /></button>
+              </div>
+            ))}
+            {photoNote && <span className="as-photo-note" role="status">{photoNote}</span>}
+          </div>
+        )}
         <form className="as-input" onSubmit={(e) => { e.preventDefault(); ask(text); }}>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            aria-hidden="true"
+            tabIndex={-1}
+            onChange={(e) => { pickPhotos(e.target.files); e.target.value = ''; }}
+          />
+          <button
+            type="button"
+            className="as-attach"
+            aria-label="Add a photo"
+            title="Add a photo (receipt, bill, statement)"
+            disabled={loading || photos.length >= MAX_PHOTOS}
+            onClick={() => { haptic(); fileRef.current?.click(); }}
+          >
+            <ImagePlus size={19} />
+          </button>
           <input
             ref={inputRef}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Ask or tell me something…"
+            placeholder={photos.length ? 'Add a note (optional)…' : 'Ask, or add a photo…'}
             aria-label="Message the assistant"
             enterKeyHint="send"
             autoComplete="off"
             maxLength={500}
           />
-          <button type="submit" className="as-send" aria-label="Send" disabled={!text.trim() || loading}>
+          <button type="submit" className="as-send" aria-label="Send" disabled={(!text.trim() && !photos.length) || loading}>
             {loading ? <Loader2 size={18} className="as-spin" /> : <ArrowUp size={18} strokeWidth={2.4} />}
           </button>
         </form>

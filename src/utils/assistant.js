@@ -154,6 +154,99 @@ export function buildAssistantFacts(state, { today = new Date(), page } = {}) {
       name: g.name, target: r0(g.targetAmount), saved: r2(g.currentAmount), deadline: g.deadline || null,
     })),
     topSpendingMonthly: (snapshot?.topMerchants || []).slice(0, 8).map((m) => ({ name: m.name, category: m.category, monthly: m.monthly })),
+    onHandSetOn: state.settings?.onHand?.at ? iso(state.settings.onHand.at) : null,
+    settings: {
+      mainIncome: { cash: 'cash only', bank: 'bank deposits only', mixed: 'cash and bank' }[state.settings?.incomeMode] ?? 'cash and bank',
+      starterFundFirst: Boolean(state.settings?.starterFirst),
+      banksLinked: (state.bankLinks || []).length,
+    },
+    history: safely(() => buildHistory(state.transactions || [], counted, todayIso), null),
+  };
+}
+
+// ── History: what happened before today ─────────────────────────────────────────
+
+export const HISTORY_RECENT_DAYS = 60;
+export const HISTORY_RECENT_MAX = 120;
+const MONTH_FMT = { month: 'short', year: 'numeric' };
+const sumTop = (byCat, n = 5) => Object.entries(byCat).sort((a, b) => b[1] - a[1]).slice(0, n).map(([c, v]) => `${c} ${r0(v)}`).join(', ');
+
+/**
+ * Past money in and out, so the assistant can answer "how was I doing before 12/2?" or "what did
+ * I spend last week?" from the same entries Activity shows. Income that doesn't count (Settings →
+ * Main income) is left out of the totals, like everywhere else in the app. Names, dates, amounts
+ * and categories only: no notes, ids or account details.
+ */
+export function buildHistory(transactions, counted, todayIso) {
+  const list = transactions
+    .filter((t) => t && /^\d{4}-\d{2}-\d{2}/.test(t.date || '') && iso(t.date) <= todayIso && num(t.amount) > 0)
+    .map((t) => ({ ...t, date: iso(t.date) }))
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  if (!list.length) return { from: null, entries: 0 };
+  const isIn = (t) => t.type === 'income' && counted.has(t.id);
+  const isOut = (t) => t.type === 'expense';
+
+  // Paychecks (income that counts), newest first; same-day entries stay separate.
+  const paydays = list.filter(isIn).slice(0, 16).map((t) => ({ date: t.date, name: clean(t.name, 30), amount: r2(t.amount) }));
+
+  // Between paychecks: from each payday up to the day before the next one (or today).
+  const payDates = [...new Set(list.filter(isIn).map((t) => t.date))].slice(0, 9); // newest first
+  const payPeriods = payDates.map((from, i) => {
+    const to = i === 0 ? todayIso : addDays(payDates[i - 1], -1);
+    let inSum = 0; let out = 0; let debtPaid = 0;
+    const byCat = {};
+    for (const t of list) {
+      if (t.date < from || t.date > to) continue;
+      if (isIn(t)) inSum += num(t.amount);
+      if (isOut(t)) {
+        out += num(t.amount);
+        byCat[t.category || 'Other'] = (byCat[t.category || 'Other'] || 0) + num(t.amount);
+        if (t.category === DEBT_CATEGORY || t.debtId) debtPaid += num(t.amount);
+      }
+    }
+    return { from, to, ...(i === 0 ? { current: true } : {}), in: r2(inSum), out: r2(out), net: r2(inSum - out), debtPaid: r2(debtPaid), topSpending: sumTop(byCat) };
+  });
+
+  // Month by month, last 12 months with anything logged.
+  const months = new Map();
+  for (const t of list) {
+    const ym = t.date.slice(0, 7);
+    if (!months.has(ym)) {
+      if (months.size >= 12) continue;
+      months.set(ym, { in: 0, out: 0, debtPaid: 0, byCat: {}, count: 0 });
+    }
+    const m = months.get(ym);
+    m.count += 1;
+    if (isIn(t)) m.in += num(t.amount);
+    if (isOut(t)) {
+      m.out += num(t.amount);
+      m.byCat[t.category || 'Other'] = (m.byCat[t.category || 'Other'] || 0) + num(t.amount);
+      if (t.category === DEBT_CATEGORY || t.debtId) m.debtPaid += num(t.amount);
+    }
+  }
+  const monthList = [...months.entries()].map(([ym, m]) => ({
+    month: new Date(`${ym}-15T12:00:00`).toLocaleDateString('en-US', MONTH_FMT),
+    ...(ym === todayIso.slice(0, 7) ? { soFar: true } : {}),
+    in: r2(m.in), out: r2(m.out), net: r2(m.in - m.out), debtPaid: r2(m.debtPaid), entries: m.count, topSpending: sumTop(m.byCat),
+  }));
+
+  // Every entry from the last few weeks, newest first, one short line each.
+  const since = addDays(todayIso, -HISTORY_RECENT_DAYS);
+  const recentAll = list.filter((t) => t.date >= since);
+  const recent = recentAll.slice(0, HISTORY_RECENT_MAX).map((t) => {
+    const sign = t.type === 'income' ? '+' : '-';
+    const note = t.type === 'income' && !counted.has(t.id) ? ' (not counted)' : '';
+    return `${t.date} ${sign}${r2(t.amount).toFixed(2)} ${clean(t.name, 32)} [${clean(t.category || 'Other', 16)}]${note}`;
+  });
+
+  return {
+    from: list[list.length - 1].date,
+    entries: list.length,
+    paydays,
+    payPeriods,
+    months: monthList,
+    recentFrom: recent.length ? recentAll[Math.min(recentAll.length, HISTORY_RECENT_MAX) - 1].date : null,
+    recent,
   };
 }
 

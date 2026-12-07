@@ -31,7 +31,7 @@ export function useAI() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action, ...payload }),
-        signal: AbortSignal.timeout(45000),
+        signal: AbortSignal.timeout(action === 'chat' ? 75000 : 45000),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) { setError(body.error || 'ai_error'); return null; }

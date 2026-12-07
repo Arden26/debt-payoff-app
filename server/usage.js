@@ -31,6 +31,7 @@ export const FEATURES = {
   'assistant:ask': 'Assistant question',
   'assistant:quick': 'Assistant quick answer',
   'assistant:apply': 'Assistant change saved',
+  'assistant:photo': 'Assistant photo sent',
   'export:file': 'Export',
   'style:change': 'Changed style',
   'feedback:sent': 'Sent feedback',

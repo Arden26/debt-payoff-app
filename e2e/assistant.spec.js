@@ -117,3 +117,94 @@ for (const style of STYLES) {
     expect(errors).toEqual([]);
   });
 }
+
+// A small receipt-coloured PNG, made for these tests.
+const RECEIPT_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAALElEQVR4nO3NMQ0AAAgDsPnXhgUsoAEZcDTp30zXiYjFYrFYLBaLxWKx+G+8oJckhf2EjAsAAAAASUVORK5CYII=', 'base64');
+
+test('reads a photo you attach, sends your history, and logs the receipt only when you tap Add', async ({ page, errors }) => {
+  const data = SCENARIOS.full();
+  data.settings.aiEnabled = true;
+  const { saves, aiCalls } = await openApp(page, {
+    data,
+    ai: async () => ({
+      chat: {
+        reply: 'That receipt is from Target on Dec 6 for $42.18. Tap Add to log it.',
+        proposals: [{ kind: 'add_transaction', name: 'Target', amount: 42.18, date: '2026-12-06', type: 'expense', category: 'Shopping' }],
+      },
+    }),
+  });
+  const sheet = await openAssistant(page);
+  const send = sheet.getByRole('button', { name: 'Send' });
+  await expect(send).toBeDisabled();
+  await sheet.locator('input[type="file"]').setInputFiles({ name: 'receipt.png', mimeType: 'image/png', buffer: RECEIPT_PNG });
+  await expect(sheet.getByAltText('Photo to send')).toBeVisible();
+  await expect(send).toBeEnabled(); // a photo alone can be sent
+  await send.click();
+  await expect(sheet.getByText('That receipt is from Target')).toBeVisible();
+  await expect(sheet.locator('.as-msg.is-me img')).toHaveCount(1);
+  await expect(sheet.getByAltText('Photo to send')).toHaveCount(0);
+
+  const sent = aiCalls[0];
+  const last = sent.messages.at(-1);
+  expect(last.role).toBe('user');
+  expect(last.images).toHaveLength(1);
+  expect(last.images[0].type).toBe('image/jpeg');
+  expect(last.images[0].data).toMatch(/^[A-Za-z0-9+/]+=*$/);
+  expect(last.images[0].url).toBeUndefined(); // only the photo itself, not the thumbnail copy
+  // History so it can answer questions about the past.
+  expect(sent.facts.history.paydays.length).toBeGreaterThan(0);
+  expect(sent.facts.history.payPeriods[0].current).toBe(true);
+  expect(sent.facts.history.recent[0]).toMatch(/^\d{4}-\d{2}-\d{2} [+-]\d/);
+
+  const card = sheet.locator('.as-card').filter({ hasText: 'Target' });
+  await expect(card).toContainText('$42.18');
+  expect(saves.some((s) => s.transactions?.some((t) => t.amount === 42.18))).toBe(false); // nothing saved yet
+  await card.getByRole('button', { name: 'Add' }).click();
+  await waitForSave(saves, (s) => s.transactions.some((t) => t.name === 'Target' && t.amount === 42.18 && t.date === '2026-12-06' && t.category === 'Shopping'));
+
+  // A follow-up sends the photo again so the AI can still see it.
+  await sheet.getByLabel('Message the assistant').fill('What was the biggest item?');
+  await send.click();
+  await expect.poll(() => aiCalls.length).toBe(2);
+  expect(aiCalls[1].messages.find((m) => m.images)?.images).toHaveLength(1);
+  expect(errors).toEqual([]);
+});
+
+test('a photo can be removed before sending, and at most 3 wait at once', async ({ page }) => {
+  const data = SCENARIOS.full();
+  data.settings.aiEnabled = true;
+  await openApp(page, { data, ai: async () => ({ chat: { reply: 'ok', proposals: [] } }) });
+  const sheet = await openAssistant(page);
+  const files = [1, 2, 3, 4].map((i) => ({ name: `p${i}.png`, mimeType: 'image/png', buffer: RECEIPT_PNG }));
+  await sheet.locator('input[type="file"]').setInputFiles(files);
+  await expect(sheet.getByAltText('Photo to send')).toHaveCount(3);
+  await expect(sheet.getByText('Up to 3 photos at a time.')).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Add a photo' })).toBeDisabled();
+  await sheet.getByRole('button', { name: 'Remove photo' }).first().click();
+  await expect(sheet.getByAltText('Photo to send')).toHaveCount(2);
+});
+
+test('the chat is deleted 25 minutes after you close it, and kept if you come back sooner', async ({ page }) => {
+  await openApp(page, {});
+  let sheet = await openAssistant(page);
+  await sheet.getByRole('button', { name: 'When will I be debt-free?' }).click();
+  await expect(sheet.locator('.as-msg.is-bot')).toHaveCount(1);
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  await expect(sheet).toBeHidden();
+
+  await page.clock.fastForward('10:00');
+  sheet = await openAssistant(page);
+  await expect(sheet.locator('.as-msg.is-bot')).toHaveCount(1); // still there after 10 minutes
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  await expect(sheet).toBeHidden();
+
+  await page.clock.fastForward('26:00');
+  sheet = await openAssistant(page);
+  await expect(sheet.locator('.as-msg')).toHaveCount(0);
+  await expect(sheet.getByText('Ask about your money, or tell me what to add.')).toBeVisible();
+
+  // New chat deletes it straight away.
+  await sheet.getByRole('button', { name: 'What can I spend today?' }).click();
+  await sheet.getByRole('button', { name: 'New chat' }).click();
+  await expect(sheet.locator('.as-msg')).toHaveCount(0);
+});
