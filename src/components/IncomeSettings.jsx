@@ -67,6 +67,8 @@ export function IncomeSettings({ income, onChange, debts, strategy }) {
           </div>
           <input
             type="range"
+            aria-label="Extra each month, on top of minimums"
+            aria-valuetext={`${formatCurrency(extraPayment)} a month`}
             min="0"
             max={sliderMax}
             step="25"

@@ -201,7 +201,13 @@ function AppShell() {
       // Pages morph into each other (the header band reshapes, the content slides) where the
       // browser supports view transitions.
       if (document.documentElement.dataset.theme && document.startViewTransition && !reducedMotion()) {
-        document.startViewTransition(() => flushSync(go));
+        // Tapping tabs quickly skips the transition still running. That's expected, so its
+        // promises' "Transition was skipped" rejections are not errors.
+        const vt = document.startViewTransition(() => flushSync(go));
+        const ignore = () => {};
+        vt.ready?.catch(ignore);
+        vt.finished?.catch(ignore);
+        vt.updateCallbackDone?.catch(ignore);
       } else go();
     };
     window.addEventListener('hashchange', onHash);

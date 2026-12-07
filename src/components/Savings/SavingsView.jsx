@@ -141,16 +141,18 @@ export function SavingsView() {
                       <input
                         className="input flex-1 py-1.5 text-sm"
                         type="number"
+                        inputMode="decimal"
                         min="0"
                         step="10"
                         placeholder="Amount"
+                        aria-label={`Amount to add to ${goal.name}`}
                         value={contribution}
                         onChange={(e) => setContribution(e.target.value)}
                         autoFocus
                         onKeyDown={(e) => { if (e.key === 'Enter') handleContribute(goal); if (e.key === 'Escape') { setContributing(null); setContribution(''); } }}
                       />
                       <button onClick={() => handleContribute(goal)} className="btn-primary text-xs px-3">Add</button>
-                      <button onClick={() => { setContributing(null); setContribution(''); }} className="btn-secondary text-xs px-2">✕</button>
+                      <button onClick={() => { setContributing(null); setContribution(''); }} className="btn-secondary text-xs px-2" aria-label="Cancel">✕</button>
                     </div>
                   ) : (
                     <button

@@ -257,14 +257,14 @@ export function CSVImport({ onClose }) {
           {/* Mapping fields */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="label">Date column *</label>
-              <select className="input" value={mapping.date ?? ''} onChange={(e) => setMap('date', e.target.value)}>
+              <label className="label" htmlFor="csv-date-column">Date column *</label>
+              <select id="csv-date-column" className="input" value={mapping.date ?? ''} onChange={(e) => setMap('date', e.target.value)}>
                 {colOpt('— select date column —')}
               </select>
             </div>
             <div>
-              <label className="label">Description column *</label>
-              <select className="input" value={mapping.desc ?? ''} onChange={(e) => setMap('desc', e.target.value)}>
+              <label className="label" htmlFor="csv-description-column">Description column *</label>
+              <select id="csv-description-column" className="input" value={mapping.desc ?? ''} onChange={(e) => setMap('desc', e.target.value)}>
                 {colOpt('— select description column —')}
               </select>
             </div>
@@ -298,14 +298,14 @@ export function CSVImport({ onClose }) {
           {mapping.amountMode === 'single' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="label">Amount column *</label>
-                <select className="input" value={mapping.amount ?? ''} onChange={(e) => setMap('amount', e.target.value)}>
+                <label className="label" htmlFor="csv-amount-column">Amount column *</label>
+                <select id="csv-amount-column" className="input" value={mapping.amount ?? ''} onChange={(e) => setMap('amount', e.target.value)}>
                   {colOpt('— select amount column —')}
                 </select>
               </div>
               <div>
-                <label className="label">Negative amounts are…</label>
-                <select className="input" value={defaultType} onChange={(e) => setDefaultType(e.target.value)}>
+                <label className="label" htmlFor="csv-negative-amounts-are">Negative amounts are…</label>
+                <select id="csv-negative-amounts-are" className="input" value={defaultType} onChange={(e) => setDefaultType(e.target.value)}>
                   <option value="auto">Expenses (positive = income)</option>
                   <option value="expense">All are expenses</option>
                   <option value="income">All are income</option>
@@ -317,14 +317,14 @@ export function CSVImport({ onClose }) {
           {mapping.amountMode === 'split' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="label">Debit column (money out)</label>
-                <select className="input" value={mapping.debit ?? ''} onChange={(e) => setMap('debit', e.target.value)}>
+                <label className="label" htmlFor="csv-debit-column-money-out">Debit column (money out)</label>
+                <select id="csv-debit-column-money-out" className="input" value={mapping.debit ?? ''} onChange={(e) => setMap('debit', e.target.value)}>
                   {colOpt()}
                 </select>
               </div>
               <div>
-                <label className="label">Credit column (money in)</label>
-                <select className="input" value={mapping.credit ?? ''} onChange={(e) => setMap('credit', e.target.value)}>
+                <label className="label" htmlFor="csv-credit-column-money-in">Credit column (money in)</label>
+                <select id="csv-credit-column-money-in" className="input" value={mapping.credit ?? ''} onChange={(e) => setMap('credit', e.target.value)}>
                   {colOpt()}
                 </select>
               </div>
@@ -332,8 +332,8 @@ export function CSVImport({ onClose }) {
           )}
 
           <div>
-            <label className="label">Category column (optional)</label>
-            <select className="input" value={mapping.category ?? ''} onChange={(e) => setMap('category', e.target.value)}>
+            <label className="label" htmlFor="csv-category-column-optional">Category column (optional)</label>
+            <select id="csv-category-column-optional" className="input" value={mapping.category ?? ''} onChange={(e) => setMap('category', e.target.value)}>
               {colOpt('— skip —')}
             </select>
           </div>

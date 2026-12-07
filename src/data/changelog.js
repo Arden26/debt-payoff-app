@@ -7,6 +7,16 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-07-smoother',
+    date: '2026-12-07',
+    title: 'Smoother everyday use',
+    items: [
+      'In the Add sheet, “done” on the keyboard now puts the keyboard away so the keypad and the Add button are back in view.',
+      'Amount boxes in forms open the number pad with a decimal point, and editing a transaction no longer pops the keyboard up straight away.',
+      'Every form field and switch now has a name VoiceOver reads out.',
+    ],
+  },
+  {
     id: '2026-12-06-easier-to-find',
     date: '2026-12-06',
     title: 'Easier to find things',
