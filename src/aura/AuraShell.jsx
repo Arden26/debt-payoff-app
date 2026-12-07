@@ -6,6 +6,7 @@ import { BrandMark } from '../components/Layout/Brand.jsx';
 import { useTheme } from '../hooks/useTheme.js';
 import { useFinance } from '../context/FinanceContext.jsx';
 import { useSwipeToClose } from '../lib/native.js';
+import { AskButton } from '../components/AI/Assistant.jsx';
 import './aura.css';
 import './sheet.css';
 import './aura-app.css';
@@ -70,6 +71,7 @@ export function AuraShell({ page, onNavigate, onAdd, tone = 'ok', children }) {
           <BrandMark className="au-mark" />FinanceOS
         </button>
         <span className="au-sync" data-status={dbStatus} title={SYNC[dbStatus] ?? 'Offline'} aria-label={`Sync: ${SYNC[dbStatus] ?? 'Offline'}`} />
+        <AskButton className="au-icon-btn au-ask" size={17} />
         <button className="au-icon-btn" onClick={toggle} aria-label={`Switch to ${resolved === 'dark' ? 'light' : 'dark'} mode`}>
           {resolved === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
         </button>

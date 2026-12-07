@@ -11,7 +11,10 @@ import {
   hashPassword, verifyPassword, burnTime, isLockedOut, recordFailure, createSession, endSession,
   sessionCookie, clearCookie, canSignUp, isAdminEmail, newSpaceId, publicAccount,
 } from '../../../server/auth.js';
-import { recordAuthEvent } from '../../../server/usage.js';
+import { recordAuthEvent, aiAllowed } from '../../../server/usage.js';
+
+/** The account the browser sees, plus `ai`: may use the AI assistant (the server checks again). */
+const withAi = async (db, env, a) => ({ ...publicAccount(a, env), ai: await aiAllowed(db, env, a) });
 
 const json = (body, status = 200, cookie) => {
   const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
@@ -33,7 +36,7 @@ export async function onRequest({ request, env, params }) {
 
   if (action === 'me') {
     const account = await accountFromRequest(db, request);
-    return account ? json({ account: publicAccount(account, env) }) : json({ error: 'auth' }, 401);
+    return account ? json({ account: await withAi(db, env, account) }) : json({ error: 'auth' }, 401);
   }
 
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
@@ -54,7 +57,7 @@ export async function onRequest({ request, env, params }) {
         return json({ error: 'username_taken' }, 409);
       }
     }
-    return json({ account: publicAccount({ ...account, username }, env) });
+    return json({ account: await withAi(db, env, { ...account, username }) });
   }
 
   if (action === 'logout') {
@@ -85,7 +88,7 @@ export async function onRequest({ request, env, params }) {
     const token = await createSession(db, user.id);
     await recordAuthEvent(db, user.id, 'login');
     return json({
-      account: publicAccount({ email: user.email, username: user.username, role: user.role, sessionId: user.session_id }, env),
+      account: await withAi(db, env, { email: user.email, username: user.username, role: user.role, sessionId: user.session_id }),
     }, 200, sessionCookie(token));
   }
 
@@ -120,7 +123,7 @@ export async function onRequest({ request, env, params }) {
     await db.prepare('DELETE FROM invites WHERE email = ?1').bind(email).run();
     const token = await createSession(db, id);
     await recordAuthEvent(db, id, 'signup');
-    return json({ account: publicAccount({ email, username, role: admin ? 'admin' : 'user', sessionId: spaceId }, env) }, 200, sessionCookie(token));
+    return json({ account: await withAi(db, env, { email, username, role: admin ? 'admin' : 'user', sessionId: spaceId }) }, 200, sessionCookie(token));
   }
 
   return json({ error: 'not_found' }, 404);

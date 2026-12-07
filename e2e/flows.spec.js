@@ -196,6 +196,9 @@ test('budget: use all suggested limits', async ({ page, errors }) => {
 
 test('works offline from the last copy on this device', async ({ page, errors }) => {
   await openApp(page);
+  // openApp only waits for the frame; the cloud copy must have loaded (and been kept on this
+  // device) before the connection drops, or there is nothing local to reload from.
+  await expect(page.getByText('Rent').first()).toBeVisible();
   await page.unroute('**/api/**');
   await page.route('**/api/**', (r) => r.abort('internetdisconnected'));
   await page.reload();

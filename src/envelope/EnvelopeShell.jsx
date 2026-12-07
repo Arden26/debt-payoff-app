@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Plus, MoreHorizontal, Sun, Moon } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme.js';
 import { useFinance } from '../context/FinanceContext.jsx';
+import { AskButton } from '../components/AI/Assistant.jsx';
 import { TABS, MORE, SYNC, MoreSheet } from '../aura/More.jsx';
 import '../aura/sheet.css';
 import './envelope.css';
@@ -29,11 +30,13 @@ export function EnvelopeShell({ page, onNavigate, onAdd, children }) {
     </button>
   );
 
+  const ask = <AskButton className="ev-icon-btn ev-ask" size={19} />;
+
   return (
     <div className="ev-app">
       <header className="au ev-head">
         <button className="ev-brand" onClick={() => go('dashboard')} aria-label="FinanceOS, go to Today"><span className="ev-logo"><span /></span><b>FinanceOS</b></button>
-        {sync}{mode}{moreBtn}
+        {sync}{ask}{mode}{moreBtn}
       </header>
 
       <div className="au ev-rail-wrap">
@@ -45,7 +48,7 @@ export function EnvelopeShell({ page, onNavigate, onAdd, children }) {
             </button>
           ))}
           {moreBtn}
-          <span className="ev-rail-end">{sync}{mode}</span>
+          <span className="ev-rail-end">{sync}{ask}{mode}</span>
           <button className="ev-add" onClick={onAdd} aria-label="Add transaction"><Plus size={26} strokeWidth={3} /></button>
         </nav>
       </div>

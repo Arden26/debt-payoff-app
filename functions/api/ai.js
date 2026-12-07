@@ -1,24 +1,49 @@
 /**
  * POST /api/ai
- * Body: { sessionId, action: 'coach' | 'categorize', snapshot? , items? }
+ * Body: { action: 'coach' | 'categorize' | 'chat', snapshot?, items?, facts?, messages? }
  *
- * Runs one of two fixed AI tasks on Cloudflare Workers AI, inside a hard daily neuron budget
+ * Runs one of three fixed AI tasks on Cloudflare Workers AI, inside a hard daily neuron budget
  * (see server/aiBudget.js). Responds 429 with { error: 'daily_budget' | 'session_limit' }
  * once the budget is used up, so the app can say "back tomorrow" instead of failing.
  */
 import {
-  MODELS, estimateTokens, neuronsFor, hashScope, reserve, settle, prune,
+  MODELS, estimateTokens, neuronsFor, hashScope, reserve, settle, prune, SESSION_DAILY_CHATS,
 } from '../../server/aiBudget.js';
 import {
   sanitizeSnapshot, coachMessages, validateCoach, COACH_SCHEMA,
   sanitizeItems, categorizeMessages, validateCategories, CATEGORIZE_SCHEMA,
+  sanitizeFacts, sanitizeTurns, chatMessages, validateChat, CHAT_SCHEMA,
 } from '../../server/aiPrompts.js';
+import { runHaikuChat, HAIKU_MODEL, HAIKU_DAILY_CHATS } from '../../server/claudeChat.js';
+import { aiAllowed } from '../../server/usage.js';
 
 const MAX_BODY = 64 * 1024;
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
   headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
 });
+
+/**
+ * The assistant's backup: Claude Haiku, when Workers AI can't answer (busy, error, unusable
+ * answer, or the free daily allowance is used up). Only with ANTHROPIC_API_KEY set; it has its
+ * own per-account daily count. Returns a Response, or null when there's no backup to try.
+ */
+async function haikuBackup({ env, db, sessionId, messages, finish }) {
+  if (!env.ANTHROPIC_API_KEY) return null;
+  let slot;
+  try {
+    slot = await reserve(db, await hashScope(`${sessionId}:haiku`), 0, { perSession: HAIKU_DAILY_CHATS });
+  } catch {
+    return null;
+  }
+  if (!slot.ok) return slot.reason === 'session_limit' ? json({ error: 'session_limit' }, 429) : null;
+  try {
+    const output = finish(await runHaikuChat(env.ANTHROPIC_API_KEY, messages));
+    return output ? json({ chat: output, model: HAIKU_MODEL }) : json({ error: 'ai_error' }, 502);
+  } catch {
+    return json({ error: 'ai_error' }, 502);
+  }
+}
 
 export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
   if (!env.AI || !env.USAGE_DB) return json({ error: 'not_configured' }, 503);
@@ -51,6 +76,15 @@ export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
     messages = categorizeMessages(items);
     schema = CATEGORIZE_SCHEMA;
     finish = (raw) => validateCategories(raw, items);
+  } else if (action === 'chat') {
+    // The assistant is the owner's, plus emails the owner adds in the admin panel.
+    if (!(await aiAllowed(env.USAGE_DB, env, ctx.account))) return json({ error: 'not_allowed' }, 403);
+    const turns = sanitizeTurns(body.messages);
+    if (!turns.length) return json({ error: 'bad_messages' }, 400);
+    model = MODELS.chat;
+    messages = chatMessages(sanitizeFacts(body.facts), turns);
+    schema = CHAT_SCHEMA;
+    finish = (raw) => validateChat(raw);
   } else {
     return json({ error: 'bad_action' }, 400);
   }
@@ -59,26 +93,38 @@ export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
   const promptText = messages.map((m) => m.content).join('\n') + JSON.stringify(schema);
   const reserved = neuronsFor(model, estimateTokens(promptText), model.maxTokens);
   const db = env.USAGE_DB;
-  const scope = await hashScope(sessionId);
+  // The assistant has its own daily count, so chatting doesn't use up the coach's.
+  const chat = action === 'chat';
+  const scope = await hashScope(chat ? `${sessionId}:chat` : sessionId);
 
   let slot;
   try {
-    slot = await reserve(db, scope, reserved);
+    slot = await reserve(db, scope, reserved, chat ? { perSession: SESSION_DAILY_CHATS } : undefined);
   } catch {
     return json({ error: 'budget_unavailable' }, 503); // fail closed: no counter, no AI
   }
-  if (!slot.ok) return json({ error: slot.reason }, 429);
+  if (!slot.ok) {
+    if (chat && slot.reason === 'daily_budget') {
+      const backup = await haikuBackup({ env, db, sessionId, messages, finish });
+      if (backup) return backup;
+    }
+    return json({ error: slot.reason }, 429);
+  }
 
   let result;
   try {
     result = await env.AI.run(model.id, {
       messages,
       max_tokens: model.maxTokens,
-      temperature: action === 'coach' ? 0.4 : 0,
+      temperature: action === 'coach' ? 0.4 : action === 'chat' ? 0.2 : 0,
       response_format: { type: 'json_schema', json_schema: schema },
     });
   } catch (err) {
     await settle(db, reserved, 0).catch(() => {});
+    if (chat) {
+      const backup = await haikuBackup({ env, db, sessionId, messages, finish });
+      if (backup) return backup;
+    }
     const capacity = /3040|capacity|429/i.test(String(err?.message));
     return json({ error: capacity ? 'busy' : 'ai_error' }, capacity ? 503 : 502);
   }
@@ -92,8 +138,15 @@ export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
   waitUntil?.(settling);
 
   const output = finish(result?.response ?? result);
-  if (!output) return json({ error: 'ai_error' }, 502);
+  if (!output) {
+    if (chat) {
+      const backup = await haikuBackup({ env, db, sessionId, messages, finish });
+      if (backup) return backup;
+    }
+    return json({ error: 'ai_error' }, 502);
+  }
 
+  if (action === 'chat') return json({ chat: output, model: model.id });
   return json(action === 'coach'
     ? { coach: output, model: model.id, remaining: Math.max(0, Math.floor(slot.remaining - (actual - reserved))) }
     : { categories: output });

@@ -13,6 +13,7 @@
 
 export const APP_DAILY_NEURONS = 6000; // of the account-wide 10,000/day free allocation
 export const SESSION_DAILY_CALLS = 12; // per sync code per UTC day
+export const SESSION_DAILY_CHATS = 40; // assistant messages per sync code per UTC day (counted apart)
 
 // Neurons per token, from https://developers.cloudflare.com/workers-ai/platform/pricing/
 export const MODELS = {
@@ -21,6 +22,13 @@ export const MODELS = {
     inPerToken: 26668 / 1e6,
     outPerToken: 204805 / 1e6,
     maxTokens: 900,
+  },
+  // The in-app assistant: same model as the coach, shorter answers.
+  chat: {
+    id: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    inPerToken: 26668 / 1e6,
+    outPerToken: 204805 / 1e6,
+    maxTokens: 700,
   },
   categorize: {
     id: '@cf/meta/llama-3.1-8b-instruct',

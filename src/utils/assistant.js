@@ -1,0 +1,365 @@
+/**
+ * The money assistant: what it knows about you, the answers it can give without the AI, and the
+ * changes it suggests (which only happen when you tap Add / Save).
+ *
+ * One source of truth: every number here comes from the helpers the pages already use
+ * (buildFreedom → buildIncomePlan / safeToSpend / nextPayday, simulatePayoff, debtPaymentSummary,
+ * getUpcomingReminders, effectiveBudgetLimit). The AI only ever reads these "facts"; it never does
+ * its own maths on raw transactions, so its answers match what the app shows.
+ */
+import { buildFreedom } from './freedom.js';
+import { simulatePayoff, aprOn, STRATEGY_LABELS } from './debtCalc.js';
+import { debtBudget, buildSnapshot } from './insights.js';
+import { debtPaymentSummary, effectiveBudgetLimit, DEBT_CATEGORY } from './debtLink.js';
+import { getUpcomingReminders } from './reminders.js';
+import { countedIncome } from './incomeSource.js';
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from './categoryConfig.js';
+import { toISODate, addDays, monthlyEquivalent } from './formatters.js';
+
+const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
+const r2 = (n) => Math.round(num(n) * 100) / 100;
+const r0 = (n) => Math.round(num(n));
+const iso = (d) => (typeof d === 'string' ? d.slice(0, 10) : toISODate(d));
+const safely = (fn, fallback = null) => { try { return fn(); } catch { return fallback; } };
+
+export const EXPENSE_NAMES = EXPENSE_CATEGORIES.map((c) => c.name ?? c);
+export const INCOME_NAMES = INCOME_CATEGORIES.map((c) => c.name ?? c);
+export const FREQUENCIES = ['weekly', 'biweekly', 'monthly', 'quarterly', 'yearly'];
+
+export function money(n, cents = false) {
+  const v = num(n);
+  const s = Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 2 : 0 });
+  return `${v < 0 ? '−' : ''}$${s}`;
+}
+const cents = (n) => money(n, Math.abs(num(n) % 1) > 0.004);
+const shortDate = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : '');
+
+// ── What the assistant knows ────────────────────────────────────────────────────
+
+/**
+ * A compact summary of your money for the assistant: totals, debts, bills, budgets and goals.
+ * Names and amounts only: no notes, no account numbers, no sync code, no raw transaction list.
+ */
+export function buildAssistantFacts(state, { today = new Date(), page } = {}) {
+  const todayIso = iso(today);
+  const day = new Date(`${todayIso}T12:00:00`);
+  const ym = todayIso.slice(0, 7);
+  const freedom = safely(() => buildFreedom(state, { today: todayIso }));
+  const plan = freedom?.income;
+
+  // This month so far, the same way Today counts it.
+  const counted = new Set(safely(() => countedIncome(state.transactions || [], state.settings).map((t) => t.id), []));
+  let monthIn = 0;
+  let monthOut = 0;
+  const spentBy = {};
+  for (const t of state.transactions || []) {
+    if (!t.date?.startsWith(ym)) continue;
+    if (t.type === 'income' && counted.has(t.id)) monthIn += t.amount || 0;
+    if (t.type === 'expense') {
+      monthOut += t.amount || 0;
+      spentBy[t.category || 'Other'] = (spentBy[t.category || 'Other'] || 0) + (t.amount || 0);
+    }
+  }
+  const daysInMonth = new Date(day.getFullYear(), day.getMonth() + 1, 0).getDate();
+
+  // Debts and the payoff plan.
+  const active = (state.debts || []).filter((d) => num(d.balance) > 0);
+  const strategy = state.settings?.debtStrategy || 'avalanche';
+  const budget = safely(() => debtBudget(state.settings, state.debts), 0);
+  const sim = active.length ? safely(() => simulatePayoff(active, budget, strategy)) : null;
+  const pays = safely(() => debtPaymentSummary(state, { today: day }));
+
+  const safe = freedom?.safe && freedom.safe.status !== 'none' ? freedom.safe : null;
+  const snapshot = safely(() => buildSnapshot(state, day));
+
+  return {
+    today: todayIso,
+    weekday: day.toLocaleDateString('en-US', { weekday: 'long' }),
+    page: page || null,
+    month: {
+      name: day.toLocaleDateString('en-US', { month: 'long' }),
+      in: r2(monthIn), out: r2(monthOut), left: r2(monthIn - monthOut),
+      daysLeft: daysInMonth - day.getDate() + 1,
+    },
+    income: plan?.ready ? {
+      monthly: r0(plan.overview.income),
+      bills: r0(plan.overview.bills),
+      everyday: r0(plan.overview.everyday),
+      shopping: r0(plan.overview.shopping),
+      savings: r0(plan.overview.savings),
+      debt: r0(plan.overview.debt),
+      leftEachMonth: r0(plan.overview.left),
+    } : null,
+    safeToSpend: safe ? {
+      perDay: r2(safe.perDay),
+      total: r2(safe.total),
+      days: safe.days,
+      label: safe.label,
+      status: safe.status,
+      essentialsOnly: Boolean(safe.essentialsOnly),
+      billsBeforePayday: r2(safe.billsTotal),
+      shortBy: safe.short ? r2(safe.short.gap) : 0,
+    } : null,
+    payday: freedom?.payday ? { date: freedom.payday.date, inDays: freedom.payday.days, amount: r0(freedom.payday.amount) } : null,
+    onHand: freedom?.onHand ? r2(freedom.onHand.amount) : null,
+    forecastWarning: freedom?.forecast?.ready && freedom.forecast.warning ? {
+      date: freedom.forecast.warning.date,
+      shortBy: r2(freedom.forecast.warning.short),
+      bill: freedom.forecast.warning.bill?.name ?? null,
+    } : null,
+    debt: {
+      total: r2(active.reduce((s, d) => s + num(d.balance), 0)),
+      minimums: r2(pays?.minimums),
+      payingPerMonth: r2(pays?.monthly),
+      planBudgetPerMonth: r2(budget),
+      extraPerMonth: r2(state.settings?.extraDebtPayment),
+      strategy: { avalanche: 'Highest rate first', snowball: 'Smallest balance first', custom: 'Your own order' }[strategy] ?? STRATEGY_LABELS[strategy] ?? strategy,
+      debtFree: sim && !sim.neverEnds && sim.payoffDate !== 'N/A' ? sim.payoffDate : null,
+      monthsToGo: sim && !sim.neverEnds ? sim.payoffMonths : null,
+      neverEnds: Boolean(sim?.neverEnds),
+      interestStillToPay: sim && !sim.neverEnds ? r0(sim.totalInterest) : null,
+      debts: active.slice(0, 15).map((d) => {
+        const out = sim?.debtPayoffOrder?.find((p) => p.id === d.id);
+        return {
+          name: d.name,
+          balance: r2(d.balance),
+          apr: r2(safely(() => aprOn(d, day), d.apr)),
+          minPayment: r2(d.minPayment),
+          dueDay: d.dueDay || null,
+          ...(d.kind ? { kind: d.kind } : {}),
+          ...(num(d.creditLimit) > 0 ? { creditLimit: r0(d.creditLimit) } : {}),
+          paidOff: out?.date ?? null,
+          paidOffInMonths: out?.month ?? null,
+        };
+      }),
+    },
+    recurring: (state.recurringItems || []).filter((r) => r.isActive !== false).slice(0, 25).map((r) => ({
+      name: r.name,
+      amount: r2(r.amount),
+      frequency: r.frequency,
+      monthly: r2(monthlyEquivalent(num(r.amount), r.frequency)),
+      next: r.nextDate || null,
+      type: r.type,
+      category: r.category,
+    })),
+    dueSoon: safely(() => getUpcomingReminders(state, { withinDays: 14 }), [])
+      .filter((r) => r.kind !== 'savings')
+      .slice(0, 12)
+      .map((r) => ({ name: r.name, amount: r.amount != null ? r2(r.amount) : null, date: r.dueDate, inDays: r.days, kind: r.kind })),
+    budgets: (state.budgetCategories || [])
+      .map((c) => ({ name: c.name, limit: r0(safely(() => effectiveBudgetLimit(c, state).limit, c.limit)), spent: r2(spentBy[c.name] || 0) }))
+      .filter((c) => c.limit > 0 || c.spent > 0)
+      .slice(0, 20),
+    goals: (state.savingsGoals || []).slice(0, 8).map((g) => ({
+      name: g.name, target: r0(g.targetAmount), saved: r2(g.currentAmount), deadline: g.deadline || null,
+    })),
+    topSpendingMonthly: (snapshot?.topMerchants || []).slice(0, 8).map((m) => ({ name: m.name, category: m.category, monthly: m.monthly })),
+  };
+}
+
+// ── Answers without the AI ──────────────────────────────────────────────────────
+
+/** The questions the assistant answers straight from the app (no AI, works offline). */
+export const QUICK_QUESTIONS = [
+  { id: 'safe', text: 'What can I spend today?' },
+  { id: 'due', text: 'What’s due this week?' },
+  { id: 'free', text: 'When will I be debt-free?' },
+  { id: 'month', text: 'How’s this month going?' },
+];
+
+const QUICK_MATCH = [
+  ['safe', /\b(safe to spend|spend today|can i (spend|afford)|how much (can|do) i (have|spend))\b/i],
+  ['due', /\b(due|bills?)\b.*\b(this week|soon|coming|next)\b|\bwhat'?s due\b|\bupcoming\b/i],
+  ['free', /\bdebt[- ]?free\b|\bpaid off\b.*\bwhen\b|\bwhen\b.*\bpaid off\b/i],
+  ['month', /\b(this month|month going|how am i doing)\b/i],
+];
+
+/** Which quick question a typed message is, if it's plainly one of them. */
+export function matchQuick(text) {
+  const t = String(text || '');
+  if (t.length > 80) return null;
+  return QUICK_MATCH.find(([, re]) => re.test(t))?.[0] ?? null;
+}
+
+export function localAnswer(id, facts) {
+  if (id === 'safe') {
+    const s = facts.safeToSpend;
+    if (!s) return facts.income ? 'I can’t tell when your next payday is yet. Log a paycheck or add your pay as a recurring income and I can work it out.' : 'Log some income first (or set your money on hand on the Plan page) and I can work out what’s safe to spend.';
+    const until = facts.payday?.date ? ` until payday on ${shortDate(facts.payday.date)}` : ` for the next ${s.days} days`;
+    let text = `${s.label}: ${cents(s.perDay)} a day${until}, ${money(s.total)} in all.`;
+    if (s.billsBeforePayday > 0) text += ` That already keeps ${money(s.billsBeforePayday)} back for bills due before then.`;
+    if (s.shortBy > 0) text += ` You’re ${money(s.shortBy)} short before payday, so the Plan page shows which changes would cover it.`;
+    return text;
+  }
+  if (id === 'due') {
+    const week = facts.dueSoon.filter((b) => b.inDays <= 7);
+    if (!week.length) return facts.dueSoon.length ? `Nothing in the next 7 days. Next up: ${facts.dueSoon[0].name} on ${shortDate(facts.dueSoon[0].date)}.` : 'Nothing due in the next two weeks that I know of. Add bills on the Recurring page, or ask me to add one.';
+    const total = week.reduce((s, b) => s + (b.amount || 0), 0);
+    const list = week.map((b) => `${b.name}${b.amount ? ` ${cents(b.amount)}` : ''} (${b.inDays < 0 ? 'overdue' : b.inDays === 0 ? 'today' : shortDate(b.date)})`);
+    return `${week.length} due in the next 7 days, ${money(total)} in all: ${list.join(', ')}.`;
+  }
+  if (id === 'free') {
+    const d = facts.debt;
+    if (!d.debts.length) return 'You don’t have any debts in the app. If you have one, tell me about it (name, balance, rate, minimum) and I’ll add it.';
+    if (d.neverEnds) return `At ${money(d.planBudgetPerMonth)} a month the interest outpaces your payments, so ${money(d.total)} never gets paid off. Paying more than the minimums is the fix; the Debt page shows how much.`;
+    const first = [...d.debts].filter((x) => x.paidOffInMonths != null).sort((a, b) => a.paidOffInMonths - b.paidOffInMonths)[0];
+    let text = `Debt-free by ${d.debtFree} (${d.monthsToGo} month${d.monthsToGo === 1 ? '' : 's'}), paying ${money(d.planBudgetPerMonth)} a month on ${money(d.total)} (${d.strategy.toLowerCase()}).`;
+    if (d.interestStillToPay) text += ` About ${money(d.interestStillToPay)} of that is interest.`;
+    if (first && d.debts.length > 1) text += ` ${first.name} goes first, in ${first.paidOff}.`;
+    return text;
+  }
+  if (id === 'month') {
+    const m = facts.month;
+    if (!m.in && !m.out) return `Nothing logged in ${m.name} yet.`;
+    const over = facts.budgets.filter((b) => b.limit > 0 && b.spent > b.limit + 0.5 && b.name !== DEBT_CATEGORY);
+    let text = m.left >= 0
+      ? `${money(m.in)} in and ${money(m.out)} out in ${m.name} so far, ${money(m.left)} left with ${m.daysLeft} day${m.daysLeft === 1 ? '' : 's'} to go.`
+      : `${money(m.out)} out and ${money(m.in)} in so far in ${m.name}: ${money(-m.left)} more out than in.`;
+    if (over.length) text += ` Over budget: ${over.map((b) => `${b.name} by ${money(b.spent - b.limit)}`).join(', ')}.`;
+    else if (facts.budgets.some((b) => b.limit > 0)) text += ' Every budget is within its limit.';
+    return text;
+  }
+  return null;
+}
+
+// ── Changes the assistant suggests ──────────────────────────────────────────────
+
+export const PROPOSAL_KINDS = ['add_debt', 'update_debt', 'add_recurring', 'add_transaction', 'add_goal', 'set_budget', 'set_extra_debt'];
+
+const findByName = (list, name) => {
+  const n = String(name || '').trim().toLowerCase();
+  if (!n) return null;
+  return list.find((x) => String(x.name || '').trim().toLowerCase() === n)
+    ?? list.find((x) => String(x.name || '').toLowerCase().includes(n) || n.includes(String(x.name || '').toLowerCase()))
+    ?? null;
+};
+const pos = (v, max = 1e7) => { const n = num(v); return n > 0 && n <= max ? r2(n) : null; };
+const isoOk = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) && !Number.isNaN(new Date(`${d}T00:00:00`).getTime()) ? d : null);
+const pickCat = (c, list, fallback) => list.find((x) => x.toLowerCase() === String(c || '').trim().toLowerCase()) ?? fallback;
+const clean = (s, max = 40) => String(s ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+
+/**
+ * Turn a suggestion from the AI into a change the app can make, or null if it doesn't make sense
+ * against your data (unknown debt, missing amount…). Returns
+ * { kind, title, lines: [[label, value]], actions: [reducer actions], touches: [state keys], done }.
+ */
+export function prepareProposal(p, state, { today = new Date() } = {}) {
+  if (!p || !PROPOSAL_KINDS.includes(p.kind)) return null;
+  const todayIso = iso(today);
+  const debts = state.debts || [];
+
+  if (p.kind === 'add_debt') {
+    const name = clean(p.name);
+    const balance = pos(p.balance);
+    if (!name || !balance) return null;
+    if (findByName(debts, name)?.name.toLowerCase() === name.toLowerCase()) return null; // already there
+    const apr = Math.min(100, Math.max(0, num(p.apr)));
+    const minPayment = pos(p.minPayment) ?? 0;
+    const dueDay = Number.isInteger(Number(p.dueDay)) && p.dueDay >= 1 && p.dueDay <= 31 ? Number(p.dueDay) : null;
+    const kind = ['card', 'loan', 'bnpl'].includes(p.debtKind) ? p.debtKind : null;
+    const payload = { name, balance, apr, minPayment, dueDay, promoApr: null, promoEnd: null, kind, creditLimit: pos(p.creditLimit) };
+    return {
+      kind: p.kind, title: `Add debt: ${name}`,
+      lines: [['Balance', cents(balance)], ['APR', `${r2(apr)}%`], ['Minimum', minPayment ? `${cents(minPayment)}/mo` : 'not set'], ...(dueDay ? [['Due', `day ${dueDay}`]] : [])],
+      actions: [{ type: 'ADD_DEBT', payload }], touches: ['debts'], done: `Added ${name} to your debts`, go: 'debt',
+    };
+  }
+
+  if (p.kind === 'update_debt') {
+    const debt = findByName(debts, p.debt || p.name);
+    if (!debt) return null;
+    const next = { ...debt };
+    const lines = [];
+    const set = (key, label, val, fmt) => {
+      if (val == null || r2(val) === r2(debt[key])) return;
+      next[key] = val;
+      lines.push([label, `${fmt(debt[key])} → ${fmt(val)}`]);
+    };
+    set('balance', 'Balance', p.balance != null ? Math.max(0, r2(p.balance)) : null, cents);
+    set('apr', 'APR', p.apr != null ? Math.min(100, Math.max(0, r2(p.apr))) : null, (v) => `${r2(v)}%`);
+    set('minPayment', 'Minimum', p.minPayment != null ? Math.max(0, r2(p.minPayment)) : null, cents);
+    if (p.dueDay != null && Number(p.dueDay) >= 1 && Number(p.dueDay) <= 31 && Number(p.dueDay) !== Number(debt.dueDay)) {
+      next.dueDay = Number(p.dueDay);
+      lines.push(['Due day', `${debt.dueDay || 'not set'} → ${p.dueDay}`]);
+    }
+    if (!lines.length) return null;
+    return {
+      kind: p.kind, title: `Update ${debt.name}`, lines,
+      actions: [{ type: 'UPDATE_DEBT', payload: next }], touches: ['debts'], done: `Updated ${debt.name}`, go: 'debt',
+    };
+  }
+
+  if (p.kind === 'add_recurring') {
+    const name = clean(p.name);
+    const amount = pos(p.amount);
+    if (!name || !amount) return null;
+    const income = p.type === 'income';
+    const frequency = FREQUENCIES.includes(p.frequency) ? p.frequency : 'monthly';
+    const debt = p.debt ? findByName(debts, p.debt) : null;
+    const category = debt ? DEBT_CATEGORY : income ? pickCat(p.category, INCOME_NAMES, 'Salary') : pickCat(p.category, EXPENSE_NAMES, 'Subscriptions');
+    const type = income ? 'income' : p.type === 'bill' || debt || ['Housing', 'Utilities', 'Healthcare', 'Transport'].includes(category) ? 'bill' : 'subscription';
+    const nextDate = isoOk(p.date) && p.date >= addDays(todayIso, -31) ? p.date : todayIso;
+    const payload = {
+      name, amount, frequency, nextDate, category, type,
+      color: income ? '#6FA88A' : type === 'bill' ? '#C7735A' : '#A88BB0',
+      ...(debt ? { debtId: debt.id } : {}),
+    };
+    return {
+      kind: p.kind, title: `Add ${income ? 'recurring income' : type}: ${name}`,
+      lines: [['Amount', `${cents(amount)} ${frequency}`], ['Next', shortDate(nextDate)], ['Category', category], ...(debt ? [['Pays', debt.name]] : [])],
+      actions: [{ type: 'ADD_RECURRING', payload }], touches: ['recurringItems'], done: `Added ${name} to Recurring`, go: 'subscriptions',
+    };
+  }
+
+  if (p.kind === 'add_transaction') {
+    const amount = pos(p.amount);
+    if (!amount) return null;
+    const income = p.type === 'income';
+    const debt = !income && p.debt ? findByName(debts, p.debt) : null;
+    const category = debt ? DEBT_CATEGORY : income ? pickCat(p.category, INCOME_NAMES, 'Other') : pickCat(p.category, EXPENSE_NAMES, 'Other');
+    const name = clean(p.name) || (debt ? `Debt Payment: ${debt.name}` : category);
+    const date = isoOk(p.date) && p.date <= todayIso ? p.date : todayIso;
+    const payload = { type: income ? 'income' : 'expense', name, amount, date, category, notes: '', ...(debt ? { debtId: debt.id } : {}) };
+    return {
+      kind: p.kind, title: `Log ${income ? 'income' : 'spending'}: ${name}`,
+      lines: [['Amount', cents(amount)], ['Date', shortDate(date)], ['Category', category], ...(debt ? [['Pays', debt.name]] : [])],
+      actions: [{ type: 'ADD_TRANSACTION', payload }], touches: ['transactions', 'debts'], done: `Logged ${name}`, go: 'transactions',
+    };
+  }
+
+  if (p.kind === 'add_goal') {
+    const name = clean(p.name);
+    const target = pos(p.amount ?? p.target);
+    if (!name || !target) return null;
+    const deadline = isoOk(p.date) && p.date > todayIso ? p.date : '';
+    return {
+      kind: p.kind, title: `New savings goal: ${name}`,
+      lines: [['Target', money(target)], ...(deadline ? [['By', shortDate(deadline)]] : [])],
+      actions: [{ type: 'ADD_SAVINGS_GOAL', payload: { name, targetAmount: target, currentAmount: 0, deadline, color: '#3b82f6', icon: '🎯' } }],
+      touches: ['savingsGoals'], done: `Added the ${name} goal`, go: 'savings',
+    };
+  }
+
+  if (p.kind === 'set_budget') {
+    const cat = (state.budgetCategories || []).find((c) => c.name.toLowerCase() === String(p.category || p.name || '').trim().toLowerCase());
+    const limit = Math.max(0, r0(p.amount));
+    if (!cat || num(p.amount) < 0 || limit === r0(cat.limit)) return null;
+    return {
+      kind: p.kind, title: `${cat.name} budget`,
+      lines: [['Monthly limit', `${num(cat.limit) > 0 ? money(cat.limit) : 'none'} → ${limit ? money(limit) : 'none'}`]],
+      actions: [{ type: 'UPDATE_BUDGET_CATEGORY', payload: { name: cat.name, limit } }], touches: ['budgetCategories'], done: `Set ${cat.name} to ${money(limit)} a month`, go: 'budget',
+    };
+  }
+
+  if (p.kind === 'set_extra_debt') {
+    const extra = Math.max(0, r0(p.amount));
+    const was = r0(state.settings?.extraDebtPayment);
+    if (num(p.amount) < 0 || extra === was) return null;
+    return {
+      kind: p.kind, title: 'Extra toward debt each month',
+      lines: [['Extra', `${money(was)} → ${money(extra)}`]],
+      actions: [{ type: 'UPDATE_SETTINGS', payload: { extraDebtPayment: extra } }], touches: ['settings'], done: `Paying ${money(extra)} extra on debt each month`, go: 'debt',
+    };
+  }
+  return null;
+}
