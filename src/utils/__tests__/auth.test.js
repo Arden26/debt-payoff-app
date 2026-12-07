@@ -18,7 +18,7 @@ function fakeD1() {
   const sql = new DatabaseSync(':memory:');
   const stmt = (query, args = []) => ({
     bind: (...a) => stmt(query, a),
-    run: async () => { sql.prepare(query).run(...args); return { success: true }; },
+    run: async () => { const r = sql.prepare(query).run(...args); return { success: true, meta: { changes: Number(r.changes) } }; },
     first: async () => sql.prepare(query).get(...args) ?? null,
     all: async () => ({ results: sql.prepare(query).all(...args) }),
   });
@@ -185,5 +185,68 @@ withDb('protected API', () => {
     const list = await api('/api/admin', admin.cookie);
     expect(list.body.accounts.map((a) => `${a.username} ${a.email}`)).toEqual(['owner owner@example.com', 'friend friend@example.com']);
     expect(list.body.invites).toEqual([]);
+  });
+});
+
+withDb('account security', () => {
+  async function friendAccount() {
+    const admin = await call('signup', { email: 'owner@example.com', username: 'owner', password: 'longenough1' });
+    await api('/api/admin', admin.cookie, { method: 'POST', body: JSON.stringify({ action: 'invite', email: 'friend@example.com' }) });
+    const friend = await call('signup', { email: 'friend@example.com', username: 'friend', password: 'longenough2' });
+    return { admin, friend };
+  }
+
+  it('changes the password only with the current one, and signs out other devices', async () => {
+    const { cookie: phone } = await call('signup', { email: 'owner@example.com', username: 'owner', password: 'longenough1' });
+    const { cookie: laptop } = await call('login', { login: 'owner', password: 'longenough1' });
+    expect((await call('password', { current: 'nope-nope-nope', password: 'brandnewpass' }, phone)).status).toBe(403);
+    expect((await call('password', { current: 'longenough1', password: 'short' }, phone)).status).toBe(400);
+    const ok = await call('password', { current: 'longenough1', password: 'brandnewpass' }, phone);
+    expect(ok.body).toEqual({ ok: true, ended: 1 });
+    expect((await call('me', null, phone)).status).toBe(200);
+    expect((await call('me', null, laptop)).status).toBe(401);
+    expect((await call('login', { login: 'owner', password: 'longenough1' })).status).toBe(401);
+    expect((await call('login', { login: 'owner', password: 'brandnewpass' })).status).toBe(200);
+  });
+
+  it('signs out every other device but keeps this one', async () => {
+    const { cookie: phone } = await call('signup', { email: 'owner@example.com', username: 'owner', password: 'longenough1' });
+    const { cookie: a } = await call('login', { login: 'owner', password: 'longenough1' });
+    const { cookie: b } = await call('login', { login: 'owner', password: 'longenough1' });
+    expect((await call('signout_others', {}, phone)).body).toEqual({ ok: true, ended: 2 });
+    expect((await call('me', null, phone)).status).toBe(200);
+    expect((await call('me', null, a)).status).toBe(401);
+    expect((await call('me', null, b)).status).toBe(401);
+    expect((await call('signout_others', {})).status).toBe(401);
+  });
+
+  it('deletes a member account and its data, with the password', async () => {
+    const { admin, friend } = await friendAccount();
+    const deleted = [];
+    env.SUPABASE_URL = 'https://db.test';
+    env.SUPABASE_KEY = 'k';
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init) => { deleted.push(`${init?.method} ${url}`); return new Response('[]', { status: 200 }); };
+    try {
+      expect((await call('delete', { password: 'wrong-password' }, friend.cookie)).status).toBe(403);
+      const res = await call('delete', { password: 'longenough2' }, friend.cookie);
+      expect(res.status).toBe(200);
+      expect(res.setCookie).toContain('Max-Age=0');
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    const space = friend.body.account.sessionId;
+    expect(deleted).toEqual([`DELETE https://db.test/rest/v1/sessions?session_id=eq.${encodeURIComponent(space)}`]);
+    expect((await call('me', null, friend.cookie)).status).toBe(401);
+    expect((await call('login', { login: 'friend', password: 'longenough2' })).status).toBe(401);
+    const list = await api('/api/admin', admin.cookie);
+    expect(list.body.accounts.map((a) => a.username)).toEqual(['owner']);
+  });
+
+  it('never deletes the owner account', async () => {
+    const { cookie } = await call('signup', { email: 'owner@example.com', username: 'owner', password: 'longenough1' });
+    const res = await call('delete', { password: 'longenough1' }, cookie);
+    expect(res).toMatchObject({ status: 403, body: { error: 'owner_cannot_delete' } });
+    expect((await call('me', null, cookie)).status).toBe(200);
   });
 });

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Sparkles, X, ArrowUp, Check, Plus, Loader2, ImagePlus } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
-import { useAuth } from '../../hooks/useAuth.jsx';
+import { useAuth, SIGNED_OUT_EVENT } from '../../hooks/useAuth.jsx';
 import { useAI, aiErrorMessage } from '../../hooks/useAI.js';
 import { useSwipeToClose, haptic } from '../../lib/native.js';
 import { showUndo } from '../../lib/undo.js';
@@ -44,6 +44,8 @@ function markClosed() {
   clearTimeout(wipeTimer);
   wipeTimer = setTimeout(wipeChat, CHAT_TTL_MS);
 }
+// Signing out forgets the chat straight away.
+if (typeof window !== 'undefined') window.addEventListener(SIGNED_OUT_EVENT, () => { wipeChat(); open = false; emit(); });
 function expireIfOld() {
   if (closedAt != null && Date.now() - closedAt >= CHAT_TTL_MS) wipeChat();
   closedAt = null;

@@ -6,8 +6,20 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
  */
 
 const LS_ACCOUNT = 'financeos_account';
-// Older builds kept data under a typed sync code; these are cleared on sign-out.
-const LS_CLEAR_ON_SIGNOUT = ['financeos_v1', 'financeos_cache_owner', 'financeos_session_id', 'financeos_plaid_pending', LS_ACCOUNT];
+// Everything on this device that holds the account's money data or who it is, cleared on
+// sign-out so nothing is left behind on a shared computer. Look and feel (style, theme) stays.
+export const LS_CLEAR_ON_SIGNOUT = [
+  'financeos_v1', // the data itself
+  'financeos_base_v1', // the last cloud copy (a full copy of the data, for merging)
+  'financeos_cache_owner',
+  'financeos_session_id', // older builds' typed sync code
+  'financeos_plaid_pending',
+  'financeos_split_amount',
+  'financeos_notified_reminders',
+  LS_ACCOUNT,
+];
+/** Fired on sign-out so in-memory things (the assistant chat) forget too. */
+export const SIGNED_OUT_EVENT = 'financeos:signedout';
 
 const ERRORS = {
   wrong: 'That email or username and password don’t match.',
@@ -18,6 +30,9 @@ const ERRORS = {
   exists: 'There’s already an account for this email. Sign in instead.',
   weak_password: 'Use at least 10 characters for your password.',
   bad_email: 'Enter a valid email address.',
+  wrong_password: 'That isn’t your current password.',
+  owner_cannot_delete: 'The owner’s account can’t be deleted from the app.',
+  delete_failed: 'Couldn’t delete everything just now. Nothing was removed from your account; try again.',
   offline: 'Can’t reach the server. Check your connection.',
 };
 
@@ -42,6 +57,7 @@ export function AuthProvider({ children }) {
 
   const signedOut = useCallback(() => {
     try { LS_CLEAR_ON_SIGNOUT.forEach((k) => localStorage.removeItem(k)); } catch { /* ignore */ }
+    try { window.dispatchEvent(new Event(SIGNED_OUT_EVENT)); } catch { /* ignore */ }
     setAccount(null);
     setStatus('signedOut');
   }, []);
@@ -104,6 +120,36 @@ export function AuthProvider({ children }) {
     return null;
   }, [signedIn, signedOut]);
 
+  /** Account actions that don't change who's signed in. Returns an error message, or null. */
+  const accountAction = useCallback(async (action, fields = {}) => {
+    let res;
+    try {
+      res = await fetch(`/api/auth/${action}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(fields),
+      });
+    } catch {
+      return { error: ERRORS.offline };
+    }
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) { signedOut(); return { error: 'You were signed out. Sign in again.' }; }
+    if (!res.ok) return { error: ERRORS[data.error] || 'Something went wrong. Please try again.' };
+    return data;
+  }, [signedOut]);
+
+  /** Change the password; every other device is signed out. Returns { error } or { ended }. */
+  const changePassword = useCallback((current, password) => accountAction('password', { current, password }), [accountAction]);
+  /** Sign out every other device. Returns { error } or { ended }. */
+  const signOutOthers = useCallback(() => accountAction('signout_others'), [accountAction]);
+  /** Delete the account and all its data, then sign out here. Returns an error message, or null. */
+  const deleteAccount = useCallback(async (password) => {
+    const res = await accountAction('delete', { password });
+    if (res.error) return res.error;
+    signedOut();
+    return null;
+  }, [accountAction, signedOut]);
+
   const logout = useCallback(async () => {
     try { await fetch('/api/auth/logout', { method: 'POST' }); } catch { /* signed out locally anyway */ }
     signedOut();
@@ -117,7 +163,7 @@ export function AuthProvider({ children }) {
   const canConnectBanks = Boolean(account && (account.plaid ?? account.role === 'admin'));
 
   return (
-    <AuthContext.Provider value={{ status, account, offline, canConnectBanks, login, signup, logout, expired, setUsername }}>
+    <AuthContext.Provider value={{ status, account, offline, canConnectBanks, login, signup, logout, expired, setUsername, changePassword, signOutOthers, deleteAccount }}>
       {children}
     </AuthContext.Provider>
   );

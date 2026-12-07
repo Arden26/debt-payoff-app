@@ -59,11 +59,8 @@ export async function onRequestOptions() {
 }
 
 function corsHeaders(contentType) {
-  const headers = {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
-  };
+  // Same-origin only (no Access-Control-Allow-Origin): other sites can't read these replies.
+  const headers = { 'Cache-Control': 'no-store' };
   if (contentType) headers['Content-Type'] = contentType;
   return headers;
 }

@@ -2,19 +2,48 @@ name = "debt-payoff-app"
 compatibility_date = "2024-01-01"
 pages_build_output_dir = "dist"
 
+# Top level: local development (wrangler pages dev). Deployments use [env.production] or
+# [env.preview] below. Pages doesn't inherit bindings into an env block, so each block lists
+# all of them.
+
 # Workers AI, for the money coach and auto-categorisation (functions/api/ai.js).
 # Free allocation: 10,000 neurons/day per account; server/aiBudget.js caps this app below that.
 [ai]
 binding = "AI"
 
-# Tracks the app's daily AI usage (table ai_usage) so the cap holds across all requests.
-# Same D1 database the app used before moving data to Supabase.
+# Accounts, sign-ins, Plaid links, backups and usage counts.
 [[d1_databases]]
+binding = "USAGE_DB"
+database_name = "financeos-db-preview"
+database_id = "995fa3cb-4300-463b-aaff-519701ad551b"
+
+[vars]
+ENVIRONMENT = "development"
+# SUPABASE_URL and SUPABASE_KEY are set as Pages Secrets in Cloudflare
+# For local dev, put them in .dev.vars (gitignored)
+
+# ── Production (main → debt-payoff-app.pages.dev) ─────────────────────────────
+[env.production.ai]
+binding = "AI"
+
+[[env.production.d1_databases]]
 binding = "USAGE_DB"
 database_name = "financeos-db"
 database_id = "91df5ac9-1a79-4207-8551-4f53e9d6bec7"
 
-[vars]
+[env.production.vars]
 ENVIRONMENT = "production"
-# SUPABASE_URL and SUPABASE_KEY are set as Pages Secrets in Cloudflare
-# For local dev, put them in .dev.vars (gitignored)
+
+# ── Preview (every PR branch) ─────────────────────────────────────────────────
+# Its own empty database, so code that isn't merged yet never touches real accounts,
+# bank links or backups. Preview has no Supabase secrets, so it can't reach real data either.
+[env.preview.ai]
+binding = "AI"
+
+[[env.preview.d1_databases]]
+binding = "USAGE_DB"
+database_name = "financeos-db-preview"
+database_id = "995fa3cb-4300-463b-aaff-519701ad551b"
+
+[env.preview.vars]
+ENVIRONMENT = "preview"
