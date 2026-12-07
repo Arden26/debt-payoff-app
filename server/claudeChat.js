@@ -1,8 +1,8 @@
 /**
- * Claude Haiku as the assistant's backup (Arden's choice, Dec 7 2026: "Llama first, Haiku as
- * backup"). Used only when Workers AI is busy, errors, gives an unusable answer, or the app's free
- * daily Workers AI allowance is used up, and only if ANTHROPIC_API_KEY is set as a Cloudflare
- * secret. Same prompt, same facts, same validation as the Llama path.
+ * Claude Haiku for the assistant, only if ANTHROPIC_API_KEY is set as a Cloudflare secret.
+ * It's the backup (Arden's choice, Dec 7 2026: free Llama first) when Workers AI is busy, errors,
+ * gives an unusable answer, or is out of its free daily allowance; ASSISTANT_PRIMARY = "claude"
+ * makes it answer first (functions/api/ai.js). It reads photos too. Same prompt, same facts, same validation as the Llama path.
  */
 import Anthropic from '@anthropic-ai/sdk';
 import { CHAT_SCHEMA } from './aiPrompts.js';
@@ -21,19 +21,31 @@ export function strictSchema(schema) {
 }
 export const CLAUDE_CHAT_SCHEMA = strictSchema(CHAT_SCHEMA);
 
+/** One turn in the Messages API shape: photos first, then the text. */
+export function claudeTurn(m) {
+  if (!m.images?.length) return { role: m.role, content: m.content };
+  return {
+    role: m.role,
+    content: [
+      ...m.images.map((img) => ({ type: 'image', source: { type: 'base64', media_type: img.type, data: img.data } })),
+      { type: 'text', text: m.content },
+    ],
+  };
+}
+
 /**
- * `messages` is chatMessages() output: one system message, then the turns.
- * Returns the raw JSON text (validated by the caller), or throws.
+ * `messages` is chatMessages() output: one system message, then the turns (user turns may carry
+ * `images`). Returns the raw JSON text (validated by the caller), or throws.
  */
 export async function runHaikuChat(apiKey, messages, { client } = {}) {
-  const anthropic = client ?? new Anthropic({ apiKey, maxRetries: 1, timeout: 30_000 });
+  const anthropic = client ?? new Anthropic({ apiKey, maxRetries: 1, timeout: 40_000 });
   const [system, ...turns] = messages;
   const response = await anthropic.messages.create({
     model: HAIKU_MODEL,
-    max_tokens: 4000,
+    max_tokens: 8000,
     system: system.content,
-    messages: turns.map((m) => ({ role: m.role, content: m.content })),
-    output_config: { effort: 'low', format: { type: 'json_schema', schema: CLAUDE_CHAT_SCHEMA } },
+    messages: turns.map(claudeTurn),
+    output_config: { effort: 'medium', format: { type: 'json_schema', schema: CLAUDE_CHAT_SCHEMA } },
   });
   if (response.stop_reason === 'refusal') throw new Error('refusal');
   const text = response.content.filter((b) => b.type === 'text').map((b) => b.text).join('');

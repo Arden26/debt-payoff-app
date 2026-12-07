@@ -23,12 +23,19 @@ export const MODELS = {
     outPerToken: 204805 / 1e6,
     maxTokens: 900,
   },
-  // The in-app assistant: same model as the coach, shorter answers.
+  // The in-app assistant: same model as the coach. Room for its private working plus the reply.
   chat: {
     id: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
     inPerToken: 26668 / 1e6,
     outPerToken: 204805 / 1e6,
-    maxTokens: 700,
+    maxTokens: 1200,
+  },
+  // The assistant when a photo is attached and Claude isn't set up: Llama 4 Scout reads images.
+  vision: {
+    id: '@cf/meta/llama-4-scout-17b-16e-instruct',
+    inPerToken: 24545 / 1e6,
+    outPerToken: 77273 / 1e6,
+    maxTokens: 1200,
   },
   categorize: {
     id: '@cf/meta/llama-3.1-8b-instruct',
@@ -39,6 +46,8 @@ export const MODELS = {
 };
 
 /** Conservative token estimate: ~3 characters per token (real English text is ~4). */
+export const IMAGE_TOKENS = 1700; // a generous guess per attached photo
+
 export function estimateTokens(text) {
   return Math.ceil(String(text).length / 3);
 }

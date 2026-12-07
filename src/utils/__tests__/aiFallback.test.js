@@ -122,3 +122,67 @@ describe('Haiku request', () => {
     await expect(realChat('k', [{ role: 'system', content: 'S' }, { role: 'user', content: 'x' }], { client: { messages: { create: refuse } } })).rejects.toThrow();
   });
 });
+
+describe('photos and which model answers', () => {
+  beforeEach(() => runHaikuChat.mockReset());
+  const img = { type: 'image/jpeg', data: 'QUJDRA==' };
+  async function send(env, messages) {
+    const request = new Request('https://x/api/ai', { method: 'POST', body: JSON.stringify({ action: 'chat', facts: { today: '2026-12-07' }, messages }) });
+    const res = await onRequestPost({ request, env: { USAGE_DB: fakeD1(), ...env }, data: { account: { sessionId: 'session-123', email: 'owner@example.com', role: 'admin' } } });
+    return { status: res.status, body: await res.json() };
+  }
+
+  it('a photo goes to Llama 4 Scout as an image_url part; text-only stays on Llama 3.3', async () => {
+    const calls = [];
+    const ai = { run: async (id, input) => { calls.push({ id, input }); return { response: JSON.parse(GOOD), usage: { prompt_tokens: 100, completion_tokens: 50 } }; } };
+    const r = await send({ AI: ai }, [{ role: 'user', content: 'Log this receipt', images: [img] }]);
+    expect(r.status).toBe(200);
+    expect(calls[0].id).toBe('@cf/meta/llama-4-scout-17b-16e-instruct');
+    const last = calls[0].input.messages.at(-1);
+    expect(last.content[0]).toEqual({ type: 'text', text: 'Log this receipt' });
+    expect(last.content[1]).toEqual({ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,QUJDRA==' } });
+    expect(calls[0].input.messages[0].images).toBeUndefined();
+    await send({ AI: ai }, [{ role: 'user', content: 'How was last week?' }]);
+    expect(calls[1].id).toBe('@cf/meta/llama-3.3-70b-instruct-fp8-fast');
+    expect(typeof calls[1].input.messages.at(-1).content).toBe('string');
+  });
+
+  it('Llama stays first even with a Claude key, unless ASSISTANT_PRIMARY is claude', async () => {
+    const ai = { run: async () => ({ response: JSON.parse(GOOD), usage: { prompt_tokens: 1, completion_tokens: 1 } }) };
+    expect((await send({ AI: ai, ANTHROPIC_API_KEY: 'k' }, [{ role: 'user', content: 'hi' }])).body.model).toMatch(/llama/);
+    expect(runHaikuChat).not.toHaveBeenCalled();
+    runHaikuChat.mockResolvedValue(GOOD);
+    const r = await send({ AI: ai, ANTHROPIC_API_KEY: 'k', ASSISTANT_PRIMARY: 'claude' }, [{ role: 'user', content: 'hi', images: [img] }]);
+    expect(r.body.model).toBe(HAIKU_MODEL);
+    expect(runHaikuChat.mock.calls[0][1].at(-1).images).toEqual([img]);
+  });
+
+  it('Claude first, but its answer is unusable: Workers AI answers instead', async () => {
+    runHaikuChat.mockResolvedValue('not json');
+    const ai = { run: async () => ({ response: JSON.parse(GOOD), usage: { prompt_tokens: 1, completion_tokens: 1 } }) };
+    const r = await send({ AI: ai, ANTHROPIC_API_KEY: 'k', ASSISTANT_PRIMARY: 'claude' }, [{ role: 'user', content: 'hi' }]);
+    expect(r.status).toBe(200);
+    expect(r.body.model).toMatch(/llama/);
+    expect(runHaikuChat).toHaveBeenCalledTimes(1); // not tried a second time as the backup
+  });
+
+  it('Haiku sends photos as base64 image blocks before the text', async () => {
+    const create = vi.fn().mockResolvedValue({ stop_reason: 'end_turn', content: [{ type: 'text', text: GOOD }] });
+    await realChat('k', [{ role: 'system', content: 'S' }, { role: 'user', content: 'what is this', images: [img] }], { client: { messages: { create } } });
+    const req = create.mock.calls[0][0];
+    expect(req.messages[0].content).toEqual([
+      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'QUJDRA==' } },
+      { type: 'text', text: 'what is this' },
+    ]);
+    expect(req.output_config.effort).toBe('medium');
+  });
+
+  it('nothing from the chat is written to the database, only counters', async () => {
+    const db = fakeD1();
+    const ai = { run: async () => ({ response: JSON.parse(GOOD), usage: { prompt_tokens: 1, completion_tokens: 1 } }) };
+    const request = new Request('https://x/api/ai', { method: 'POST', body: JSON.stringify({ action: 'chat', facts: { today: '2026-12-07', secret: 'my balance' }, messages: [{ role: 'user', content: 'private question', images: [img] }] }) });
+    await onRequestPost({ request, env: { USAGE_DB: db, AI: ai }, data: { account: { sessionId: 'session-123', email: 'owner@example.com', role: 'admin' } } });
+    const stored = JSON.stringify([...db.rows.entries()]);
+    expect(stored).not.toMatch(/private|balance|QUJD|session-123/);
+  });
+});

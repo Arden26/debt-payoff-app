@@ -1,35 +1,43 @@
 /**
  * POST /api/ai
  * Body: { action: 'coach' | 'categorize' | 'chat', snapshot?, items?, facts?, messages? }
+ * (chat messages from the person may carry `images`: [{ type, data (base64) }], at most 3.)
  *
  * Runs one of three fixed AI tasks on Cloudflare Workers AI, inside a hard daily neuron budget
  * (see server/aiBudget.js). Responds 429 with { error: 'daily_budget' | 'session_limit' }
  * once the budget is used up, so the app can say "back tomorrow" instead of failing.
+ *
+ * The assistant (chat) answers with Workers AI: Llama 3.3 70B for text, Llama 4 Scout when a photo
+ * is attached. Claude Haiku is the backup when Workers AI can't answer (only with
+ * ANTHROPIC_API_KEY set), or answers first if ASSISTANT_PRIMARY = "claude".
  */
 import {
-  MODELS, estimateTokens, neuronsFor, hashScope, reserve, settle, prune, SESSION_DAILY_CHATS,
+  MODELS, estimateTokens, neuronsFor, hashScope, reserve, settle, prune, SESSION_DAILY_CHATS, IMAGE_TOKENS,
 } from '../../server/aiBudget.js';
 import {
   sanitizeSnapshot, coachMessages, validateCoach, COACH_SCHEMA,
   sanitizeItems, categorizeMessages, validateCategories, CATEGORIZE_SCHEMA,
-  sanitizeFacts, sanitizeTurns, chatMessages, validateChat, CHAT_SCHEMA,
+  sanitizeFacts, sanitizeTurns, turnsHaveImages, chatMessages, validateChat, CHAT_SCHEMA,
 } from '../../server/aiPrompts.js';
 import { runHaikuChat, HAIKU_MODEL, HAIKU_DAILY_CHATS } from '../../server/claudeChat.js';
 import { aiAllowed } from '../../server/usage.js';
 
-const MAX_BODY = 64 * 1024;
+const MAX_BODY = 6 * 1024 * 1024; // photos; every field is cut down to size again below
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
   headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
 });
 
 /**
- * The assistant's backup: Claude Haiku, when Workers AI can't answer (busy, error, unusable
- * answer, or the free daily allowance is used up). Only with ANTHROPIC_API_KEY set; it has its
- * own per-account daily count. Returns a Response, or null when there's no backup to try.
+ * Claude Haiku for the assistant: first choice when it's set up, and the backup when Workers AI
+ * can't answer. Only with ANTHROPIC_API_KEY set; it has its own per-account daily count and is
+ * tried at most once per question. Returns a Response (an answer, or the daily limit), or null
+ * when there's nothing to try or it failed, so the caller carries on with Workers AI.
  */
-async function haikuBackup({ env, db, sessionId, messages, finish }) {
-  if (!env.ANTHROPIC_API_KEY) return null;
+async function tryHaiku(chat) {
+  const { env, db, sessionId, messages, finish } = chat;
+  if (!env.ANTHROPIC_API_KEY || chat.triedHaiku) return null;
+  chat.triedHaiku = true;
   let slot;
   try {
     slot = await reserve(db, await hashScope(`${sessionId}:haiku`), 0, { perSession: HAIKU_DAILY_CHATS });
@@ -39,11 +47,23 @@ async function haikuBackup({ env, db, sessionId, messages, finish }) {
   if (!slot.ok) return slot.reason === 'session_limit' ? json({ error: 'session_limit' }, 429) : null;
   try {
     const output = finish(await runHaikuChat(env.ANTHROPIC_API_KEY, messages));
-    return output ? json({ chat: output, model: HAIKU_MODEL }) : json({ error: 'ai_error' }, 502);
+    return output ? json({ chat: output, model: HAIKU_MODEL }) : null;
   } catch {
-    return json({ error: 'ai_error' }, 502);
+    return null;
   }
 }
+
+/** Arden's choice (Dec 7 2026): free Llama first. Set ASSISTANT_PRIMARY = "claude" (with a key) to flip it. */
+export const claudeFirst = (env) => Boolean(env.ANTHROPIC_API_KEY) && env.ASSISTANT_PRIMARY === 'claude';
+
+/** Workers AI takes photos as image_url parts with a data: URL. */
+const workersMessages = (messages) => messages.map((m) => (m.images?.length ? {
+  role: m.role,
+  content: [
+    { type: 'text', text: m.content },
+    ...m.images.map((img) => ({ type: 'image_url', image_url: { url: `data:${img.type};base64,${img.data}` } })),
+  ],
+} : { role: m.role, content: m.content }));
 
 export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
   if (!env.AI || !env.USAGE_DB) return json({ error: 'not_configured' }, 503);
@@ -59,7 +79,7 @@ export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
     return json({ error: 'bad_session' }, 400);
   }
 
-  let model, messages, schema, finish;
+  let model, messages, schema, finish, chat = null;
   if (action === 'coach') {
     const snap = sanitizeSnapshot(body.snapshot);
     if (!snap.income && !Object.keys(snap.needs).length && !Object.keys(snap.wants).length && !snap.debts.length) {
@@ -81,20 +101,27 @@ export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
     if (!(await aiAllowed(env.USAGE_DB, env, ctx.account))) return json({ error: 'not_allowed' }, 403);
     const turns = sanitizeTurns(body.messages);
     if (!turns.length) return json({ error: 'bad_messages' }, 400);
-    model = MODELS.chat;
+    const photos = turnsHaveImages(turns);
+    model = photos ? MODELS.vision : MODELS.chat;
     messages = chatMessages(sanitizeFacts(body.facts), turns);
     schema = CHAT_SCHEMA;
     finish = (raw) => validateChat(raw);
+    chat = { env, db: env.USAGE_DB, sessionId, messages, finish, photos, triedHaiku: false };
+    // Claude first when it's set up: better reasoning on your numbers, and it reads photos well.
+    if (claudeFirst(env)) {
+      const first = await tryHaiku(chat);
+      if (first && first.status !== 429) return first; // over Claude's daily count: Workers AI still answers
+    }
   } else {
     return json({ error: 'bad_action' }, 400);
   }
 
   // Reserve the worst case: estimated prompt plus the full output allowance.
   const promptText = messages.map((m) => m.content).join('\n') + JSON.stringify(schema);
-  const reserved = neuronsFor(model, estimateTokens(promptText), model.maxTokens);
+  const photoCount = messages.reduce((n, m) => n + (m.images?.length || 0), 0);
+  const reserved = neuronsFor(model, estimateTokens(promptText) + photoCount * IMAGE_TOKENS, model.maxTokens);
   const db = env.USAGE_DB;
   // The assistant has its own daily count, so chatting doesn't use up the coach's.
-  const chat = action === 'chat';
   const scope = await hashScope(chat ? `${sessionId}:chat` : sessionId);
 
   let slot;
@@ -105,7 +132,7 @@ export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
   }
   if (!slot.ok) {
     if (chat && slot.reason === 'daily_budget') {
-      const backup = await haikuBackup({ env, db, sessionId, messages, finish });
+      const backup = await tryHaiku(chat);
       if (backup) return backup;
     }
     return json({ error: slot.reason }, 429);
@@ -114,7 +141,7 @@ export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
   let result;
   try {
     result = await env.AI.run(model.id, {
-      messages,
+      messages: chat ? workersMessages(messages) : messages,
       max_tokens: model.maxTokens,
       temperature: action === 'coach' ? 0.4 : action === 'chat' ? 0.2 : 0,
       response_format: { type: 'json_schema', json_schema: schema },
@@ -122,7 +149,7 @@ export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
   } catch (err) {
     await settle(db, reserved, 0).catch(() => {});
     if (chat) {
-      const backup = await haikuBackup({ env, db, sessionId, messages, finish });
+      const backup = await tryHaiku(chat);
       if (backup) return backup;
     }
     const capacity = /3040|capacity|429/i.test(String(err?.message));
@@ -140,7 +167,7 @@ export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
   const output = finish(result?.response ?? result);
   if (!output) {
     if (chat) {
-      const backup = await haikuBackup({ env, db, sessionId, messages, finish });
+      const backup = await tryHaiku(chat);
       if (backup) return backup;
     }
     return json({ error: 'ai_error' }, 502);
