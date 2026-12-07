@@ -217,3 +217,147 @@ export function validateCategories(raw, items) {
 function safeParse(s) {
   try { return JSON.parse(s); } catch { return null; }
 }
+
+// ── Assistant chat ─────────────────────────────────────────────────────────────
+// A short conversation about the person's own money. The client sends "facts" (totals, debts,
+// bills, budgets, goals: numbers the app already computed) and the last few messages. The model
+// answers from those facts only and may *suggest* changes; nothing is saved until the person taps
+// the suggestion in the app, which checks it again against their real data.
+
+export const CHAT_KINDS = ['add_debt', 'update_debt', 'add_recurring', 'add_transaction', 'add_goal', 'set_budget', 'set_extra_debt'];
+const FREQS = ['weekly', 'biweekly', 'monthly', 'quarterly', 'yearly'];
+const CHAT_TYPES = ['expense', 'income', 'bill', 'subscription'];
+const DEBT_KINDS = ['card', 'loan', 'bnpl'];
+const MAX_FACTS = 9000; // characters of JSON
+const MAX_TURNS = 10;
+
+/** Any JSON-ish value, cut down: short strings, rounded numbers, short lists, shallow nesting. */
+export function sanitizeValue(v, depth = 0) {
+  if (v == null) return null;
+  if (typeof v === 'boolean') return v;
+  if (typeof v === 'number') return Number.isFinite(v) ? Math.round(v * 100) / 100 : null;
+  if (typeof v === 'string') return cleanText(v, 60);
+  if (depth >= 4) return null;
+  if (Array.isArray(v)) return v.slice(0, 25).map((x) => sanitizeValue(x, depth + 1));
+  if (typeof v === 'object') {
+    const out = {};
+    for (const [k, x] of Object.entries(v).slice(0, 30)) {
+      const key = cleanText(k, 30);
+      if (key) out[key] = sanitizeValue(x, depth + 1);
+    }
+    return out;
+  }
+  return null;
+}
+
+export function sanitizeFacts(facts) {
+  const clean = sanitizeValue(facts && typeof facts === 'object' && !Array.isArray(facts) ? facts : {}) || {};
+  // Too big: drop the longest lists' tails until it fits.
+  let text = JSON.stringify(clean);
+  for (let i = 0; i < 40 && text.length > MAX_FACTS; i++) {
+    const lists = [];
+    const walk = (o) => { for (const x of Object.values(o || {})) { if (Array.isArray(x)) lists.push(x); else if (x && typeof x === 'object') walk(x); } };
+    walk(clean);
+    const longest = lists.sort((a, b) => b.length - a.length)[0];
+    if (!longest?.length) break;
+    longest.splice(Math.ceil(longest.length * 0.6));
+    text = JSON.stringify(clean);
+  }
+  return text.length > MAX_FACTS ? {} : clean;
+}
+
+export function sanitizeTurns(messages) {
+  const list = (Array.isArray(messages) ? messages : [])
+    .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
+    .slice(-MAX_TURNS)
+    .map((m) => ({
+      role: m.role,
+      content: String(m.content).replace(/[\u0000-\u0008\u000b-\u001f\u007f]+/g, ' ').trim().slice(0, m.role === 'user' ? 500 : 900),
+    }))
+    .filter((m) => m.content);
+  // The model needs to answer a person, so the conversation ends on their message.
+  while (list.length && list[list.length - 1].role !== 'user') list.pop();
+  return list;
+}
+
+export const CHAT_SCHEMA = {
+  type: 'object',
+  properties: {
+    reply: { type: 'string' },
+    proposals: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          kind: { type: 'string', enum: CHAT_KINDS },
+          name: { type: 'string' },
+          debt: { type: 'string' },
+          amount: { type: 'number' },
+          balance: { type: 'number' },
+          apr: { type: 'number' },
+          minPayment: { type: 'number' },
+          dueDay: { type: 'number' },
+          creditLimit: { type: 'number' },
+          debtKind: { type: 'string', enum: DEBT_KINDS },
+          frequency: { type: 'string', enum: FREQS },
+          type: { type: 'string', enum: CHAT_TYPES },
+          category: { type: 'string' },
+          date: { type: 'string' },
+        },
+        required: ['kind'],
+      },
+    },
+  },
+  required: ['reply', 'proposals'],
+};
+
+export function chatMessages(facts, turns) {
+  const system = [
+    'You are the money assistant inside FinanceOS, a personal budgeting and debt-payoff app. You talk to one person about their own money.',
+    'FACTS below is their data, already calculated by the app (USD). Answer ONLY from FACTS. Never invent numbers, debts, bills or accounts.',
+    'If FACTS doesn\'t have what is needed, say so in one sentence and say where in the app to add it.',
+    'Quote the app\'s numbers as they are (safeToSpend, debt.debtFree, debt.monthsToGo, income, budgets). Only do simple arithmetic on them (add, subtract, divide by days).',
+    'Replies: plain, friendly, short (1 to 4 sentences, under 600 characters), no markdown tables, no headings. You are not a licensed advisor; don\'t recommend specific investments or lenders.',
+    '',
+    'Filling in data: when the person tells you about a debt, bill, subscription, paycheck, purchase, goal or budget, or asks you to add or change one, put it in "proposals". The app shows each proposal as a card and saves it only if they tap it, so never claim something is already saved; say "tap Add to save it" or similar.',
+    'Proposal kinds and fields:',
+    '- add_debt: name, balance, apr (percent, e.g. 24.99), minPayment (monthly), dueDay (1-31), debtKind (card|loan|bnpl), creditLimit.',
+    '- update_debt: debt (exact name from FACTS), and only the fields that change: balance, apr, minPayment, dueDay.',
+    '- add_recurring: name, amount (each time), frequency (weekly|biweekly|monthly|quarterly|yearly), date (next due, YYYY-MM-DD), type (bill|subscription|income), category; debt (a debt name) if it is that debt\'s payment.',
+    '- add_transaction: name, amount, date (YYYY-MM-DD, not in the future), type (expense|income), category; debt (a debt name) if it paid a debt.',
+    '- add_goal: name, amount (target), date (optional deadline).',
+    '- set_budget: category (a budget name), amount (monthly limit).',
+    '- set_extra_debt: amount (extra per month on top of minimums).',
+    `Expense categories: ${EXPENSE_CATEGORIES.join(', ')}. Income categories: ${INCOME_CATEGORIES.join(', ')}.`,
+    'Work out dates from FACTS.today ("the 15th" = the next 15th). If a required value is missing (a debt with no balance, a bill with no amount), ask for it instead of guessing, and return no proposal for it.',
+    'Only propose what the person asked for or clearly told you. Otherwise return an empty proposals list.',
+    '',
+    `FACTS: ${JSON.stringify(facts)}`,
+  ].join('\n');
+  return [{ role: 'system', content: system }, ...turns];
+}
+
+const num = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+
+/** Keep a reply and only well-formed proposals. The app checks proposals again against the data. */
+export function validateChat(raw) {
+  const r = typeof raw === 'string' ? safeParse(raw) : raw;
+  if (!r || typeof r !== 'object') return null;
+  const reply = String(r.reply ?? '').replace(/[\u0000-\u0009\u000b-\u001f\u007f]+/g, ' ').trim().slice(0, 900);
+  const proposals = (Array.isArray(r.proposals) ? r.proposals : []).slice(0, 5).map((p) => {
+    if (!p || !CHAT_KINDS.includes(p.kind)) return null;
+    const out = { kind: p.kind };
+    for (const k of ['name', 'debt', 'category']) if (p[k]) out[k] = cleanText(p[k], 40);
+    for (const k of ['amount', 'balance', 'apr', 'minPayment', 'dueDay', 'creditLimit']) {
+      const n = num(p[k]);
+      if (n != null && n >= 0 && n <= 1e7) out[k] = Math.round(n * 100) / 100;
+    }
+    if (DEBT_KINDS.includes(p.debtKind)) out.debtKind = p.debtKind;
+    if (FREQS.includes(p.frequency)) out.frequency = p.frequency;
+    if (CHAT_TYPES.includes(p.type)) out.type = p.type;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(p.date ?? ''))) out.date = p.date;
+    return out;
+  }).filter(Boolean);
+  if (!reply && !proposals.length) return null;
+  return { reply: reply || 'Here’s what I can add for you:', proposals };
+}

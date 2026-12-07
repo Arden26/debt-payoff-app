@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Plus, MoreHorizontal, Sun, Moon } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme.js';
 import { useFinance } from '../context/FinanceContext.jsx';
+import { AskButton } from '../components/AI/Assistant.jsx';
 import { useScrolled } from '../aura/common.jsx';
 import { TABS, MORE, SYNC, MoreSheet } from '../aura/More.jsx';
 import '../aura/sheet.css';
@@ -29,6 +30,8 @@ export function TideShell({ page, onNavigate, onAdd, status = 'ok', children }) 
     </button>
   );
 
+  const ask = <AskButton className="td-icon-btn td-ask" />;
+
   return (
     <div className="td-app" data-status={status}>
       <div className="td-sky" aria-hidden="true"><i /><i /><i /></div>
@@ -36,7 +39,7 @@ export function TideShell({ page, onNavigate, onAdd, status = 'ok', children }) 
       <aside className="au td td-side">
         <div className="td-side-top">
           <button className="td-brand" onClick={() => go('dashboard')} aria-label="FinanceOS, go to Today"><span className="td-brand-drop" />FinanceOS</button>
-          {sync}{mode}
+          {sync}{ask}{mode}
         </div>
         <nav aria-label="Pages">
           {TABS.map(({ id, label, Icon }) => (
@@ -54,7 +57,7 @@ export function TideShell({ page, onNavigate, onAdd, status = 'ok', children }) 
         <header className={`au td td-nav${scrolled ? ' is-scrolled' : ''}`}>
           <button className="td-brand" onClick={() => go('dashboard')} aria-label="FinanceOS, go to Today"><span className="td-brand-drop" /></button>
           <span className="td-nav-title">{here.short ?? here.label}</span>
-          {sync}{mode}
+          {sync}{ask}{mode}
         </header>
         <main className="td-page">{children}</main>
       </div>

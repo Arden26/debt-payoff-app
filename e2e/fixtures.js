@@ -119,8 +119,9 @@ export const ACCOUNT = { sessionId: 'e2e-session', email: 'tester@example.com', 
  * Mock every /api call. `data` is what /api/load returns. Saves land in `saves` and become the
  * cloud copy, like the real server.
  */
-export async function mockApi(page, data, { account = ACCOUNT } = {}) {
+export async function mockApi(page, data, { account = ACCOUNT, ai } = {}) {
   const saves = [];
+  const aiCalls = [];
   let cloud = { ...data, updatedAt: NOW.getTime() - 60_000 };
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url());
@@ -135,17 +136,23 @@ export async function mockApi(page, data, { account = ACCOUNT } = {}) {
       return json({ ok: true });
     }
     if (path === 'backups') return json({ backups: [] });
-    if (path === 'ai') return json({ error: 'AI off in tests' }, 503);
+    if (path === 'ai') {
+      if (!ai) return json({ error: 'AI off in tests' }, 503);
+      const body = route.request().postDataJSON();
+      aiCalls.push(body);
+      return json(await ai(body));
+    }
     return json({ ok: true });
   });
+  saves.aiCalls = aiCalls;
   return saves;
 }
 
 /** Open the app signed in with a data set, a style and a colour mode. */
-export async function openApp(page, { scenario = 'full', data, style = 'aura', mode = 'light', route = '' } = {}) {
+export async function openApp(page, { scenario = 'full', data, style = 'aura', mode = 'light', route = '', ai } = {}) {
   const payload = data ?? SCENARIOS[scenario]();
   await page.clock.install({ time: NOW }); // starts at NOW and keeps running
-  const saves = await mockApi(page, payload);
+  const saves = await mockApi(page, payload, { ai });
   await page.addInitScript(([s, m]) => {
     if (sessionStorage.getItem('e2e-init')) return; // keep what the test changed across reloads
     sessionStorage.setItem('e2e-init', '1');
@@ -154,7 +161,7 @@ export async function openApp(page, { scenario = 'full', data, style = 'aura', m
   }, [style, mode]);
   await page.goto(`/#/${route}`);
   await page.locator('[aria-label="Add transaction"]').first().waitFor({ state: 'attached' });
-  return { saves, payload };
+  return { saves, payload, aiCalls: saves.aiCalls };
 }
 
 /** Collect uncaught errors and console errors for the whole test. */

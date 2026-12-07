@@ -38,6 +38,7 @@ import { PulseShell } from './pulse/PulseShell.jsx';
 import { Today as PulseToday, Budget as PulseBudget, DebtHero as PulseDebtHero } from './pulse/Pulse.jsx';
 import { Today as TideToday, Budget as TideBudget, DebtHero as TideDebtHero } from './tide/Tide.jsx';
 import { PageBoundary } from './components/ux/PageBoundary.jsx';
+import { Assistant } from './components/AI/Assistant.jsx';
 
 // ─── Sign-in screen ───────────────────────────────────────────────────────────
 
@@ -237,7 +238,7 @@ function AppShell() {
     : layout === 'tide' ? <TideApp {...props} />
     : layout === 'pulse' ? <PulseApp {...props} />
     : <AuraApp {...props} />;
-  return <>{app}<UndoToast /></>;
+  return <>{app}<Assistant page={shown} /><UndoToast /></>;
 }
 
 /** The app in the Aura style: its own frame, its own Today, Budget and Debt hero, its own add sheet. */

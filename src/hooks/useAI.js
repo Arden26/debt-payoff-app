@@ -8,6 +8,7 @@ const MESSAGES = {
   not_configured: 'AI isn’t set up on this server yet.',
   busy: 'The AI is busy right now. Try again in a minute.',
   offline: 'You’re offline. AI features need a connection.',
+  chat_limit: 'You’ve asked the assistant a lot today. It’s back tomorrow; the quick questions still work.',
 };
 
 export function aiErrorMessage(code) {
@@ -23,7 +24,7 @@ export function useAI() {
     if (!navigator.onLine) { setError('offline'); return null; }
     setLoading(true);
     setError(null);
-    track('ai:coach');
+    track(action === 'chat' ? 'assistant:ask' : 'ai:coach');
     try {
       const res = await fetch('/api/ai', {
         method: 'POST',
