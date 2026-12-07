@@ -7,6 +7,16 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-07-security',
+    date: '2026-12-07',
+    title: 'More control over your account',
+    items: [
+      'Settings → Account now lets you change your password. Doing so signs out your other devices.',
+      'You can also sign out every other device at once, or delete your account and all its data.',
+      'Signing out now clears everything the app kept on that device, so nothing is left behind on a shared computer.',
+    ],
+  },
+  {
     id: '2026-12-07-banners',
     date: '2026-12-07',
     title: 'Updates arrive like iPhone notifications',
