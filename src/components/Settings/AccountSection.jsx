@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { LogOut, Loader2, ShieldCheck, MessageSquarePlus, ChevronRight } from 'lucide-react';
+import { LogOut, Loader2, ShieldCheck, MessageSquarePlus, ChevronRight, KeyRound, MonitorSmartphone, Trash2 } from 'lucide-react';
 import { FeedbackSheet } from '../Feedback/FeedbackSheet.jsx';
 import { useAuth } from '../../hooks/useAuth.jsx';
 
 /**
- * Settings → Account: who's signed in, sign out, send feedback, and (owner only) the admin panel,
- * where invites, accounts, usage and feedback live.
+ * Settings → Account: who's signed in, sign out, change password, sign out other devices,
+ * delete account, send feedback, and (owner only) the admin panel, where invites, accounts,
+ * usage and feedback live.
  */
 export function AccountSection({ onNavigate }) {
   const { account, logout, offline } = useAuth();
@@ -34,6 +35,7 @@ export function AccountSection({ onNavigate }) {
           </button>
         </div>
         {!offline && <UsernameRow />}
+        {!offline && <SecurityRows />}
         {account?.admin && (
           <RowLink
             Icon={ShieldCheck}
@@ -110,6 +112,125 @@ function UsernameRow() {
         )}
       </div>
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+    </form>
+  );
+}
+
+/** Change password, sign out other devices, delete account. One opens at a time. */
+function SecurityRows() {
+  const { account } = useAuth();
+  const [open, setOpen] = useState(null); // 'password' | 'devices' | 'delete'
+  const [note, setNote] = useState('');
+  const toggle = (k) => { setOpen((o) => (o === k ? null : k)); setNote(''); };
+  const done = (msg) => { setOpen(null); setNote(msg); };
+  return (
+    <>
+      <RowLink Icon={KeyRound} title="Change password" sub="Your other devices will be signed out" onClick={() => toggle('password')} />
+      {open === 'password' && <PasswordForm onDone={done} onCancel={() => toggle('password')} />}
+      <RowLink Icon={MonitorSmartphone} title="Sign out other devices" sub="Keeps you signed in here only" onClick={() => toggle('devices')} />
+      {open === 'devices' && <SignOutOthers onDone={done} onCancel={() => toggle('devices')} />}
+      {!account?.admin && (
+        <>
+          <RowLink Icon={Trash2} title="Delete account" sub="Removes your account and all your data" onClick={() => toggle('delete')} />
+          {open === 'delete' && <DeleteForm onCancel={() => toggle('delete')} />}
+        </>
+      )}
+      {note && <p role="status" className="px-4 py-3 text-xs text-muted-foreground">{note}</p>}
+    </>
+  );
+}
+
+const devicesNote = (n) => (n ? ` ${n} other ${n === 1 ? 'device was' : 'devices were'} signed out.` : '');
+
+function PasswordForm({ onDone, onCancel }) {
+  const { changePassword } = useAuth();
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function save(e) {
+    e.preventDefault();
+    if (next.length < 10) { setError('Use at least 10 characters for your new password.'); return; }
+    setBusy(true);
+    setError('');
+    const res = await changePassword(current, next);
+    setBusy(false);
+    if (res.error) setError(res.error); else onDone(`Password changed.${devicesNote(res.ended)}`);
+  }
+  return (
+    <form onSubmit={save} className="p-4 space-y-2">
+      <label htmlFor="pw-current" className="block text-xs font-semibold text-foreground">Current password</label>
+      <input id="pw-current" type="password" autoComplete="current-password" className="input w-full text-sm" value={current}
+        onChange={(e) => { setCurrent(e.target.value); setError(''); }} />
+      <label htmlFor="pw-new" className="block text-xs font-semibold text-foreground">New password</label>
+      <input id="pw-new" type="password" autoComplete="new-password" minLength={10} maxLength={200} className="input w-full text-sm" value={next}
+        onChange={(e) => { setNext(e.target.value); setError(''); }} />
+      <p className="text-xs text-muted-foreground">At least 10 characters.</p>
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+      <div className="flex gap-2">
+        <button type="submit" disabled={busy || !current || !next} className="btn-primary text-sm flex items-center gap-1.5">
+          {busy && <Loader2 className="w-4 h-4 animate-spin" />} Change password
+        </button>
+        <button type="button" onClick={onCancel} className="text-xs text-muted-foreground px-2">Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+function SignOutOthers({ onDone, onCancel }) {
+  const { signOutOthers } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function go() {
+    setBusy(true);
+    const res = await signOutOthers();
+    setBusy(false);
+    if (res.error) setError(res.error);
+    else onDone(res.ended ? `Done.${devicesNote(res.ended)}` : 'You weren’t signed in anywhere else.');
+  }
+  return (
+    <div className="p-4 space-y-2">
+      <p className="text-xs text-muted-foreground">Every other phone, tablet or computer signed in to this account will need your password again.</p>
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+      <div className="flex gap-2">
+        <button type="button" onClick={go} disabled={busy} className="btn-primary text-sm flex items-center gap-1.5">
+          {busy && <Loader2 className="w-4 h-4 animate-spin" />} Sign out other devices
+        </button>
+        <button type="button" onClick={onCancel} className="text-xs text-muted-foreground px-2">Cancel</button>
+      </div>
+    </div>
+  );
+}
+
+function DeleteForm({ onCancel }) {
+  const { deleteAccount } = useAuth();
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function go(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    const err = await deleteAccount(password);
+    setBusy(false);
+    if (err) setError(err);
+  }
+  return (
+    <form onSubmit={go} className="p-4 space-y-2">
+      <p className="text-xs text-muted-foreground">
+        This permanently deletes your account, your budgets, debts, transactions and goals, your backups,
+        and any connected banks. It can’t be undone. Export your data first if you want a copy.
+      </p>
+      <label htmlFor="del-password" className="block text-xs font-semibold text-foreground">Enter your password to confirm</label>
+      <input id="del-password" type="password" autoComplete="current-password" className="input w-full text-sm" value={password}
+        onChange={(e) => { setPassword(e.target.value); setError(''); }} />
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+      <div className="flex gap-2">
+        <button type="submit" disabled={busy || !password} className="btn-primary !bg-destructive text-sm flex items-center gap-1.5">
+          {busy && <Loader2 className="w-4 h-4 animate-spin" />} Delete my account
+        </button>
+        <button type="button" onClick={onCancel} className="text-xs text-muted-foreground px-2">Cancel</button>
+      </div>
     </form>
   );
 }

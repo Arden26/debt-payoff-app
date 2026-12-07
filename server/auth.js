@@ -224,3 +224,34 @@ export const publicAccount = (a, env = {}) => ({
   plaid: plaidAllowed(env, a),
   admin: isOwner(env, a),
 });
+
+// ── Password change, sign out elsewhere ───────────────────────────────────────
+
+/** Ends every session of this account except the one making the request. Returns how many ended. */
+export async function endOtherSessions(db, request, userId) {
+  const token = readCookie(request);
+  const keep = token ? await hashToken(token) : '';
+  const res = await db.prepare('DELETE FROM auth_sessions WHERE user_id = ?1 AND token_hash != ?2').bind(userId, keep).run();
+  return res?.meta?.changes ?? 0;
+}
+
+/**
+ * Checks the account's current password, with the same lockout as sign-in (10 wrong in 15
+ * minutes), so a stolen session can't be used to change the password or delete the account.
+ * Returns null when it's right, else an error code.
+ */
+export async function checkCurrentPassword(db, userId, password, ip = 'local') {
+  if (typeof password !== 'string' || !password || password.length > 200) return 'wrong_password';
+  const keys = [`user:${userId}`, `ip:${ip}`];
+  if (await isLockedOut(db, keys)) return 'locked';
+  const row = await db.prepare('SELECT pw FROM users WHERE id = ?1').bind(userId).first();
+  if (!row || !(await verifyPassword(password, row.pw))) {
+    await recordFailure(db, keys);
+    return 'wrong_password';
+  }
+  return null;
+}
+
+export async function setPassword(db, userId, password) {
+  await db.prepare('UPDATE users SET pw = ?2 WHERE id = ?1').bind(userId, await hashPassword(password)).run();
+}

@@ -4,13 +4,18 @@
  * /api/auth/signup  POST { email, username, password }   (admin email or invited emails only)
  * /api/auth/username POST { username }                 (signed in: choose or change it)
  * /api/auth/logout  POST
+ * /api/auth/password       POST { current, password }  (signed in: change it; other devices are signed out)
+ * /api/auth/signout_others POST                       (signed in: end every other session)
+ * /api/auth/delete         POST { password }          (signed in: delete the account and all its data)
  */
 import {
   ensureAuthSchema, accountFromRequest, normalizeEmail, validEmail, validPassword,
   normalizeUsername, validUsername, parseLogin,
   hashPassword, verifyPassword, burnTime, isLockedOut, recordFailure, createSession, endSession,
   sessionCookie, clearCookie, canSignUp, isAdminEmail, newSpaceId, publicAccount,
+  endOtherSessions, checkCurrentPassword, setPassword,
 } from '../../../server/auth.js';
+import { deleteAccount } from '../../../server/account.js';
 import { recordAuthEvent, aiAllowed } from '../../../server/usage.js';
 
 /** The account the browser sees, plus `ai`: may use the AI assistant (the server checks again). */
@@ -58,6 +63,40 @@ export async function onRequest({ request, env, params }) {
       }
     }
     return json({ account: await withAi(db, env, { ...account, username }) });
+  }
+
+  // Change password (needs the current one); every other device is signed out.
+  if (action === 'password') {
+    const account = await accountFromRequest(db, request);
+    if (!account) return json({ error: 'auth' }, 401);
+    const body = await readBody(request);
+    if (!validPassword(body?.password)) return json({ error: 'weak_password' }, 400);
+    const ip = request.headers.get('CF-Connecting-IP') || 'local';
+    const bad = await checkCurrentPassword(db, account.userId, body?.current, ip);
+    if (bad) return json({ error: bad }, bad === 'locked' ? 429 : 403);
+    await setPassword(db, account.userId, body.password);
+    const ended = await endOtherSessions(db, request, account.userId);
+    return json({ ok: true, ended });
+  }
+
+  if (action === 'signout_others') {
+    const account = await accountFromRequest(db, request);
+    if (!account) return json({ error: 'auth' }, 401);
+    return json({ ok: true, ended: await endOtherSessions(db, request, account.userId) });
+  }
+
+  // Delete the account and everything stored for it (needs the password).
+  if (action === 'delete') {
+    const account = await accountFromRequest(db, request);
+    if (!account) return json({ error: 'auth' }, 401);
+    const body = await readBody(request);
+    const ip = request.headers.get('CF-Connecting-IP') || 'local';
+    const bad = await checkCurrentPassword(db, account.userId, body?.password, ip);
+    if (bad) return json({ error: bad }, bad === 'locked' ? 429 : 403);
+    let err;
+    try { err = await deleteAccount(env, account); } catch { return json({ error: 'delete_failed' }, 503); }
+    if (err === 'owner') return json({ error: 'owner_cannot_delete' }, 403);
+    return json({ ok: true }, 200, clearCookie());
   }
 
   if (action === 'logout') {
