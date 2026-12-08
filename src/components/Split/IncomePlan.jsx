@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef } from 'react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { Card, CardContent } from '../ui/card.jsx';
 import { CardHead, PageHeader, StatTile } from '../ui/layout.jsx';

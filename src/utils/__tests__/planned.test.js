@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  plannedRange, planPlanned, plannedHolds, plannedExpenses, safeToSpend, cashForecast, buildFreedom, nextPayday, toggleShortPlan,
+  plannedRange, planPlanned, plannedHolds, safeToSpend, cashForecast, buildFreedom, nextPayday, toggleShortPlan,
 } from '../freedom.js';
 import { reducer } from '../../context/FinanceContext.jsx';
 import { mergeStates } from '../syncMerge.js';

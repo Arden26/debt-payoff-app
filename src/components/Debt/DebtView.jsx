@@ -8,7 +8,7 @@ import { PayoffChart } from '../PayoffChart.jsx';
 import { TimelineTable } from '../TimelineTable.jsx';
 import { Summary } from '../Summary.jsx';
 import { ExportButtons } from '../ExportButtons.jsx';
-import { simulatePayoff, STRATEGIES, generateId, formatCurrency } from '../../utils/debtCalc.js';
+import { simulatePayoff, formatCurrency } from '../../utils/debtCalc.js';
 import { Modal } from '../Shared/Modal.jsx';
 import { DebtSuggestions } from '../Bank/DebtSuggestions.jsx';
 import { PageHeader, CardHead } from '../ui/layout.jsx';

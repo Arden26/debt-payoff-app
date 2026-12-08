@@ -134,7 +134,6 @@ export function useAuraModel() {
     const greeting = hour < 5 ? 'Still up' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 
     const monthTx = getMonthTransactions(ym);
-    const expenses = monthTx.filter((t) => t.type === 'expense');
 
     // ── Spending per day this month (for the month ribbon) ────────────────────
     const byDay = Array.from({ length: daysInMonth }, (_, i) => ({ day: i + 1, out: 0, in: 0, due: [] }));
