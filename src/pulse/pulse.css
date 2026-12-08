@@ -193,6 +193,8 @@ html[data-theme='pulse'].dark .ps-ico { color: hsl(var(--h) 85% 74%); background
 .ps-tag { flex: none; padding: 4px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 650; color: var(--ps-muted); background: var(--ps-well); white-space: nowrap; }
 .ps-tag.is-bad { color: var(--ps-bad); background: var(--ps-bad-soft); }
 .ps-tag.is-warn { color: var(--ps-warn); background: var(--ps-warn-soft); }
+.ps-dot.is-good { background: var(--ps-good); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ps-good) 22%, transparent); }
+.ps-tag.is-good { color: var(--ps-good); background: color-mix(in srgb, var(--ps-good) 15%, transparent); }
 .ps-date { flex: none; width: 38px; height: 42px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--ps-well); line-height: 1; }
 .ps-date b { font-size: 16px; font-weight: 700; }
 .ps-date small { margin-top: 3px; font-size: 10.5px; font-weight: 600; color: var(--ps-muted); text-transform: uppercase; }

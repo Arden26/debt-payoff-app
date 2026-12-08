@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useSwipeToClose } from '../lib/native.js';
 import {
-  Sun, List, PieChart, Flag, PiggyBank, RefreshCw, Scale, Divide, Settings2, CalendarCheck, ChevronRight, X,
+  Sun, List, PieChart, Flag, PiggyBank, CalendarClock, RefreshCw, Scale, Divide, Settings2, CalendarCheck, ChevronRight, X,
 } from 'lucide-react';
 
 /** The pages, shared by the styles that bring their own frame (Tide, Envelope). */
@@ -13,6 +13,7 @@ export const TABS = [
 ];
 export const MORE = [
   { id: 'savings', label: 'Savings goals', short: 'Savings', desc: 'What you’re putting aside', Icon: PiggyBank },
+  { id: 'planned', label: 'Planned expenses', short: 'Planned', desc: 'Coming up: save for it, or do it when money is spare', Icon: CalendarClock },
   { id: 'subscriptions', label: 'Recurring', short: 'Recurring', desc: 'Bills and subscriptions', Icon: RefreshCw },
   { id: 'plan', label: 'Your plan', short: 'Plan', desc: 'What you can afford, healthy debt, AI coach', Icon: Scale },
   { id: 'split', label: 'Split calculator', short: 'Split', desc: 'Divide a paycheck', Icon: Divide },

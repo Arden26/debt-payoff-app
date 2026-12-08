@@ -4,7 +4,7 @@ import {
 } from '../assistant.js';
 import { reducer } from '../../context/FinanceContext.jsx';
 import {
-  sanitizeFacts, sanitizeTurns, chatMessages, validateChat, CHAT_SCHEMA, cleanReply, turnsHaveImages,
+  sanitizeFacts, sanitizeTurns, chatMessages, validateChat, CHAT_SCHEMA, CHAT_KINDS, cleanReply, turnsHaveImages,
 } from '../../../server/aiPrompts.js';
 import { buildFreedom } from '../freedom.js';
 
@@ -248,5 +248,34 @@ describe('facts: bills that are behind (Dec 8 2026)', () => {
     const facts = buildAssistantFacts({ ...base, recurringItems: [{ ...rent, nextDate: '2027-01-01', catchUpDebtId: 'd1' }], debts: [debt] }, { today: '2026-12-08' });
     expect(facts.behind).toEqual([]);
     expect(facts.debt.debts[0].catchUpFor).toEqual({ missedPayments: 2, since: '2026-06-01', daysBehind: 190 });
+  });
+});
+
+// ── Planned expenses ───────────────────────────────────────────────────────────
+
+describe('planned expenses in the assistant', () => {
+  const state = {
+    transactions: [], debts: [], recurringItems: [], savingsGoals: [], budgetCategories: [], bankLinks: [],
+    plannedExpenses: [{ id: 'w', name: 'Windshield', low: 300, high: 500, urgency: 'urgent', how: 'save', saved: 100, category: 'Transport' }],
+    settings: {},
+  };
+
+  it('knows them, most urgent first', () => {
+    const f = buildAssistantFacts(state, { today: '2026-12-10' });
+    expect(f.planned.items[0]).toMatchObject({ name: 'Windshield', costLow: 300, costHigh: 500, urgency: 'Urgent', setAside: 100, stillNeeded: 400 });
+  });
+
+  it('turns an add_planned suggestion into a card', () => {
+    const p = prepareProposal({ kind: 'add_planned', name: 'Dentist', amount: 200, maxAmount: 150, urgency: 'soon', plan: 'cash', date: '2027-01-05' }, state, { today: '2026-12-10' });
+    expect(p.actions[0]).toMatchObject({ type: 'ADD_PLANNED', payload: { name: 'Dentist', low: 150, high: 200, urgency: 'soon', how: 'cash', date: '2027-01-05' } });
+    // Already on the list: nothing to add.
+    expect(prepareProposal({ kind: 'add_planned', name: 'windshield', amount: 400 }, state, { today: '2026-12-10' })).toBe(null);
+    expect(prepareProposal({ kind: 'add_planned', name: 'Laptop' }, state)).toBe(null);
+  });
+
+  it('the server keeps its fields', () => {
+    expect(CHAT_KINDS).toContain('add_planned');
+    const out = validateChat({ reply: 'ok', proposals: [{ kind: 'add_planned', name: 'Tyres', amount: 400, maxAmount: 600, urgency: 'later', plan: 'save', date: '2027-02-01' }] });
+    expect(out.proposals[0]).toEqual({ kind: 'add_planned', name: 'Tyres', amount: 400, maxAmount: 600, urgency: 'later', plan: 'save', date: '2027-02-01' });
   });
 });

@@ -22,6 +22,9 @@ import { findCategoryFixes } from './categorySuggest.js';
  *  6. checkInStatus    the weekly 5-minute check-in: what to review, confirm and celebrate.
  *  7. cardUtilization  how much of each card's limit is used, and which to pay down first for
  *                      your credit score.
+ *  8. plannedExpenses  things coming up (a windshield, a dentist visit): what to set aside each
+ *                      paycheck to be ready, and which you could pay for now with spare cash.
+ *                      Their set-asides are held back from Safe to spend like the plan's savings.
  */
 
 const DAY = 86400000;
@@ -359,8 +362,16 @@ export function toggleShortPlan(state, period, key, on = true) {
 }
 
 /** Ways to cover a shortfall, most painless first; each says how much it frees. */
-function shortfallOptions({ state, bills, parts, fund, pay, applied }) {
+function shortfallOptions({ state, bills, parts, fund, pay, applied, planned }) {
   const out = [];
+  // Planned expenses first: nothing is owed on them yet.
+  if (planned && !planned.skipped && planned.savingTotal > 0.5) {
+    out.push({ key: 'planned', amount: planned.savingTotal, title: 'Skip saving for planned expenses this paycheck', detail: `${planned.saving.map((x) => x.name).join(', ')} wait${planned.saving.length === 1 ? 's' : ''} a paycheck. Pick it back up on payday.` });
+  }
+  for (const d of planned?.due || []) {
+    if (d.deferred) continue;
+    out.push({ key: d.key, amount: d.amount, title: `Do ${d.name} after payday`, detail: `It’s planned for ${niceDay(d.date)}. If it can wait a few days, payday covers it.` });
+  }
   if (parts && parts.debtExtra > 0.5 && !applied.has('extra')) {
     out.push(fund.holdingExtra
       ? { key: 'extra', amount: parts.debtExtra, title: 'Pause the starter fund this paycheck', detail: 'Its share waits until next payday. Your debt minimums still get paid.' }
@@ -459,6 +470,12 @@ export function safeToSpend(state, { today = new Date(), income, payday, onHand,
   for (const b of deferred) chosen.push({ key: `defer:${b.id}`, amount: b.amount, title: b.kind === 'subscription' ? `${b.name} paused` : `${b.name} paid on payday` });
   const holdExtra = parts && !applied.has('extra') ? parts.debtExtra : 0;
   const holdSavings = parts && !applied.has('savings') ? parts.savings : 0;
+  // Planned expenses: this paycheck's share for the ones you're saving toward, and anything
+  // dated before payday (see plannedHolds).
+  const planned = plannedHolds(state, { today: todayIso, payday: pay, until, applied });
+  const holdPlanned = planned.total;
+  if (planned.skipped && planned.savingTotal > 0.5) chosen.push({ key: 'planned', amount: planned.savingTotal, title: 'Planned-expense saving skipped this paycheck' });
+  for (const d of planned.due) if (d.deferred) chosen.push({ key: d.key, amount: d.amount, title: `${d.name} moved to after payday` });
   if (parts && applied.has('extra') && parts.debtExtra > 0.5) chosen.unshift({ key: 'extra', amount: parts.debtExtra, title: fund.holdingExtra ? 'Starter fund paused this paycheck' : 'Minimums only on debt this paycheck' });
   if (parts && applied.has('savings') && parts.savings > 0.5) chosen.splice(applied.has('extra') ? 1 : 0, 0, { key: 'savings', amount: parts.savings, title: 'Savings skipped this paycheck' });
 
@@ -466,7 +483,7 @@ export function safeToSpend(state, { today = new Date(), income, payday, onHand,
 
   let fromMoney = null;
   if (cash) {
-    const free = cash.amount - billsTotal - holdExtra - holdSavings;
+    const free = cash.amount - billsTotal - holdExtra - holdSavings - holdPlanned;
     fromMoney = {
       total: free,
       perDay: free / days,
@@ -475,6 +492,8 @@ export function safeToSpend(state, { today = new Date(), income, payday, onHand,
         ...(billsTotal > 0 ? [{ label: `${bills.length} bill${bills.length === 1 ? '' : 's'} before payday`, amount: -billsTotal }] : []),
         ...(holdExtra > 0.5 ? [{ label: fund.holdingExtra ? 'Starter fund (instead of extra debt)' : 'Extra for debt (your plan)', amount: -holdExtra }] : []),
         ...(holdSavings > 0.5 ? [{ label: 'Savings (your plan)', amount: -holdSavings }] : []),
+        ...(!planned.skipped && planned.savingTotal > 0.5 ? [{ label: 'Set aside for planned expenses', amount: -planned.savingTotal }] : []),
+        ...(planned.dueTotal > 0.5 ? [{ label: `Planned before payday (${planned.due.filter((d) => !d.deferred).map((d) => d.name).join(', ')})`, amount: -planned.dueTotal }] : []),
       ],
     };
   }
@@ -507,7 +526,7 @@ export function safeToSpend(state, { today = new Date(), income, payday, onHand,
   let short = null;
   if (fromMoney && fromMoney.total < need - 0.5) {
     const gap = need - fromMoney.total;
-    const options = shortfallOptions({ state, bills, parts: parts && { ...parts, debtExtra: holdExtra, savings: holdSavings }, fund, pay, applied });
+    const options = shortfallOptions({ state, bills, parts: parts && { ...parts, debtExtra: holdExtra, savings: holdSavings }, fund, pay, applied, planned });
     // The fewest trades, in order, that close the gap.
     let covered = 0;
     for (const o of options) {
@@ -516,7 +535,7 @@ export function safeToSpend(state, { today = new Date(), income, payday, onHand,
       covered += o.amount;
     }
     // Bills in the order to pay them, after keeping the floor for essentials.
-    let left = cash.amount - need - holdExtra - holdSavings;
+    let left = cash.amount - need - holdExtra - holdSavings - holdPlanned;
     const order = [...bills]
       .sort((a, b) => billRank(a) - billRank(b) || a.date.localeCompare(b.date) || b.amount - a.amount)
       .map((b) => {
@@ -559,6 +578,7 @@ export function safeToSpend(state, { today = new Date(), income, payday, onHand,
     short,
     chosen,
     period,
+    planned,
   };
 }
 
@@ -582,6 +602,13 @@ export function cashForecast(state, { today = new Date(), income, payday, onHand
   const span = Math.min(35, Math.max(14, secondPay ? daysBetween(todayIso, secondPay) : 14));
   const end = addDays(todayIso, span);
   const bills = billsBetween(state, todayIso, end);
+  // Planned expenses with a date come out then too (what isn't set aside yet).
+  for (const item of state?.plannedExpenses || []) {
+    if (!item || item.doneAt || !isoOk(item.date) || item.date > end) continue;
+    const p = planPlanned(item, { today: todayIso, payday: pay });
+    if (p.gap > 0.005) bills.push({ id: `planned-${p.id}`, date: p.readyBy < todayIso ? todayIso : p.readyBy, name: p.name, amount: p.gap, kind: 'planned', plannedId: p.id });
+  }
+  bills.sort((a, b) => a.date.localeCompare(b.date) || b.amount - a.amount);
   // Usual spending outside bills: day-to-day + shopping, per day.
   const daily = plan?.ready ? (plan.spend.everyday + plan.spend.shopping) / (WEEKS_PER_MONTH * 7) : 0;
   const paydays = new Set();
@@ -886,6 +913,213 @@ export function utilLevel(util) {
   return 'maxed';
 }
 
+// ── 8. Planned expenses ─────────────────────────────────────────────────────────
+
+/**
+ * How urgent a planned expense is, most urgent first. `months` is how soon to be ready when no
+ * date is set, so an undated "Urgent" one is planned for a month from now.
+ */
+export const URGENCY = [
+  { id: 'urgent', label: 'Urgent', months: 1, hint: 'Can’t wait: safety, health, getting to work' },
+  { id: 'soon', label: 'Soon', months: 3, hint: 'In the next few weeks or months' },
+  { id: 'later', label: 'Can wait', months: 6, hint: 'Needed, but not yet' },
+  { id: 'someday', label: 'Nice to have', months: 12, hint: 'When there’s money to spare' },
+];
+export const urgencyOf = (id) => URGENCY.find((u) => u.id === id) ?? URGENCY[1];
+const urgencyRank = (id) => Math.max(0, URGENCY.findIndex((u) => u.id === id));
+const isoOk = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
+
+/** The cost of a planned expense: low ≤ high, both the same when there's one number. */
+export function plannedRange(item) {
+  const a = Math.max(0, num(item?.low));
+  const b = Math.max(0, num(item?.high));
+  const low = a > 0 && b > 0 ? Math.min(a, b) : a || b;
+  const high = Math.max(a, b);
+  return { low, high, mid: (low + high) / 2, range: high - low > 0.5 };
+}
+
+/** Paydays from today up to and including `until` (at least one). */
+function paychecksUntil(todayIso, until, pay) {
+  if (!pay?.date) return Math.max(1, Math.floor(daysBetween(todayIso, until) / 14));
+  let n = 0;
+  for (let d = pay.date; d <= until && n < 400; d = stepFrom(d, pay.cadence)) n++;
+  return Math.max(1, n);
+}
+
+/** The nth payday from the next one (1 = next payday). */
+function nthPayday(todayIso, n, pay) {
+  if (!pay?.date) return addDays(todayIso, 14 * n);
+  let d = pay.date;
+  for (let i = 1; i < n && i < 400; i++) d = stepFrom(d, pay.cadence);
+  return d;
+}
+
+/** What's been set aside for each planned expense from `from` to `to` (its "Set aside" entries). */
+function setAsideBetween(transactions, from, to) {
+  const out = {};
+  for (const t of transactions || []) {
+    if (!t.plannedId || t.plannedKind !== 'set-aside' || !t.date || t.date < from || t.date > to) continue;
+    out[t.plannedId] = (out[t.plannedId] || 0) + (t.amount || 0);
+  }
+  return out;
+}
+
+/**
+ * One planned expense worked out: plan for the top of the range so it's covered, then
+ *  - saving toward it: split what's left over the paydays until it's needed (its date, or by
+ *    urgency: a month for Urgent, 3 for Soon, 6 for Can wait, a year for Nice to have), or your
+ *    own amount a paycheck, which says when you'd be ready;
+ *  - paying when there's cash: nothing set aside; it shows when spare money covers it.
+ */
+export function planPlanned(item, { today = new Date(), payday = null } = {}) {
+  const todayIso = iso(today);
+  const { low, high, mid, range } = plannedRange(item);
+  const saved = Math.max(0, num(item?.saved));
+  const target = high;
+  const gap = Math.max(0, round2(target - saved));
+  const gapLow = Math.max(0, round2(low - saved));
+  const u = urgencyOf(item?.urgency);
+  const dated = isoOk(item?.date);
+  const readyBy = dated ? item.date : addMonths(todayIso, u.months);
+  const daysLeft = daysBetween(todayIso, readyBy);
+  const saving = item?.how !== 'cash';
+  const paychecks = paychecksUntil(todayIso, readyBy, payday);
+  const own = num(item?.perPaycheck);
+  let perPaycheck = 0;
+  let readyOn = null;
+  if (saving && gap > 0) {
+    perPaycheck = own > 0 ? Math.min(own, gap) : Math.ceil((gap / paychecks) * 100) / 100;
+    readyOn = nthPayday(todayIso, Math.ceil(gap / perPaycheck - 0.0001), payday);
+  }
+  const cadenceDays = payday?.cadence?.days ?? 14;
+  const done = Boolean(item?.doneAt);
+  const status = done ? 'done'
+    : gap <= 0.005 ? 'ready'
+    : dated && readyBy < todayIso ? 'late'
+    : dated && daysLeft <= 14 ? 'due'
+    : 'planned';
+  return {
+    id: item?.id,
+    name: item?.name || 'Planned expense',
+    item,
+    low, high, mid, range, saved, target, gap, gapLow,
+    pct: target > 0 ? Math.min(100, (saved / target) * 100) : 0,
+    urgency: u.id,
+    urgencyLabel: u.label,
+    rank: urgencyRank(u.id),
+    dated,
+    readyBy,
+    daysLeft,
+    saving,
+    paychecks,
+    perPaycheck: round2(perPaycheck),
+    perMonth: round2(perPaycheck * (30.44 / (cadenceDays === 30 ? 30.44 : cadenceDays))),
+    ownAmount: own > 0,
+    readyOn,
+    onTrack: !saving || !readyOn || readyOn <= readyBy,
+    status,
+    category: item?.category || 'Other',
+  };
+}
+
+/**
+ * What planned expenses hold back from Safe to spend this pay period:
+ *  - `saving`: each one you're saving toward, its share for this paycheck, less what you've
+ *    already set aside since payday;
+ *  - `due`: anything dated before payday that isn't covered yet (saving or paying at once).
+ * `applied` are the trades you said yes to: 'planned' skips this paycheck's saving, and
+ * 'defer:planned-<id>' moves a dated one to after payday.
+ */
+export function plannedHolds(state, { today = new Date(), payday = null, until, applied = new Set() } = {}) {
+  const todayIso = iso(today);
+  const end = until ?? (payday ? addDays(payday.date, -1) : addDays(todayIso, 6));
+  const periodDays = payday?.cadence?.days ?? 7;
+  const start = payday ? addDays(payday.date, -periodDays) : addDays(todayIso, -6);
+  const already = setAsideBetween(state?.transactions, start, todayIso);
+  const saving = [];
+  const due = [];
+  for (const item of state?.plannedExpenses || []) {
+    if (!item || item.doneAt) continue;
+    const p = planPlanned(item, { today: todayIso, payday });
+    if (p.gap <= 0.005) continue;
+    if (p.dated && p.readyBy <= end) {
+      due.push({ id: p.id, key: `defer:planned-${p.id}`, name: p.name, amount: p.gap, date: p.readyBy < todayIso ? todayIso : p.readyBy, deferred: applied.has(`defer:planned-${p.id}`) });
+      continue;
+    }
+    if (!p.saving) continue;
+    const left = Math.max(0, round2(p.perPaycheck - (already[p.id] || 0)));
+    if (left > 0.005) saving.push({ id: p.id, name: p.name, amount: left });
+  }
+  const savingTotal = round2(saving.reduce((s, x) => s + x.amount, 0));
+  const dueTotal = round2(due.filter((d) => !d.deferred).reduce((s, x) => s + x.amount, 0));
+  const skip = applied.has('planned');
+  return {
+    saving, due, savingTotal, dueTotal, skipped: skip,
+    total: round2((skip ? 0 : savingTotal) + dueTotal),
+  };
+}
+
+/**
+ * The planned-expenses list for the page, Today, the Plan page and the assistant.
+ * `spare` is money you could use now: what you have, less bills and set-asides before payday,
+ * less your essentials floor for every day until then. Each item says whether spare money
+ * covers it (its own set-aside counts back, since paying it ends it), and `suggest` is the most
+ * urgent ones that fit, in order.
+ */
+export function plannedExpenses(state, { today = new Date(), payday = null, safe = null } = {}) {
+  const todayIso = iso(today);
+  const all = (state?.plannedExpenses || []).filter((x) => x && typeof x === 'object');
+  const holds = safe?.planned ?? plannedHolds(state, { today: todayIso, payday });
+  const holdOf = new Map(holds.saving.map((h) => [h.id, h.amount]));
+  for (const d of holds.due) if (!d.deferred) holdOf.set(d.id, (holdOf.get(d.id) || 0) + d.amount);
+  const days = safe?.days ?? null;
+  const floorPerDay = safe?.floor?.perDay ?? null;
+  const spare = safe?.fromMoney && days != null && floorPerDay != null
+    ? Math.max(0, round2(safe.fromMoney.total - floorPerDay * days))
+    : null;
+
+  const active = all.filter((x) => !x.doneAt).map((x) => {
+    const p = planPlanned(x, { today: todayIso, payday });
+    const room = spare != null ? spare + (holds.skipped && !p.dated ? 0 : holdOf.get(p.id) || 0) : null;
+    return {
+      ...p,
+      hold: holdOf.get(p.id) || 0,
+      canDoNow: room != null && p.gap > 0 && room >= p.gap - 0.5,
+      canDoLow: room != null && p.gapLow > 0 && room >= p.gapLow - 0.5,
+    };
+  }).sort((a, b) => a.rank - b.rank || (a.dated === b.dated ? 0 : a.dated ? -1 : 1) || a.readyBy.localeCompare(b.readyBy) || a.gap - b.gap);
+
+  // The most urgent ones that spare money covers, one after another.
+  const suggest = [];
+  if (spare != null) {
+    let left = spare;
+    for (const p of active) {
+      if (p.gap <= 0.005) continue;
+      const room = left + p.hold;
+      if (room >= p.gap - 0.5) { suggest.push(p.id); left = Math.max(0, room - p.gap); }
+    }
+  }
+
+  const done = all.filter((x) => x.doneAt).sort((a, b) => String(b.doneAt).localeCompare(String(a.doneAt)));
+  return {
+    items: active,
+    done,
+    spare,
+    floorPerDay,
+    days,
+    holds,
+    suggest,
+    totalLow: round2(active.reduce((s, p) => s + p.low, 0)),
+    totalHigh: round2(active.reduce((s, p) => s + p.high, 0)),
+    saved: round2(active.reduce((s, p) => s + p.saved, 0)),
+    perPaycheck: round2(active.filter((p) => p.saving).reduce((s, p) => s + p.perPaycheck, 0)),
+    perMonth: round2(active.filter((p) => p.saving).reduce((s, p) => s + p.perMonth, 0)),
+    late: active.filter((p) => p.status === 'late'),
+    dueSoon: active.filter((p) => p.status === 'due'),
+    ready: active.filter((p) => p.status === 'ready'),
+  };
+}
+
 // ── Everything at once (one plan, computed once) ────────────────────────────────
 
 export function buildFreedom(state, { today = new Date(), income: given } = {}) {
@@ -895,7 +1129,7 @@ export function buildFreedom(state, { today = new Date(), income: given } = {}) 
   const payday = nextPayday(state, { today: todayIso, income });
   const onHand = moneyOnHand(state, { today: todayIso });
   const starter = starterFund(state, { income, today: day });
-  return {
+  const out = {
     income,
     payday,
     onHand,
@@ -906,4 +1140,6 @@ export function buildFreedom(state, { today = new Date(), income: given } = {}) 
     checkIn: checkInStatus(state, { today: todayIso, income }),
     utilization: cardUtilization(state),
   };
+  out.planned = plannedExpenses(state, { today: todayIso, payday, safe: out.safe });
+  return out;
 }

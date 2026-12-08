@@ -20,6 +20,7 @@ const INITIAL_STATE = {
   transactions: [],       // { id, type, name, amount, date, category, notes, debtId?, debtApplied?, incomeSource? ('cash' | 'bank') }
   recurringItems: [],     // { id, name, amount, frequency, nextDate, category, type, color, isActive }
   savingsGoals: [],       // { id, name, targetAmount, currentAmount, deadline, color, icon }
+  plannedExpenses: [],    // { id, name, low, high, urgency, date?, how ('save'|'cash'), saved, perPaycheck?, category, notes, doneAt?, paid? } (utils/freedom.js)
   debts: [],              // { id, name, balance, apr, minPayment, dueDay, bankAccountId?, klarnaKey? }
   bankLinks: [],          // { itemId, institution, accounts, cursor, lastSync, status } — Plaid connections (no tokens)
   bankInbox: [],          // bank deposits waiting to be confirmed as income (settings.reviewBankIncome)
@@ -40,7 +41,7 @@ const INITIAL_STATE = {
 
 // ─── Reducer ──────────────────────────────────────────────────────────────────
 
-const ARRAY_KEYS = ['transactions', 'recurringItems', 'savingsGoals', 'debts', 'budgetCategories', 'bankLinks', 'bankInbox', 'debtHistory'];
+const ARRAY_KEYS = ['transactions', 'recurringItems', 'savingsGoals', 'plannedExpenses', 'debts', 'budgetCategories', 'bankLinks', 'bankInbox', 'debtHistory'];
 const toCents = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 // Imported backups and cloud rows are untrusted: a non-array here would crash every view.
@@ -103,10 +104,15 @@ export function reducer(state, action) {
     }
     case 'DELETE_TRANSACTION': {
       const old = state.transactions.find((t) => t.id === action.id);
+      // Deleting a "Set aside" entry takes it back off its planned expense.
+      const aside = old?.plannedKind === 'set-aside' && old.plannedId;
       return {
         ...state,
         debts: old ? reversePayment(state.debts, old) : state.debts,
         transactions: state.transactions.filter((t) => t.id !== action.id),
+        ...(aside ? {
+          plannedExpenses: state.plannedExpenses.map((p) => (p.id === aside ? { ...p, saved: toCents(Math.max(0, (p.saved || 0) - (old.amount || 0))) } : p)),
+        } : {}),
       };
     }
 
@@ -168,6 +174,59 @@ export function reducer(state, action) {
         ],
       };
     }
+
+    // Planned expenses (utils/freedom.js → plannedExpenses)
+    case 'ADD_PLANNED':
+      return { ...state, plannedExpenses: [{ ...action.payload, id: generateId(), createdAt: todayISO() }, ...state.plannedExpenses] };
+    case 'UPDATE_PLANNED':
+      return { ...state, plannedExpenses: state.plannedExpenses.map((p) => (p.id === action.payload.id ? { ...p, ...action.payload } : p)) };
+    case 'DELETE_PLANNED':
+      return { ...state, plannedExpenses: state.plannedExpenses.filter((p) => p.id !== action.id) };
+    // Put money aside for one: it leaves what you have (like a savings goal) and counts toward it.
+    case 'SET_ASIDE_PLANNED': {
+      const item = state.plannedExpenses.find((p) => p.id === action.id);
+      const amount = toCents(action.amount);
+      if (!item || amount <= 0) return state;
+      return {
+        ...state,
+        plannedExpenses: state.plannedExpenses.map((p) => (p.id === action.id ? { ...p, saved: toCents((p.saved || 0) + amount) } : p)),
+        transactions: [
+          { id: generateId(), type: 'expense', name: `Set aside: ${item.name}`, amount, date: action.date || todayISO(), category: 'Savings', notes: '', plannedId: item.id, plannedKind: 'set-aside' },
+          ...state.transactions,
+        ],
+      };
+    }
+    // Paid for it. What was set aside pays first; only the rest comes out of what you have now,
+    // so nothing is counted twice. Without `log`, it's just marked done (paid some other way).
+    case 'PAY_PLANNED': {
+      const item = state.plannedExpenses.find((p) => p.id === action.id);
+      const cost = toCents(action.amount);
+      if (!item || item.doneAt || !(cost > 0)) return state;
+      const saved = toCents(item.saved || 0);
+      const fromNow = toCents(Math.max(0, cost - saved));
+      const date = action.date || todayISO();
+      const done = { ...item, doneAt: date, paid: cost, usedSaved: toCents(Math.min(saved, cost)), leftOver: toCents(Math.max(0, saved - cost)) };
+      const txn = action.log !== false && fromNow > 0 ? {
+        id: generateId(), type: 'expense', name: item.name, amount: fromNow, date, category: action.category || item.category || 'Other',
+        notes: saved > 0 ? `${cost.toFixed(2)} in all; ${Math.min(saved, cost).toFixed(2)} came from what you set aside` : '',
+        plannedId: item.id, plannedKind: 'paid',
+      } : null;
+      return {
+        ...state,
+        plannedExpenses: state.plannedExpenses.map((p) => (p.id === action.id ? done : p)),
+        transactions: txn ? [txn, ...state.transactions] : state.transactions,
+      };
+    }
+    // Back on the list (it didn't happen after all, or was marked done by mistake).
+    case 'REOPEN_PLANNED':
+      return {
+        ...state,
+        plannedExpenses: state.plannedExpenses.map((p) => {
+          if (p.id !== action.id) return p;
+          const { doneAt, paid, usedSaved, leftOver, ...rest } = p; // eslint-disable-line no-unused-vars
+          return rest;
+        }),
+      };
 
     // Debts
     case 'ADD_DEBT': {

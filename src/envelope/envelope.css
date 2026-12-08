@@ -345,6 +345,7 @@ html[data-theme='envelope'].dark .ev-months li.is-flag { color: #0B2A20; }
 .ev-chip { flex: none; padding: 4px 10px; border-radius: 9px; font-size: 12.5px; font-weight: 800; background: var(--ev-well); white-space: nowrap; }
 .ev-chip.is-warn { background: color-mix(in srgb, var(--ev-sun) 30%, var(--ev-card)); color: color-mix(in srgb, var(--ev-sun-ink) 80%, var(--st-fg)); }
 .ev-chip.is-bad { background: var(--ev-red); color: #fff; }
+.ev-chip.is-good { background: color-mix(in srgb, var(--ev-green) 18%, var(--ev-card)); color: var(--ev-green); }
 html[data-theme='envelope'].dark .ev-chip.is-warn { background: color-mix(in srgb, var(--ev-sun) 24%, transparent); color: var(--ev-sun); }
 html[data-theme='envelope'].dark .ev-chip.is-bad { color: #2A0A02; }
 .ev-goals { display: grid; gap: 10px; }

@@ -18,6 +18,7 @@ export const FEATURES = {
   'page:budget': 'Budget',
   'page:debt': 'Debt',
   'page:savings': 'Savings goals',
+  'page:planned': 'Planned expenses',
   'page:subscriptions': 'Recurring',
   'page:plan': 'Your plan',
   'page:split': 'Split calculator',
