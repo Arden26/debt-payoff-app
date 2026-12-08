@@ -7,12 +7,16 @@
  * (see server/aiBudget.js). Responds 429 with { error: 'daily_budget' | 'session_limit' }
  * once the budget is used up, so the app can say "back tomorrow" instead of failing.
  *
+ * With ASSISTANT_PRIMARY = "local" (and the LOCAL_AI_* secrets), every task tries Ollama on Arden's
+ * homelab first and falls back to Workers AI if it's offline (or fails closed with LOCAL_AI_FALLBACK
+ * = "none"); see server/localAI.js.
+ *
  * The assistant (chat) answers with Workers AI: Llama 3.3 70B for text, Llama 4 Scout when a photo
  * is attached. Claude Haiku is the backup when Workers AI can't answer (only with
  * ANTHROPIC_API_KEY set), or answers first if ASSISTANT_PRIMARY = "claude".
  */
 import {
-  MODELS, estimateTokens, neuronsFor, hashScope, reserve, settle, prune, SESSION_DAILY_CHATS, IMAGE_TOKENS,
+  MODELS, estimateTokens, neuronsFor, hashScope, reserve, settle, prune, unreserveCall, SESSION_DAILY_CHATS, IMAGE_TOKENS,
 } from '../../server/aiBudget.js';
 import {
   sanitizeSnapshot, coachMessages, validateCoach, COACH_SCHEMA,
@@ -20,6 +24,7 @@ import {
   sanitizeFacts, sanitizeTurns, turnsHaveImages, chatMessages, validateChat, CHAT_SCHEMA,
 } from '../../server/aiPrompts.js';
 import { runHaikuChat, HAIKU_MODEL, HAIKU_DAILY_CHATS } from '../../server/claudeChat.js';
+import { runLocal, localFirst, localOnly } from '../../server/localAI.js';
 import { aiAllowed } from '../../server/usage.js';
 
 const MAX_BODY = 6 * 1024 * 1024; // photos; every field is cut down to size again below
@@ -51,6 +56,45 @@ async function tryHaiku(chat) {
   } catch {
     return null;
   }
+}
+
+/**
+ * Ollama on Arden's homelab (server/localAI.js). Counts toward the same per-account daily limits
+ * but no Workers AI neurons. Returns a Response with the answer or a limit, or null when the
+ * homelab is offline, too slow or gave an unusable answer, so the caller can fall back.
+ */
+async function tryLocal({ env, db, sessionId, action, chat, model, messages, schema, finish }) {
+  const scope = await hashScope(chat ? `${sessionId}:chat` : sessionId);
+  let slot;
+  try {
+    slot = await reserve(db, scope, 0, chat ? { perSession: SESSION_DAILY_CHATS } : undefined);
+  } catch {
+    return json({ error: 'budget_unavailable' }, 503);
+  }
+  if (!slot.ok && slot.reason === 'session_limit') return json({ error: 'session_limit' }, 429);
+  const counted = slot.ok;
+  let output = null;
+  let used = null;
+  try {
+    const result = await runLocal(env, messages, schema, {
+      temperature: action === 'coach' ? 0.4 : action === 'chat' ? 0.2 : 0,
+      maxTokens: model.maxTokens,
+    });
+    output = finish(result.text);
+    used = result.model;
+  } catch {
+    output = null;
+  }
+  if (!output) {
+    // Give the call back, so falling back to Workers AI doesn't count the question twice.
+    if (counted) await unreserveCall(db, scope).catch(() => {});
+    return null;
+  }
+  const name = `local:${used}`;
+  if (action === 'chat') return json({ chat: output, model: name });
+  return json(action === 'coach'
+    ? { coach: output, model: name, remaining: Math.floor(slot.remaining ?? 0) }
+    : { categories: output });
 }
 
 /** Arden's choice (Dec 7 2026): free Llama first. Set ASSISTANT_PRIMARY = "claude" (with a key) to flip it. */
@@ -107,13 +151,23 @@ export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
     schema = CHAT_SCHEMA;
     finish = (raw) => validateChat(raw);
     chat = { env, db: env.USAGE_DB, sessionId, messages, finish, photos, triedHaiku: false };
-    // Claude first when it's set up: better reasoning on your numbers, and it reads photos well.
-    if (claudeFirst(env)) {
-      const first = await tryHaiku(chat);
-      if (first && first.status !== 429) return first; // over Claude's daily count: Workers AI still answers
-    }
   } else {
     return json({ error: 'bad_action' }, 400);
+  }
+
+  // Arden's homelab first when it's set up (ASSISTANT_PRIMARY = "local"); photos stay on the cloud models.
+  if (localFirst(env) && !chat?.photos) {
+    const local = await tryLocal({ env, db: env.USAGE_DB, sessionId, action, chat, model, messages, schema, finish });
+    if (local) return local;
+    if (localOnly(env)) return json({ error: 'homelab_offline' }, 503);
+  } else if (chat?.photos && localOnly(env)) {
+    return json({ error: 'photos_need_cloud' }, 422);
+  }
+
+  // Claude first when it's set up: better reasoning on your numbers, and it reads photos well.
+  if (chat && claudeFirst(env)) {
+    const first = await tryHaiku(chat);
+    if (first && first.status !== 429) return first; // over Claude's daily count: Workers AI still answers
   }
 
   // Reserve the worst case: estimated prompt plus the full output allowance.
