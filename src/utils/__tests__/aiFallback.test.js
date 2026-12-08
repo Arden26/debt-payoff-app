@@ -186,3 +186,39 @@ describe('photos and which model answers', () => {
     expect(stored).not.toMatch(/private|balance|QUJD|session-123/);
   });
 });
+
+describe('assistant: one retry and forgiving parsing (Dec 8 2026 "Something went wrong" fix)', () => {
+  beforeEach(() => runHaikuChat.mockReset());
+
+  it('retries Workers AI once after an error, with no Haiku key', async () => {
+    let n = 0;
+    const ai = { run: async () => { n += 1; if (n === 1) throw new Error('5024: JSON Mode couldn\'t be met'); return { response: JSON.parse(GOOD), usage: { prompt_tokens: 10, completion_tokens: 5 } }; } };
+    const r = await call({ AI: ai });
+    expect(r.status).toBe(200);
+    expect(n).toBe(2);
+  });
+
+  it('retries once after an unusable answer', async () => {
+    let n = 0;
+    const ai = { run: async () => { n += 1; return { response: n === 1 ? { nope: 1 } : JSON.parse(GOOD) }; } };
+    const r = await call({ AI: ai });
+    expect(r.status).toBe(200);
+    expect(n).toBe(2);
+  });
+
+  it('does not retry when Workers AI is busy', async () => {
+    let n = 0;
+    const ai = { run: async () => { n += 1; throw new Error('3040: capacity'); } };
+    const r = await call({ AI: ai });
+    expect(r.status).toBe(503);
+    expect(r.body.error).toBe('busy');
+    expect(n).toBe(1);
+  });
+
+  it('accepts JSON wrapped in prose or a code fence', async () => {
+    const fenced = { run: async () => ({ response: 'Sure!\n```json\n' + GOOD + '\n```' }) };
+    const r = await call({ AI: fenced });
+    expect(r.status).toBe(200);
+    expect(r.body.chat.proposals[0].kind).toBe('add_recurring');
+  });
+});

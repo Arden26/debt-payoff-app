@@ -215,7 +215,15 @@ export function validateCategories(raw, items) {
 }
 
 function safeParse(s) {
-  try { return JSON.parse(s); } catch { return null; }
+  try { return JSON.parse(s); } catch { /* fall through */ }
+  // Models sometimes wrap the JSON in prose or a ```json fence: take the outermost {...}.
+  const text = String(s ?? '');
+  const a = text.indexOf('{');
+  const b = text.lastIndexOf('}');
+  if (a >= 0 && b > a) {
+    try { return JSON.parse(text.slice(a, b + 1)); } catch { /* not JSON */ }
+  }
+  return null;
 }
 
 // ── Assistant chat ─────────────────────────────────────────────────────────────
@@ -353,6 +361,8 @@ export function chatMessages(facts, turns) {
     '- If they ask about a time before history.from, say how far back the app has entries and answer for what it does have. Never tell them to go look at another page instead of answering. Mention a page only when they need to add or change something there.',
     '- Quote the app\'s own calculations as they are (safeToSpend, payday, income plan, debt-free date, budgets); don\'t recompute those a different way. Sums, differences, averages and per-day amounts of their entries are fine.',
     '- Lead with the answer, then the 1 to 3 numbers behind it, then one short helpful next step if there is an obvious one. Plain, warm, no jargon. Usually 2 to 5 sentences, under 900 characters. Short "- " bullet lines are fine for a breakdown; no tables, headings or bold.',
+    '- When they tell you something the app doesn\'t show (a debt is behind or in collections, a bill was already paid, an amount changed), believe them and redo your advice with it. A debt that is behind or past due comes before anything that is merely due soon: say so plainly, and suggest calling that lender about a payment plan.',
+    '- A very short follow-up ("?", "and?", "so?") means they want you to carry on or explain your last answer better, taking into account everything they said since.',
     '- If you really can\'t tell what they mean, ask one short question.',
     '- You are not a licensed advisor; don\'t recommend specific investments or lenders.',
     '',
