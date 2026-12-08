@@ -24,7 +24,7 @@ import {
   sanitizeFacts, sanitizeTurns, turnsHaveImages, chatMessages, validateChat, CHAT_SCHEMA,
 } from '../../server/aiPrompts.js';
 import { runHaikuChat, HAIKU_MODEL, HAIKU_DAILY_CHATS } from '../../server/claudeChat.js';
-import { runLocal, localFirst, localOnly, localMaxFacts } from '../../server/localAI.js';
+import { runLocal, localFirst, localOnly, localMaxFacts, LOCAL_EXTRA_TOKENS } from '../../server/localAI.js';
 import { aiAllowed } from '../../server/usage.js';
 
 const MAX_BODY = 6 * 1024 * 1024; // photos; every field is cut down to size again below
@@ -78,7 +78,9 @@ async function tryLocal({ env, db, sessionId, action, chat, model, messages, sch
   try {
     const result = await runLocal(env, chat?.localMessages ?? messages, schema, {
       temperature: action === 'coach' ? 0.4 : action === 'chat' ? 0.2 : 0,
-      maxTokens: model.maxTokens,
+      // Smaller local models write more (Dec 8 test: 1 in 5 answers ran past 600 tokens), so give
+      // them room; a cut-off answer still counts as a failure and falls back.
+      maxTokens: model.maxTokens + LOCAL_EXTRA_TOKENS,
     });
     output = finish(result.text);
     used = result.model;
