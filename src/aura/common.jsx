@@ -12,7 +12,7 @@ import { DEBT_CATEGORY, matchDebt } from '../utils/debtLink.js';
 import { defaultIncomeSource, incomeMode } from '../utils/incomeSource.js';
 import { todayISO, addDays } from '../utils/formatters.js';
 import { useCountUp } from '../lib/motion.js';
-import { useSwipeToClose } from '../lib/native.js';
+import { useSwipeToClose, usePageLock } from '../lib/native.js';
 import { money } from './model.js';
 import { track } from '../lib/usage.js';
 
@@ -156,12 +156,8 @@ export function useSheetKeys(flow, onClose) {
     window.addEventListener('keydown', on);
     return () => window.removeEventListener('keydown', on);
   }, [flow, onClose]);
-  // The page behind a sheet shouldn't scroll.
-  useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = prev; };
-  }, []);
+  // The page behind a sheet stays still: no scrolling, and the keyboard can't push it up.
+  usePageLock();
 }
 
 /** A smooth SVG path through points (Catmull-Rom → Bézier). */

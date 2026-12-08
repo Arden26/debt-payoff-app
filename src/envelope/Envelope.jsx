@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useSwipeToClose } from '../lib/native.js';
+import { useSwipeToClose, usePageLock } from '../lib/native.js';
 import { Plus, ChevronDown, ChevronLeft, ChevronRight, Check } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext.jsx';
 import { monthISO } from '../utils/formatters.js';
@@ -234,6 +234,7 @@ export function Budget() {
   const diff = Math.abs(b.totalLimit - b.spentLimited);
   const tiles = [...b.active, ...b.quiet.filter((c) => c.editable)];
   const edit = editing ? tiles.find((c) => c.name === editing) : null;
+  usePageLock(Boolean(edit));
   const hint = edit ? suggested[edit.name] : null;
 
   return (

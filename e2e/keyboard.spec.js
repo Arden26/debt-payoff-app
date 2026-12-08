@@ -1,0 +1,115 @@
+/**
+ * Typing feels like Messages: the assistant's message box wraps and grows, then scrolls; sending
+ * keeps the keyboard up; and the page behind a sheet stays exactly where it was.
+ * (A real on-screen keyboard can't be shown in a test; the sheet's keyboard layout is checked by
+ * setting the same variables native.js sets when one is up.)
+ */
+import { test, expect, openApp, STYLES } from './fixtures.js';
+
+async function openAssistant(page) {
+  await page.getByRole('button', { name: 'Ask the assistant' }).filter({ visible: true }).first().click();
+  const sheet = page.getByRole('dialog', { name: 'Assistant' });
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
+for (const style of STYLES) {
+  test(`${style}: the message box wraps and grows to about six lines, then scrolls`, async ({ page, errors }) => {
+    await openApp(page, { style });
+    const sheet = await openAssistant(page);
+    const box = sheet.getByLabel('Message the assistant');
+    const send = sheet.getByRole('button', { name: 'Send' });
+    await expect(box).toHaveJSProperty('tagName', 'TEXTAREA');
+    const height = () => box.evaluate((el) => el.offsetHeight); // unaffected by the sheet's slide-in
+    expect(await height()).toBe(38);
+
+    await box.fill('How much could I put toward my car loan this month if I skip eating out and keep groceries the same as last month?');
+    await expect.poll(height).toBeGreaterThan(55);
+    // The send button stays on the bottom line, like iMessage.
+    await expect.poll(async () => {
+      const [b, s] = [await box.boundingBox(), await send.boundingBox()];
+      return Math.abs((b.y + b.height) - (s.y + s.height)) < 8;
+    }).toBe(true);
+
+    await box.fill(Array.from({ length: 12 }, (_, i) => `line ${i + 1}`).join('\n'));
+    await expect.poll(height).toBe(138);
+    expect(await box.evaluate((el) => el.scrollHeight > el.clientHeight && getComputedStyle(el).overflowY === 'auto')).toBe(true);
+
+    // Sending empties it back to one line, and line breaks show in the bubble.
+    await box.fill('what’s due\nthis week?');
+    await send.click();
+    await expect(sheet.locator('.as-msg.is-me').last()).toHaveText('what’s due\nthis week?');
+    await expect.poll(height).toBe(38);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('sending keeps the cursor in the message box', async ({ page }) => {
+  await openApp(page);
+  const sheet = await openAssistant(page);
+  const box = sheet.getByLabel('Message the assistant');
+  await box.click();
+  await box.fill('when will I be debt-free?');
+  await sheet.getByRole('button', { name: 'Send' }).click();
+  await expect(sheet.locator('.as-msg.is-bot').last()).toContainText(/Debt-free by/);
+  await expect(box).toBeFocused();
+});
+
+test('Return makes a new line on a phone; on a computer Enter sends and Shift+Enter is a new line', async ({ page, isMobile }) => {
+  await openApp(page);
+  const sheet = await openAssistant(page);
+  const box = sheet.getByLabel('Message the assistant');
+  await box.click();
+  await box.pressSequentially('when will I');
+  await box.press('Shift+Enter');
+  await box.pressSequentially('be debt-free?');
+  await expect(box).toHaveValue('when will I\nbe debt-free?');
+  await box.press('Enter');
+  if (isMobile) {
+    await expect(box).toHaveValue('when will I\nbe debt-free?\n');
+    await expect(sheet.locator('.as-msg.is-me')).toHaveCount(0);
+  } else {
+    await expect(sheet.locator('.as-msg.is-me')).toHaveCount(1);
+    await expect(box).toHaveValue('');
+  }
+});
+
+test('the page behind a sheet stays where it was', async ({ page, isMobile }) => {
+  await openApp(page, { route: 'transactions' });
+  await page.evaluate(() => window.scrollTo({ top: 400, behavior: 'instant' }));
+  const y = await page.evaluate(() => window.scrollY);
+  test.skip(y < 100, 'page too short to scroll');
+
+  await page.getByRole('button', { name: 'Add transaction' }).filter({ visible: true }).first().click();
+  const sheet = page.getByRole('dialog', { name: 'Add a transaction' });
+  await expect(sheet).toBeVisible();
+  // Pinned: the page can't be scrolled (or pushed up by the keyboard) behind the sheet.
+  if (isMobile) expect(await page.evaluate(() => getComputedStyle(document.body).position)).toBe('fixed');
+  await sheet.getByLabel('Description').click();
+  await page.mouse.wheel(0, 600);
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  await expect(sheet).toBeHidden();
+  expect(await page.evaluate(() => Math.round(window.scrollY))).toBe(Math.round(y));
+  expect(await page.evaluate(() => document.body.style.position)).toBe('');
+});
+
+test('with the keyboard up, the chat sheet sits right on top of it', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone only');
+  await openApp(page);
+  const sheet = await openAssistant(page);
+  // What native.js sets while a 336pt keyboard is up on this 664pt-tall screen.
+  await page.evaluate(() => {
+    const r = document.documentElement;
+    r.style.setProperty('--vvt', '0px');
+    r.style.setProperty('--vvh', `${window.innerHeight - 336}px`);
+    r.classList.add('kb-open');
+  });
+  await page.waitForTimeout(450); // the sheet glides up
+  const vh = await page.evaluate(() => window.innerHeight);
+  const form = await sheet.locator('.as-input').boundingBox();
+  const bottom = form.y + form.height;
+  expect(bottom).toBeLessThanOrEqual(vh - 336);
+  expect(bottom).toBeGreaterThan(vh - 336 - 24);
+  // The chat itself is still at the newest message.
+  await expect(sheet.locator('.as-chips')).toBeHidden();
+});
