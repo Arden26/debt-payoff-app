@@ -90,6 +90,21 @@ html.kb-open :is(.ad-scrim, .mr-scrim, .au-more-scrim, .ev-limit-scrim, .sheet-s
   }
 }
 html.kb-open .ad-sheet { max-height: calc(var(--vvh, 100dvh) - 12px); }
+/*
+ * Like Messages and WhatsApp, only the sheet moves when the keyboard comes up: the page behind it
+ * is pinned (usePageLock in native.js) and the sheet glides up in step with the keys. native.js
+ * starts the move on the tap, from the keyboard's height last time, and corrects it if needed.
+ */
+@media (pointer: coarse) {
+  :is(.ad-scrim, .mr-scrim, .ev-limit-scrim, .sheet-scrim) {
+    top: 0; bottom: auto; height: 100%; /* a height that can animate to the keyboard's */
+    transition: top .34s cubic-bezier(.32, .72, 0, 1), height .34s cubic-bezier(.32, .72, 0, 1);
+  }
+  :is(.ad-sheet, .sheet-panel) { transition: max-height .34s cubic-bezier(.32, .72, 0, 1); }
+}
+/* Nothing behind a sheet scrolls or bounces while it's open. */
+html.page-locked { overflow: hidden; }
+html.page-locked, html.page-locked body { overscroll-behavior: none; }
 
 /* ── Shared bottom sheet (Shared/Modal) ───────────────────────────────────────────────────── */
 .sheet-panel { max-height: calc(92dvh - var(--kb, 0px)); }

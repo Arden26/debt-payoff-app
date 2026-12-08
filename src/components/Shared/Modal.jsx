@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { useSwipeToClose } from '../../lib/native.js';
+import { useSwipeToClose, usePageLock } from '../../lib/native.js';
 
 /**
  * A dialog: a bottom sheet on a phone (slides up, swipe down or tap outside to close, sits on
@@ -22,15 +22,15 @@ export function Modal({ title, onClose, children, size = 'md' }) {
   const panelRef = useRef(null);
   const swipeRef = useSwipeToClose(() => onCloseRef.current());
 
+  usePageLock();
+
   useEffect(() => {
     const previous = document.activeElement;
     const onKey = (e) => e.key === 'Escape' && closeRef.current();
     document.addEventListener('keydown', onKey);
-    document.body.style.overflow = 'hidden';
     panelRef.current?.focus();
     return () => {
       document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = '';
       if (previous instanceof HTMLElement) previous.focus();
     };
   }, []);

@@ -3,7 +3,7 @@ import { Sparkles, X, ArrowUp, Check, Plus, Loader2, ImagePlus } from 'lucide-re
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { useAuth, SIGNED_OUT_EVENT } from '../../hooks/useAuth.jsx';
 import { useAI, aiErrorMessage } from '../../hooks/useAI.js';
-import { useSwipeToClose, haptic } from '../../lib/native.js';
+import { useSwipeToClose, usePageLock, haptic } from '../../lib/native.js';
 import { showUndo } from '../../lib/undo.js';
 import { track } from '../../lib/usage.js';
 import { shrinkPhoto, MAX_PHOTOS } from '../../lib/photos.js';
@@ -84,13 +84,36 @@ function AssistantSheet({ page, onClose }) {
   const listRef = useRef(null);
   const inputRef = useRef(null);
   const sheetRef = useSwipeToClose(() => close());
+  usePageLock();
   const aiOn = Boolean(state.settings.aiEnabled);
+  const coarse = useMemo(() => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches), []);
 
   useEffect(() => { kept = messages; }, [messages]);
   useEffect(() => {
     const el = listRef.current;
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: messages.length > 1 ? 'smooth' : 'auto' });
   }, [messages.length, loading]);
+  // Like Messages: when the keyboard comes up or the message box grows, the chat stays pinned to
+  // the newest message instead of the page moving.
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    let atBottom = true;
+    const onScroll = () => { atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 24; };
+    const ro = new ResizeObserver(() => { if (atBottom) el.scrollTop = el.scrollHeight; });
+    el.addEventListener('scroll', onScroll, { passive: true });
+    ro.observe(el);
+    return () => { el.removeEventListener('scroll', onScroll); ro.disconnect(); };
+  }, []);
+  // The message box grows with what you type, up to about six lines, then scrolls.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const max = parseFloat(getComputedStyle(el).maxHeight) || 140;
+    el.style.height = `${Math.min(el.scrollHeight, max)}px`;
+    el.style.overflowY = el.scrollHeight > max + 1 ? 'auto' : 'hidden';
+  }, [text]);
   useEffect(() => {
     const on = (e) => e.key === 'Escape' && close();
     window.addEventListener('keydown', on);
@@ -255,7 +278,7 @@ function AssistantSheet({ page, onClose }) {
             {photoNote && <span className="as-photo-note" role="status">{photoNote}</span>}
           </div>
         )}
-        <form className="as-input" onSubmit={(e) => { e.preventDefault(); ask(text); }}>
+        <form className="as-input" data-kb-dock onSubmit={(e) => { e.preventDefault(); ask(text); }}>
           <input
             ref={fileRef}
             type="file"
@@ -276,17 +299,32 @@ function AssistantSheet({ page, onClose }) {
           >
             <ImagePlus size={19} />
           </button>
-          <input
+          <textarea
             ref={inputRef}
+            rows={1}
             value={text}
             onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              // On a computer Enter sends and Shift+Enter starts a new line. On a phone the
+              // return key starts a new line, like Messages, and the arrow button sends.
+              if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || coarse) return;
+              e.preventDefault();
+              ask(text);
+            }}
             placeholder={photos.length ? 'Add a note (optional)…' : 'Ask, or add a photo…'}
             aria-label="Message the assistant"
-            enterKeyHint="send"
+            enterKeyHint={coarse ? 'enter' : 'send'}
             autoComplete="off"
             maxLength={500}
           />
-          <button type="submit" className="as-send" aria-label="Send" disabled={(!text.trim() && !photos.length) || loading}>
+          <button
+            type="submit"
+            className="as-send"
+            // Sending keeps the keyboard up, so you can carry on typing.
+            onMouseDown={(e) => e.preventDefault()}
+            aria-label="Send"
+            disabled={(!text.trim() && !photos.length) || loading}
+          >
             {loading ? <Loader2 size={18} className="as-spin" /> : <ArrowUp size={18} strokeWidth={2.4} />}
           </button>
         </form>

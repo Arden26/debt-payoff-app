@@ -7,6 +7,10 @@ import { useEffect, useRef, useState } from 'react';
  */
 
 const isTouch = () => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+// iOS slides the screen for the keyboard instead of resizing the page (Android resizes it, which
+// the viewport tag asks for), so the keyboard tricks below are for iOS only.
+const isIOS = () => typeof navigator !== 'undefined' &&
+  (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 const isTextField = (el) =>
   el instanceof HTMLElement &&
   (el.isContentEditable || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' ||
@@ -69,34 +73,126 @@ function stopContactAutofill() {
   document.addEventListener('focusin', fix, true);
 }
 
+// The keyboard's last real height, so the next one can be met halfway: sheets start rising the
+// moment a field is tapped instead of jumping once the keyboard has finished sliding up.
+const KB_KEY = 'fos.kbHeight';
+let kbHeight = 0;
+try { kbHeight = Number(localStorage.getItem(KB_KEY)) || 0; } catch { /* private mode */ }
+
+// Fields that bring up the keyboard (date and time pickers don't).
+const opensKeyboard = (el) =>
+  isTextField(el) && el.tagName !== 'SELECT' && el.getAttribute('inputmode') !== 'none' &&
+  !(el.tagName === 'INPUT' && /^(date|time|datetime-local|month|week)$/.test(el.type));
+const inOverlay = (el) => Boolean(el?.closest?.('[role="dialog"]'));
+
 function watchKeyboard() {
   stopContactAutofill();
   const vv = window.visualViewport;
   const root = document.documentElement;
+  let guessUntil = 0; // while the keyboard is on its way up, trust the guess over the viewport
+
+  const setVars = (kb, top, height) => {
+    root.style.setProperty('--kb', `${kb}px`);
+    root.style.setProperty('--vvt', `${top}px`);
+    root.style.setProperty('--vvh', `${height}px`);
+  };
+
   if (vv) {
     const update = () => {
       const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
-      root.style.setProperty('--kb', `${kb}px`);
-      root.style.setProperty('--vvt', `${Math.round(vv.offsetTop)}px`);
-      root.style.setProperty('--vvh', `${Math.round(vv.height)}px`);
-      root.classList.toggle('kb-open', kb > 120 && isTextField(document.activeElement));
+      const typing = isTextField(document.activeElement);
+      if (kb <= 120 && typing && Date.now() < guessUntil) return; // still sliding up
+      setVars(kb, Math.round(vv.offsetTop), Math.round(vv.height));
+      root.classList.toggle('kb-open', kb > 120 && typing);
+      if (kb > 120 && typing && Math.abs(kb - kbHeight) > 2) {
+        kbHeight = kb;
+        try { localStorage.setItem(KB_KEY, String(kb)); } catch { /* fine */ }
+      }
+      // With the page locked behind a sheet there's nothing to scroll to: if iOS slid the page
+      // up anyway to show the field, put it back. The sheet already sits on top of the keyboard.
+      if (pageLocks > 0 && document.body.style.position === 'fixed' && window.scrollY !== 0) window.scrollTo(0, 0);
     };
     vv.addEventListener('resize', update);
     vv.addEventListener('scroll', update);
-    document.addEventListener('focusout', () => setTimeout(update, 50));
+    document.addEventListener('focusout', () => setTimeout(() => {
+      if (!isTextField(document.activeElement)) guessUntil = 0;
+      update();
+    }, 50));
+
+    // A tap on a field in a sheet: move the sheet up with the keyboard, like Messages, using the
+    // keyboard's height from last time (or a typical iPhone one). The real size corrects it.
+    document.addEventListener('focusin', (e) => {
+      const el = e.target;
+      if (!isIOS() || !isTouch() || window.innerWidth > 700 || !opensKeyboard(el) || !inOverlay(el)) return;
+      if (root.classList.contains('kb-open')) return;
+      const kb = kbHeight || Math.round(window.innerHeight * 0.4);
+      guessUntil = Date.now() + 900;
+      setVars(kb, 0, window.innerHeight - kb);
+      root.classList.add('kb-open');
+      // No keyboard after all (a hardware keyboard, say): fall back to the real size.
+      setTimeout(update, 950);
+    });
   }
+
+  // iOS scrolls the whole page to show a field it thinks the keyboard will cover. In a sheet that
+  // is the "page lifts" jump: the sheet already moves itself above the keyboard, so hide the field
+  // for the instant iOS checks, and it stays put.
+  document.addEventListener('focusin', (e) => {
+    const el = e.target;
+    if (!isIOS() || !opensKeyboard(el) || !inOverlay(el)) return;
+    el.style.opacity = '0';
+    requestAnimationFrame(() => requestAnimationFrame(() => { el.style.opacity = ''; }));
+  }, true);
+
   document.addEventListener('focusin', (e) => {
     const el = e.target;
     if (!isTextField(el) || !isTouch() || el.tagName === 'SELECT') return;
+    if (el.closest('[data-kb-dock]')) return; // a composer rides on the keyboard by itself
     // Wait for the keyboard to finish sliding up, then centre the field if it's covered.
     setTimeout(() => {
       if (document.activeElement !== el) return;
       const r = el.getBoundingClientRect();
       const bottom = vv ? vv.height + vv.offsetTop : window.innerHeight;
       const top = vv ? vv.offsetTop : 0;
-      if (r.bottom > bottom - 12 || r.top < top + 12) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    }, 320);
+      if (r.bottom > bottom - 12 || r.top < top + 12) el.scrollIntoView({ block: inOverlay(el) ? 'nearest' : 'center', behavior: 'smooth' });
+    }, 380);
   });
+}
+
+/* ── Page lock ───────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * While a sheet is open the page behind it stays exactly where it is: it can't be scrolled, and
+ * the keyboard can't push it up. On a phone the body is pinned in place (overflow: hidden alone
+ * doesn't stop iOS); on a computer hiding the scrollbar is enough. Counted, so sheets can stack.
+ */
+let pageLocks = 0;
+let lockedY = 0;
+function lockPage() {
+  if (pageLocks++ > 0) return;
+  const { body } = document;
+  if (isTouch()) {
+    lockedY = window.scrollY;
+    Object.assign(body.style, { position: 'fixed', top: `-${lockedY}px`, left: '0', right: '0', width: '100%' });
+  }
+  body.style.overflow = 'hidden';
+  document.documentElement.classList.add('page-locked');
+}
+function unlockPage() {
+  if (pageLocks === 0 || --pageLocks > 0) return;
+  const { body } = document;
+  const wasPinned = body.style.position === 'fixed';
+  Object.assign(body.style, { position: '', top: '', left: '', right: '', width: '', overflow: '' });
+  document.documentElement.classList.remove('page-locked');
+  if (wasPinned) window.scrollTo({ top: lockedY, behavior: 'instant' });
+}
+/** Keep the page behind still for as long as the calling sheet is on screen. */
+export function usePageLock(active = true) {
+  useEffect(() => {
+    if (!active) return undefined;
+    lockPage();
+    return unlockPage;
+  }, [active]);
 }
 
 /* ── Zoom ────────────────────────────────────────────────────────────────────────────────── */

@@ -8,6 +8,8 @@
   padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
 }
 html.kb-open .as-sheet { height: calc(var(--vvh, 100dvh) - 12px); padding-bottom: 10px; }
+/* The sheet's height follows the keyboard in step with it (see native.css). */
+@media (pointer: coarse) { .as-sheet { transition: height .34s cubic-bezier(.32, .72, 0, 1); } }
 
 .as-head { display: flex; align-items: center; gap: 10px; flex: none; }
 .as-title { display: inline-flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; margin-right: auto; }
@@ -28,6 +30,7 @@ html.kb-open .as-sheet { height: calc(var(--vvh, 100dvh) - 12px); padding-bottom
 
 .as-msg { max-width: 88%; font-size: 15.5px; line-height: 1.45; overflow-wrap: anywhere; }
 .as-msg p { white-space: pre-wrap; }
+.as-msg.is-me > span { white-space: pre-wrap; }
 .as-msg.is-me {
   align-self: flex-end;
   padding: 9px 14px; border-radius: 20px 20px 6px 20px;
@@ -76,17 +79,24 @@ html.kb-open .as-sheet { height: calc(var(--vvh, 100dvh) - 12px); padding-bottom
 html.kb-open .as-chips { display: none; }
 
 .as-input {
-  display: flex; align-items: center; gap: 8px; flex: none;
-  padding: 5px 5px 5px 16px; border-radius: 999px;
+  /* Buttons stay on the bottom line as the message grows, like iMessage. */
+  display: flex; align-items: flex-end; gap: 8px; flex: none;
+  padding: 5px 5px 5px 16px; border-radius: 24px;
   background: var(--ad-well);
 }
 .as-input:focus-within { box-shadow: 0 0 0 2px var(--ad-accent); }
-.au .as-input input {
-  flex: 1; min-width: 0; height: 38px;
-  border: 0; outline: 0; background: none;
-  font: inherit; font-size: 16px; color: inherit;
+/* One line to start; wraps and grows to about six lines, then scrolls inside itself. */
+.au .as-input textarea {
+  flex: 1; min-width: 0; display: block;
+  height: 38px; min-height: 38px; max-height: 138px;
+  padding: 9px 0; margin: 0;
+  border: 0; outline: 0; background: none; resize: none;
+  font: inherit; font-size: 16px; line-height: 20px; color: inherit;
+  overflow-y: hidden; overscroll-behavior: contain;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  scrollbar-width: thin;
 }
-.au .as-input input::placeholder { color: var(--ad-muted); }
+.au .as-input textarea::placeholder { color: var(--ad-muted); }
 /* Photos: the attach button, what's waiting to send, and photos in your messages. */
 .au .as-attach {
   flex: none; width: 38px; height: 38px; margin-left: -10px; display: grid; place-items: center; border-radius: 999px;
