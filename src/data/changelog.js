@@ -7,6 +7,15 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-08-keyboard',
+    date: '2026-12-08',
+    title: 'Typing feels like a real iPhone app',
+    items: [
+      'When you add money in or out, only the sheet slides up with the keyboard. The page behind it stays exactly where it was.',
+      'Close a sheet and you’re back at the same spot on the page.',
+    ],
+  },
+  {
     id: '2026-12-07-security',
     date: '2026-12-07',
     title: 'More control over your account',
