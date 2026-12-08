@@ -112,7 +112,7 @@ export function PlannedForm({ initial, onSave, onCancel }) {
 
       <div>
         <span className="label" id="pl-cost">About how much?</span>
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2" aria-labelledby="pl-cost">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2" aria-labelledby="pl-cost">
           <input className={cn('input', error === 'amount' && 'border-red-400')} inputMode="decimal" placeholder="e.g. 300" aria-label="Lowest cost" value={v.low} onChange={set('low')} autoComplete="off" />
           <span className="text-xs text-muted-foreground">to</span>
           <input className="input" inputMode="decimal" placeholder="up to (optional)" aria-label="Highest cost" value={v.high} onChange={set('high')} autoComplete="off" />
@@ -181,7 +181,7 @@ export function PlannedForm({ initial, onSave, onCancel }) {
           )}
           <div className={editing ? 'col-span-2' : ''}>
             <label className="label" htmlFor="pl-per">Each paycheck (optional)</label>
-            <input id="pl-per" className="input" inputMode="decimal" placeholder="Worked out for you" value={v.perPaycheck} onChange={set('perPaycheck')} autoComplete="off" />
+            <input id="pl-per" className="input" inputMode="decimal" placeholder="Auto" value={v.perPaycheck} onChange={set('perPaycheck')} autoComplete="off" />
           </div>
         </div>
       )}
