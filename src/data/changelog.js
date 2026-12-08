@@ -38,9 +38,9 @@ export const CHANGELOG = [
   {
     id: '2026-12-07-banners',
     date: '2026-12-07',
-    title: 'Updates arrive like iPhone notifications',
+    title: 'Updates arrive as a small pill, not a full screen',
     items: [
-      'What’s new now slides down from the top as a small banner instead of covering the screen. It waits until you’ve been using the app for a moment, and goes away by itself after a few seconds.',
+      'What’s new now drops in from the top as a small pill in your style’s colour instead of covering the screen. It waits until you’ve been using the app for a moment, and goes away by itself after a few seconds.',
       'Tap it to read the details right there, or swipe it up to put it away. On a computer it appears at the top right with a close button.',
       'Every update is still listed in Settings → What’s new.',
     ],
