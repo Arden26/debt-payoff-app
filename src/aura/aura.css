@@ -216,6 +216,7 @@ html[data-theme='aura']:not(.dark) .au-spectrum span { box-shadow: none; }
 .au .au-needs button:not(:disabled):hover { background: var(--au-well); }
 .au-needs em { flex: none; font-style: normal; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 99px; color: var(--au-warn); background: color-mix(in srgb, var(--au-warn) 15%, transparent); white-space: nowrap; }
 .au-needs .is-bad em { color: var(--au-bad); background: color-mix(in srgb, var(--au-bad) 15%, transparent); }
+.au-needs .is-good em { color: var(--au-good); background: color-mix(in srgb, var(--au-good) 15%, transparent); }
 .au-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .au-rows li { display: flex; align-items: center; gap: 12px; }
 

@@ -10,7 +10,7 @@ export function useFreedom() {
   return useMemo(
     () => buildFreedom(state, { today }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.transactions, state.debts, state.settings, state.recurringItems, state.savingsGoals, state.bankLinks, today],
+    [state.transactions, state.debts, state.settings, state.recurringItems, state.savingsGoals, state.plannedExpenses, state.bankLinks, today],
   );
 }
 

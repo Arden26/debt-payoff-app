@@ -7,6 +7,7 @@ import { FinanceProvider, useFinance } from './context/FinanceContext.jsx';
 import { showUndo } from './lib/undo.js';
 import { TransactionsView } from './components/Transactions/TransactionsView.jsx';
 import { SavingsView } from './components/Savings/SavingsView.jsx';
+import { PlannedView } from './components/Planned/PlannedView.jsx';
 import { SubscriptionsView } from './components/Subscriptions/SubscriptionsView.jsx';
 import { DebtView } from './components/Debt/DebtView.jsx';
 import { CheckInView } from './components/Freedom/CheckInView.jsx';
@@ -162,7 +163,7 @@ function LoginPage() {
 
 // Each page has its own address (#/debt, #/budget…) so refresh keeps your place and the
 // browser / swipe-back gesture moves between pages.
-const PAGES = ['dashboard', 'transactions', 'budget', 'savings', 'subscriptions', 'debt', 'plan', 'split', 'checkin', 'settings', 'admin'];
+const PAGES = ['dashboard', 'transactions', 'budget', 'savings', 'planned', 'subscriptions', 'debt', 'plan', 'split', 'checkin', 'settings', 'admin'];
 // Old addresses that moved: What you can afford is now part of the Plan page.
 const MOVED = { afford: 'plan' };
 const pageFromHash = () => {
@@ -219,6 +220,7 @@ function AppShell() {
   const views = {
     transactions:  <TransactionsView />,
     savings:       <SavingsView />,
+    planned:       <PlannedView onNavigate={(id) => navigate(id)} />,
     subscriptions: <SubscriptionsView />,
     debt:          <DebtView />,
     plan:          <PlanView />,

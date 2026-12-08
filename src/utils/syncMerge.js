@@ -24,6 +24,7 @@ export const LIST_KEYS = {
   transactions: 'id',
   recurringItems: 'id',
   savingsGoals: 'id',
+  plannedExpenses: 'id',
   debts: 'id',
   bankInbox: 'id',
   bankLinks: 'itemId',
@@ -32,10 +33,10 @@ export const LIST_KEYS = {
 };
 
 // Lists where new items go at the top (the rest add to the end).
-const NEWEST_FIRST = new Set(['transactions', 'recurringItems', 'savingsGoals', 'bankInbox']);
+const NEWEST_FIRST = new Set(['transactions', 'recurringItems', 'savingsGoals', 'plannedExpenses', 'bankInbox']);
 
 // Running totals: when both sides moved one, both moves count.
-const ADDITIVE = { debts: ['balance'], savingsGoals: ['currentAmount'] };
+const ADDITIVE = { debts: ['balance'], savingsGoals: ['currentAmount'], plannedExpenses: ['saved'] };
 
 const toCents = (n) => Math.round((Number(n) || 0) * 100) / 100;
 

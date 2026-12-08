@@ -171,6 +171,28 @@ export function buildAssistantFacts(state, { today = new Date(), page } = {}) {
     goals: (state.savingsGoals || []).slice(0, 8).map((g) => ({
       name: g.name, target: r0(g.targetAmount), saved: r2(g.currentAmount), deadline: g.deadline || null,
     })),
+    // Things coming up they want to pay for (Planned expenses), most urgent first, worked out by
+    // freedom.js: what's set aside, what each paycheck adds, and whether spare money covers it now.
+    planned: freedom?.planned && (freedom.planned.items.length || freedom.planned.done.length) ? {
+      spareNow: freedom.planned.spare != null ? r2(freedom.planned.spare) : null,
+      setAsidePerPaycheck: r2(freedom.planned.perPaycheck),
+      items: freedom.planned.items.slice(0, 12).map((p) => ({
+        name: clean(p.name, 40),
+        costLow: r2(p.low),
+        costHigh: r2(p.high),
+        urgency: p.urgencyLabel,
+        neededBy: p.dated ? p.readyBy : null,
+        aimFor: p.readyBy,
+        how: p.saving ? 'saving toward it' : 'pay all at once when money is spare',
+        setAside: r2(p.saved),
+        stillNeeded: r2(p.gap),
+        ...(p.saving && p.gap > 0 ? { perPaycheck: r2(p.perPaycheck), readyOn: p.readyOn, onTrack: p.onTrack } : {}),
+        canDoNow: Boolean(p.canDoNow),
+        ...(p.status === 'late' ? { late: true } : {}),
+      })),
+      suggestedNow: freedom.planned.suggest.map((id) => clean(freedom.planned.items.find((p) => p.id === id)?.name, 40)),
+      recentlyDone: freedom.planned.done.slice(0, 5).map((d) => ({ name: clean(d.name, 40), paid: r2(d.paid), on: d.doneAt })),
+    } : null,
     topSpendingMonthly: (snapshot?.topMerchants || []).slice(0, 8).map((m) => ({ name: m.name, category: m.category, monthly: m.monthly })),
     onHandSetOn: state.settings?.onHand?.at ? iso(state.settings.onHand.at) : null,
     settings: {
@@ -335,7 +357,8 @@ export function localAnswer(id, facts) {
 
 // ── Changes the assistant suggests ──────────────────────────────────────────────
 
-export const PROPOSAL_KINDS = ['add_debt', 'update_debt', 'add_recurring', 'add_transaction', 'add_goal', 'set_budget', 'set_extra_debt'];
+export const PROPOSAL_KINDS = ['add_debt', 'update_debt', 'add_recurring', 'add_transaction', 'add_goal', 'add_planned', 'set_budget', 'set_extra_debt'];
+const URGENCIES = { urgent: 'Urgent', soon: 'Soon', later: 'Can wait', someday: 'Nice to have' };
 
 const findByName = (list, name) => {
   const n = String(name || '').trim().toLowerCase();
@@ -448,6 +471,32 @@ export function prepareProposal(p, state, { today = new Date() } = {}) {
       lines: [['Target', money(target)], ...(deadline ? [['By', shortDate(deadline)]] : [])],
       actions: [{ type: 'ADD_SAVINGS_GOAL', payload: { name, targetAmount: target, currentAmount: 0, deadline, color: '#3b82f6', icon: '🎯' } }],
       touches: ['savingsGoals'], done: `Added the ${name} goal`, go: 'savings',
+    };
+  }
+
+  if (p.kind === 'add_planned') {
+    const name = clean(p.name, 60);
+    const a = pos(p.amount);
+    const b = pos(p.maxAmount);
+    if (!name || !(a || b)) return null;
+    const existing = (state.plannedExpenses || []).filter((x) => !x.doneAt);
+    if (findByName(existing, name)?.name.toLowerCase() === name.toLowerCase()) return null; // already there
+    const low = Math.min(a || b, b || a);
+    const high = Math.max(a || b, b || a);
+    const urgency = URGENCIES[p.urgency] ? p.urgency : 'soon';
+    const date = isoOk(p.date) && p.date >= todayIso ? p.date : '';
+    const how = p.plan === 'cash' ? 'cash' : 'save';
+    const category = pickCat(p.category, EXPENSE_NAMES, 'Other');
+    return {
+      kind: p.kind, title: `Plan: ${name}`,
+      lines: [
+        ['Cost', low === high ? money(low) : `${money(low)}–${money(high)}`],
+        ['Urgency', URGENCIES[urgency]],
+        ...(date ? [['Needed by', shortDate(date)]] : []),
+        ['How', how === 'save' ? 'Save toward it' : 'Pay when money is spare'],
+      ],
+      actions: [{ type: 'ADD_PLANNED', payload: { name, low, high, urgency, date, how, saved: 0, perPaycheck: null, category, notes: '' } }],
+      touches: ['plannedExpenses'], done: `Added ${name} to your planned expenses`, go: 'planned',
     };
   }
 

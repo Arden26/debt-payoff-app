@@ -213,6 +213,8 @@ html[data-theme='tide'].dark .td-tank.is-over .td-tank-num { color: #fff; }
 .td-tag { flex: none; padding: 4px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 700; background: var(--td-well); color: var(--td-muted); white-space: nowrap; }
 .td-tag.is-warn { background: color-mix(in srgb, var(--td-amber) 18%, transparent); color: var(--td-amber); }
 .td-tag.is-bad { background: color-mix(in srgb, var(--td-warm) 17%, transparent); color: var(--td-warm-ink); }
+.td-dot.is-good { background: var(--td-tide); box-shadow: 0 0 0 4px color-mix(in srgb, var(--td-tide) 22%, transparent); }
+.td-tag.is-good { background: color-mix(in srgb, var(--td-tide) 16%, transparent); color: var(--td-tide-ink); }
 .td-chev { flex: none; color: var(--td-muted); opacity: .6; margin-left: -6px; }
 .td-ico {
   flex: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 13px;

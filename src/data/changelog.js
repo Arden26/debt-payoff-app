@@ -7,6 +7,16 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-08-planned',
+    date: '2026-12-08',
+    title: 'Plan for expenses coming up',
+    items: [
+      'More → Planned expenses: add something you’ll need to pay for, like a new windshield, with a rough cost or a range, how urgent it is, and a date if you have one.',
+      'Save toward it and the app works out how much to put aside each paycheck, or keep it on the list and it tells you when you have spare money to do it now, most urgent first.',
+      'Safe to spend keeps this paycheck’s share back for you, and the assistant knows your plans too.',
+    ],
+  },
+  {
     id: '2026-12-08-keyboard',
     date: '2026-12-08',
     title: 'Typing feels like a real iPhone app',

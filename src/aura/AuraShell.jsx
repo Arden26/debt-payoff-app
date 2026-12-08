@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  Plus, MoreHorizontal, PiggyBank, RefreshCw, Scale, Divide, Settings2, CalendarCheck, Sun, Moon, ChevronRight, X,
+  Plus, MoreHorizontal, PiggyBank, CalendarClock, RefreshCw, Scale, Divide, Settings2, CalendarCheck, Sun, Moon, ChevronRight, X,
 } from 'lucide-react';
 import { BrandMark } from '../components/Layout/Brand.jsx';
 import { useTheme } from '../hooks/useTheme.js';
@@ -24,6 +24,7 @@ const TABS = [
 ];
 const MORE = [
   { id: 'savings', label: 'Savings goals', desc: 'What you’re putting aside', Icon: PiggyBank },
+  { id: 'planned', label: 'Planned expenses', desc: 'Coming up: save for it, or do it when money is spare', Icon: CalendarClock },
   { id: 'subscriptions', label: 'Recurring', desc: 'Bills and subscriptions', Icon: RefreshCw },
   { id: 'plan', label: 'Your plan', desc: 'What you can afford, healthy debt, AI coach', Icon: Scale },
   { id: 'split', label: 'Split calculator', desc: 'Divide a paycheck', Icon: Divide },

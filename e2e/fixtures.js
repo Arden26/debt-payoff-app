@@ -10,7 +10,7 @@ import { CHANGELOG } from '../src/data/changelog.js';
 
 export const NOW = new Date('2026-12-07T12:00:00-08:00');
 export const STYLES = ['aura', 'tide', 'envelope', 'pulse'];
-export const ROUTES = ['', 'transactions', 'budget', 'savings', 'subscriptions', 'debt', 'plan', 'split', 'checkin', 'settings'];
+export const ROUTES = ['', 'transactions', 'budget', 'savings', 'planned', 'subscriptions', 'debt', 'plan', 'split', 'checkin', 'settings'];
 
 const day = (offset) => {
   const d = new Date(NOW);
@@ -58,6 +58,13 @@ const RECURRING = () => [
   { id: 'rec-pay', name: 'Paycheck', amount: 820, frequency: 'weekly', nextDate: day(4), category: 'Salary', type: 'income', isActive: true },
 ];
 
+// Planned expenses: one saving toward it, one dated before payday, one to do with spare money.
+const PLANNED = () => [
+  { id: 'pl-windshield', name: 'Windshield', low: 300, high: 500, urgency: 'urgent', how: 'save', saved: 120, date: day(24), category: 'Transport' },
+  { id: 'pl-dentist', name: 'Dentist cleaning', low: 95, urgency: 'soon', how: 'cash', saved: 0, date: day(2), category: 'Healthcare' },
+  { id: 'pl-laptop', name: 'New laptop', low: 900, high: 1300, urgency: 'someday', how: 'save', saved: 0, category: 'Shopping' },
+];
+
 const baseSettings = (extra = {}) => ({
   extraDebtPayment: 50,
   debtStrategy: 'avalanche',
@@ -75,6 +82,7 @@ export const SCENARIOS = {
     recurringItems: RECURRING(),
     savingsGoals: [{ id: 'goal-1', name: 'Starter fund', targetAmount: 1000, currentAmount: 260, deadline: day(90), color: '#10b981', icon: '🏦' }],
     debts: DEBTS(),
+    plannedExpenses: PLANNED(),
     settings: baseSettings({ onHand: { amount: 640, at: day(-2) }, lastCheckIn: day(-8) }),
   }),
   // Same, but "what you have now" never typed (the app estimates it).
@@ -109,6 +117,11 @@ export const SCENARIOS = {
     recurringItems: RECURRING(),
     savingsGoals: [],
     debts: DEBTS(),
+    plannedExpenses: [
+      ...PLANNED(),
+      { id: 'pl-long', name: 'Replace the whole kitchen countertop and backsplash before the holidays', low: 2400, high: 5200, urgency: 'later', how: 'save', saved: 0, category: 'Housing' },
+      { id: 'pl-done', name: 'Glasses', low: 180, urgency: 'soon', how: 'cash', saved: 0, doneAt: day(-20), paid: 210, category: 'Healthcare' },
+    ],
     settings: baseSettings({ onHand: { amount: 900, at: day(-3) } }),
   }),
 };

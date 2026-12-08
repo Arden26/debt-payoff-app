@@ -315,6 +315,24 @@ export function useAuraModel() {
         key: r.id, icon: r.kind === 'debt' ? '💳' : r.kind === 'savings' ? '🎯' : '📄',
         title: r.name, detail: r.amount != null ? money(r.amount) : '', tag: r.when, tone: r.days < 0 ? 'bad' : 'warn', go: r.kind === 'debt' || r.kind === 'promo' ? 'debt' : r.kind === 'savings' ? 'savings' : 'subscriptions',
       })),
+      // Planned expenses (utils/freedom.js): late or close ones, then what spare money covers now.
+      ...freedom.planned.items.filter((p) => p.gap > 0.005 && (p.status === 'late' || (p.dated && p.daysLeft <= 7))).slice(0, 2).map((p) => ({
+        key: `planned-${p.id}`, icon: '🗓️', title: p.name,
+        detail: p.status === 'late' ? `Was planned for ${shortDay(p.readyBy)}. ${money(p.gap)} not covered yet.` : `${money(p.gap)} still to cover${p.saved > 0 ? `, ${money(p.saved)} set aside` : ''}.`,
+        tag: p.status === 'late' ? 'Planned' : dueText(p.daysLeft), tone: p.status === 'late' ? 'bad' : 'warn', go: 'planned',
+      })),
+      // Only nudges for things that matter soon; "Nice to have" waits on the Planned page.
+      ...(freedom.planned.suggest.length && !freedom.safe.short ? (() => {
+        const fits = freedom.planned.items.filter((p) => freedom.planned.suggest.includes(p.id));
+        const first = fits.find((p) => p.rank <= 1 || p.dated);
+        if (!first) return [];
+        const more = fits.length - 1;
+        return [{
+          key: 'planned-now', icon: '✨', title: `You could do ${first.name} now`,
+          detail: `${money(first.gap)} fits in your spare money, with bills and essentials still covered${more ? `. ${more} more on your list fit${more === 1 ? 's' : ''} too` : ''}.`,
+          tag: 'Spare money', tone: 'good', go: 'planned',
+        }];
+      })() : []),
       ...overCats.map((c) => ({
         key: `over-${c.name}`, icon: c.icon, title: c.name,
         detail: `${money(c.spent - c.limit)} over ${money(c.limit)}`, tag: `${Math.round(c.pct)}%`, tone: 'bad', go: 'budget',

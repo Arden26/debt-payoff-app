@@ -14,7 +14,7 @@ export const FEEDBACK_KINDS = [
 
 const PLACES = [
   ['', 'Anywhere / not sure'], ['dashboard', 'Today'], ['transactions', 'Activity'], ['budget', 'Budget'],
-  ['debt', 'Debt'], ['savings', 'Savings goals'], ['subscriptions', 'Recurring'], ['plan', 'Your plan'],
+  ['debt', 'Debt'], ['savings', 'Savings goals'], ['planned', 'Planned expenses'], ['subscriptions', 'Recurring'], ['plan', 'Your plan'],
   ['split', 'Split calculator'], ['checkin', 'Weekly check-in'], ['settings', 'Settings'],
 ];
 

@@ -11,6 +11,7 @@ import { simulatePayoff, formatMonths } from '../../utils/debtCalc.js';
 import { debtBudget } from '../../utils/insights.js';
 import { cn } from '../../lib/utils.js';
 import { MoneyAhead } from '../Freedom/MoneyAhead.jsx';
+import { PlannedSummary } from '../Planned/PlannedView.jsx';
 import { JumpNav } from '../ux/JumpNav.jsx';
 import { Collapsible } from '../ux/Collapsible.jsx';
 
@@ -372,6 +373,9 @@ export function PlanView() {
 
       {/* Between now and payday: safe to spend today, the cash-flow forecast, the starter fund. */}
       <MoneyAhead />
+
+      {/* Things coming up: a windshield, the dentist (utils/freedom.js → plannedExpenses). */}
+      <div data-jump="Planned"><PlannedSummary onOpen={() => { window.location.hash = '/planned'; }} /></div>
 
       {!p.ready ? <><NoIncome /><CoachCard /></> : (
         <>
