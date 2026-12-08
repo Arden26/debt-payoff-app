@@ -7,6 +7,16 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-08-missed-bills',
+    date: '2026-12-08',
+    title: 'Missed bills become a debt you can pay back',
+    items: [
+      'When a bill or subscription goes past its due date without being marked paid, Recurring shows how many payments you’ve missed and what you owe. A monthly bill missed for about six months shows six payments.',
+      'Tap Add as debt and what you owe becomes an interest-free debt in your payoff plan, and the bill moves on to its next due date. Or tap I paid these, or Not owed if it was cancelled.',
+      'Pay it back from the Debt page or with Pay back on the bill in Recurring: it’s the same payment, so both pages, Safe to spend and your plan stay in step.',
+    ],
+  },
+  {
     id: '2026-12-07-security',
     date: '2026-12-07',
     title: 'More control over your account',
