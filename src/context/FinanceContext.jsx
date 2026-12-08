@@ -11,6 +11,7 @@ import { mergeDuplicate, isReviewableIncome } from '../utils/cleanup.js';
 import { countedIncome } from '../utils/incomeSource.js';
 import { mergeStates } from '../utils/syncMerge.js';
 import { recordDebtHistory, syncDebtPlan, makeDebtPlan } from '../utils/debtProgress.js';
+import { recurringPaymentTxn, settleMissedBill } from '../utils/missedBills.js';
 import { applyPayment, reversePayment, linkExistingPayments, unlinkDebt, matchDebt, isDebtPayment } from '../utils/debtLink.js';
 
 // ─── Initial State ────────────────────────────────────────────────────────────
@@ -122,18 +123,7 @@ export function reducer(state, action) {
     case 'MARK_RECURRING_PAID': {
       const item = state.recurringItems.find((r) => r.id === action.id);
       if (!item) return state;
-      const { debts, txn } = applyPayment(state.debts, {
-        id: generateId(),
-        type: item.type === 'income' ? 'income' : 'expense',
-        name: item.name,
-        amount: item.amount,
-        date: item.nextDate,
-        category: item.category,
-        notes: '',
-        recurringId: item.id, // so totals can tell it's this bill and not count it twice
-        ...(item.type === 'income' && item.incomeSource ? { incomeSource: item.incomeSource } : {}),
-        ...(item.debtId ? { debtId: item.debtId } : {}),
-      });
+      const { debts, txn } = applyPayment(state.debts, recurringPaymentTxn(item, item.nextDate, generateId()));
       return {
         ...state,
         debts,
@@ -142,6 +132,16 @@ export function reducer(state, action) {
         ),
         transactions: [txn, ...state.transactions],
       };
+    }
+    // A bill behind on payments (utils/missedBills.js): as: 'debt' puts what's owed on its
+    // catch-up debt, 'paid' logs each missed due date, 'skip' moves on without logging. The
+    // person chose it on the card; nothing here runs on its own.
+    case 'SETTLE_MISSED_BILL': {
+      const res = settleMissedBill(state, action.id, action.as, { today: action.today || new Date(), newId: generateId, applyPayment });
+      if (!res) return state;
+      const { debtChanged, ...rest } = res;
+      // A paid-off catch-up debt that's owed again: the payoff plan starts over from today.
+      return { ...state, ...rest, ...(debtChanged ? { debtPlan: null } : {}) };
     }
 
     // Savings Goals
@@ -191,7 +191,13 @@ export function reducer(state, action) {
         ...state,
         debts: state.debts.filter((d) => d.id !== action.id),
         transactions: unlinkDebt(state.transactions, action.id),
-        recurringItems: state.recurringItems.map((r) => (r.debtId === action.id ? { ...r, debtId: undefined } : r)),
+        recurringItems: state.recurringItems.map((r) => {
+          if (r.debtId !== action.id && r.catchUpDebtId !== action.id) return r;
+          const next = { ...r };
+          if (r.debtId === action.id) next.debtId = undefined;
+          if (r.catchUpDebtId === action.id) delete next.catchUpDebtId;
+          return next;
+        }),
       };
     case 'MAKE_DEBT_PAYMENT': {
       const { debtId, debtName, amount, date, notes } = action;

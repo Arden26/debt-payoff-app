@@ -10,6 +10,7 @@ import { debtProgress } from '../utils/debtProgress.js';
 import { findSameMoney, incomeModeCheck } from '../utils/incomeSource.js';
 import { findCategoryFixes } from '../utils/categorySuggest.js';
 import { buildFreedom } from '../utils/freedom.js';
+import { findMissedBills } from '../utils/missedBills.js';
 
 /**
  * One set of numbers for the Aura pages. Everything here comes from the same helpers the
@@ -270,6 +271,9 @@ export function useAuraModel() {
     const warn = freedom.forecast.ready ? freedom.forecast.warning : null;
     const shortDay = (d) => new Date(`${d}T00:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
     const hasAnything = state.transactions.length > 0 || state.debts.length > 0;
+    // Bills behind on payments (utils/missedBills.js): one "Catch up" each instead of "Overdue".
+    const missed = findMissedBills(state, { today: todayIso });
+    const missedIds = new Set(missed.map((m) => `recurring-${m.id}`));
     const needs = [
       ...(warn ? [{
         key: 'forecast', title: warn.bill ? `${warn.bill.name} could overdraw you` : 'Heading below $0',
@@ -302,7 +306,12 @@ export function useAuraModel() {
       ...(fixes.length > 0 ? [{
         key: 'fixes', title: 'Categories to check', detail: `${fixes.length} recent merchant${fixes.length === 1 ? ' looks' : 's look'} like the wrong category`, tag: 'Review', tone: 'warn', go: 'transactions',
       }] : []),
-      ...upcoming.filter((r) => r.days <= 3).map((r) => ({
+      ...missed.map((m) => ({
+        key: `missed-${m.id}`, icon: '📄', title: `${m.name}: ${m.count} payment${m.count === 1 ? '' : 's'} missed`,
+        detail: m.paysDebt ? `${money(m.owed)} behind. Paid them?` : `${money(m.owed)} owed. Add it as a debt to pay back?`,
+        tag: 'Catch up', tone: 'bad', go: 'subscriptions',
+      })),
+      ...upcoming.filter((r) => r.days <= 3 && !missedIds.has(r.id)).map((r) => ({
         key: r.id, icon: r.kind === 'debt' ? '💳' : r.kind === 'savings' ? '🎯' : '📄',
         title: r.name, detail: r.amount != null ? money(r.amount) : '', tag: r.when, tone: r.days < 0 ? 'bad' : 'warn', go: r.kind === 'debt' || r.kind === 'promo' ? 'debt' : r.kind === 'savings' ? 'savings' : 'subscriptions',
       })),
