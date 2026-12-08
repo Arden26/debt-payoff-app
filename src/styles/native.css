@@ -29,6 +29,28 @@ body { overscroll-behavior-y: none; }
   .ad-date input { width: 134px; }
 }
 
+/*
+ * Nothing slides sideways. iOS Safari gives date and time fields a fixed width of their own,
+ * wider than a phone sheet, which made the Plan an expense sheet swing left and right. Fields
+ * never grow past their column, and sheets and pages only ever scroll up and down.
+ */
+input:is([type='date'], [type='time'], [type='datetime-local'], [type='month']) {
+  min-width: 0;
+  max-width: 100%;
+  -webkit-appearance: none;
+  appearance: none;
+}
+input:is([type='date'], [type='time'], [type='datetime-local'], [type='month'])::-webkit-date-and-time-value {
+  text-align: left;
+  min-height: 1.5em;
+}
+:is(input, select, textarea) { min-width: 0; max-width: 100%; }
+body { overflow-x: clip; }
+[role='dialog'] { overflow-x: clip; }
+.sheet-panel > .overflow-y-auto { overflow-x: hidden; }
+input:is([type='date'], [type='time']).input { display: block; min-height: 2.75rem; }
+html.touch .sheet-panel > .overflow-y-auto { touch-action: pan-y; }
+
 /* Scrolling areas inside the app (sheets, lists, chip rows) keep the scroll to themselves. */
 [role='dialog'], [role='dialog'] *, .ad-body, .ad-chips { overscroll-behavior: contain; }
 
