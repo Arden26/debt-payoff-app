@@ -109,6 +109,39 @@ describe('runLocal', () => {
   });
 });
 
+describe('runLocal time limits', () => {
+  /** A fetch that never sends a word until aborted. */
+  const hang = vi.fn((url, init) => new Promise((_, reject) => {
+    init.signal.addEventListener('abort', () => reject(init.signal.reason));
+  }));
+
+  it('gives up when no first word arrives in 35 s', async () => {
+    vi.useFakeTimers();
+    try {
+      const p = runLocal(SECRETS, [], {}, { fetchImpl: hang });
+      const check = expect(p).rejects.toThrow('local_no_first_token');
+      await vi.advanceTimersByTimeAsync(35_000);
+      await check;
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('gives up after the total limit even while words are arriving', async () => {
+    vi.useFakeTimers();
+    try {
+      const drip = vi.fn((url, init) => Promise.resolve(new Response(new ReadableStream({
+        start(c) {
+          const tick = setInterval(() => c.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: { content: 'x' } }] })}\n\n`)), 1000);
+          init.signal.addEventListener('abort', () => { clearInterval(tick); c.error(init.signal.reason); });
+        },
+      }), { headers: { 'Content-Type': 'text/event-stream' } })));
+      const p = runLocal({ ...SECRETS, LOCAL_AI_TIMEOUT_MS: '20000' }, [], {}, { fetchImpl: drip });
+      const check = expect(p).rejects.toThrow('local_timeout');
+      await vi.advanceTimersByTimeAsync(20_000);
+      await check;
+    } finally { vi.useRealTimers(); }
+  });
+});
+
 describe('/api/ai with the homelab first', () => {
   const realFetch = globalThis.fetch;
   afterEach(() => { globalThis.fetch = realFetch; });
@@ -187,7 +220,7 @@ describe('/api/ai with the homelab first', () => {
   it('gives the homelab more room to finish than the cloud model', async () => {
     globalThis.fetch = vi.fn(async () => ollamaStream(GOOD));
     await call(SECRETS);
-    expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body).max_tokens).toBe(1800);
+    expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body).max_tokens).toBe(1500);
   });
 
   it('falls back to the cloud when the homelab answer is cut off', async () => {

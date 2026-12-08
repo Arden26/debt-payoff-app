@@ -21,21 +21,26 @@
  *   LOCAL_AI_MODEL          Ollama model name (default "financeos": a Modelfile over llama3.1:8b with num_ctx 12288)
  *   LOCAL_AI_FALLBACK       "workers" (default) or "none"
  *   LOCAL_AI_MAX_FACTS      assistant facts budget in characters, default 12000 (4000-26000)
- *   LOCAL_AI_TIMEOUT_MS     per call, default 100000 (Cloudflare's proxy gives up at ~100 s)
+ *   LOCAL_AI_TIMEOUT_MS     per call, default 60000 (no first word in 35 s also gives up)
  *
  * Nothing from the request is logged or stored here.
  */
 
 export const LOCAL_DEFAULT_MODEL = 'financeos';
-export const LOCAL_TIMEOUT_MS = 100_000;
+// Dec 8 2026 (llama3.2:3b on the GTX 1060, 12k-char facts): ~10-14 s to the first word, 21-28 s
+// in all. Give up well before that doubles, so the cloud fallback still has time to answer
+// inside the app's 150 s wait.
+export const LOCAL_TIMEOUT_MS = 60_000;
+/** No first word by then: the homelab is busy (another app's model loading) or stuck. */
+export const LOCAL_FIRST_TOKEN_MS = 35_000;
 /**
  * The assistant's facts are cut to this many characters for the homelab (cloud: 26,000). Reading
  * the prompt is most of the wait on its GPU: ~9,750 tokens took ~30 s to the first word on
  * llama3.2:3b and ~60 s on llama3.1:8b (Dec 8 2026). The longest lists (recent entries) go first.
  */
 export const LOCAL_MAX_FACTS = 12000;
-/** Extra output allowance on the homelab over the cloud model's (chat: 1200 → 1800 tokens). */
-export const LOCAL_EXTRA_TOKENS = 600;
+/** Extra output allowance on the homelab over the cloud model's (chat: 1200 → 1500 tokens). */
+export const LOCAL_EXTRA_TOKENS = 300;
 export const localMaxFacts = (env) => num(env?.LOCAL_AI_MAX_FACTS, LOCAL_MAX_FACTS, 4000, 26000);
 
 const num = (v, fallback, min, max) => {
@@ -80,6 +85,12 @@ export async function runLocal(env, messages, schema, { temperature = 0.2, maxTo
   const base = localBase(env);
   if (!base) throw new Error('local_not_configured');
   const model = localModel(env);
+  const total = num(env.LOCAL_AI_TIMEOUT_MS, LOCAL_TIMEOUT_MS, 5_000, 300_000);
+  const controller = new AbortController();
+  const stop = (why) => () => controller.abort(new Error(why));
+  const totalTimer = setTimeout(stop('local_timeout'), total);
+  let firstTimer = setTimeout(stop('local_no_first_token'), Math.min(LOCAL_FIRST_TOKEN_MS, total));
+  try {
   const res = await fetchImpl(`${base}/v1/chat/completions`, {
     method: 'POST',
     headers: {
@@ -97,7 +108,7 @@ export async function runLocal(env, messages, schema, { temperature = 0.2, maxTo
       response_format: { type: 'json_schema', json_schema: { name: 'answer', schema } },
     }),
     redirect: 'manual', // an Access login page means the token is wrong: don't follow it
-    signal: AbortSignal.timeout(num(env.LOCAL_AI_TIMEOUT_MS, LOCAL_TIMEOUT_MS, 5_000, 300_000)),
+    signal: controller.signal,
   });
   if (!res.ok) throw new Error(`local_http_${res.status}`);
   if (!/event-stream|json/i.test(res.headers.get('content-type') || '')) throw new Error('local_not_ollama');
@@ -115,7 +126,9 @@ export async function runLocal(env, messages, schema, { temperature = 0.2, maxTo
     const chunk = JSON.parse(data);
     if (chunk.error) throw new Error('local_model_error');
     const choice = chunk.choices?.[0];
-    text += choice?.delta?.content ?? '';
+    const piece = choice?.delta?.content ?? '';
+    if (piece && firstTimer) { clearTimeout(firstTimer); firstTimer = null; }
+    text += piece;
     if (choice?.finish_reason) {
       if (choice.finish_reason === 'length') throw new Error('local_too_long');
       finished = true;
@@ -137,4 +150,8 @@ export async function runLocal(env, messages, schema, { temperature = 0.2, maxTo
   if (!finished) throw new Error('local_incomplete');
   if (!text.trim()) throw new Error('local_empty');
   return { text, model, usage };
+  } finally {
+    clearTimeout(totalTimer);
+    if (firstTimer) clearTimeout(firstTimer);
+  }
 }
