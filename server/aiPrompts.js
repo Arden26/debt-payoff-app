@@ -236,7 +236,7 @@ export const CHAT_KINDS = ['add_debt', 'update_debt', 'add_recurring', 'add_tran
 const FREQS = ['weekly', 'biweekly', 'monthly', 'quarterly', 'yearly'];
 const CHAT_TYPES = ['expense', 'income', 'bill', 'subscription'];
 const DEBT_KINDS = ['card', 'loan', 'bnpl'];
-const MAX_FACTS = 26000; // characters of JSON (history included)
+export const MAX_FACTS = 26000; // characters of JSON (history included)
 const MAX_TURNS = 12;
 const MAX_LIST = 120;   // history.recent is the longest list
 const MAX_STRING = 90;  // one history line
@@ -263,11 +263,12 @@ export function sanitizeValue(v, depth = 0) {
   return null;
 }
 
-export function sanitizeFacts(facts) {
+/** `max`: a smaller budget for slower models (the homelab), trimming the longest lists first. */
+export function sanitizeFacts(facts, max = MAX_FACTS) {
   const clean = sanitizeValue(facts && typeof facts === 'object' && !Array.isArray(facts) ? facts : {}) || {};
   // Too big: drop the longest lists' tails until it fits.
   let text = JSON.stringify(clean);
-  for (let i = 0; i < 40 && text.length > MAX_FACTS; i++) {
+  for (let i = 0; i < 40 && text.length > max; i++) {
     const lists = [];
     const walk = (o) => { for (const x of Object.values(o || {})) { if (Array.isArray(x)) lists.push(x); else if (x && typeof x === 'object') walk(x); } };
     walk(clean);
@@ -276,7 +277,7 @@ export function sanitizeFacts(facts) {
     longest.splice(Math.ceil(longest.length * 0.6));
     text = JSON.stringify(clean);
   }
-  return text.length > MAX_FACTS ? {} : clean;
+  return text.length > max ? {} : clean;
 }
 
 /** A photo the person attached: base64 only, a known image type, not too big. */
