@@ -184,6 +184,19 @@ describe('/api/ai with the homelab first', () => {
     expect(cloudPrompt).toContain('Merchant number 119');
   });
 
+  it('gives the homelab more room to finish than the cloud model', async () => {
+    globalThis.fetch = vi.fn(async () => ollamaStream(GOOD));
+    await call(SECRETS);
+    expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body).max_tokens).toBe(1800);
+  });
+
+  it('falls back to the cloud when the homelab answer is cut off', async () => {
+    globalThis.fetch = vi.fn(async () => ollamaStream(GOOD, { finish: 'length' }));
+    const r = await call(SECRETS);
+    expect(r.status).toBe(200);
+    expect(r.body.model).toMatch(/llama-3\.3/);
+  });
+
   it('runs CSV categorizing on the homelab too', async () => {
     globalThis.fetch = vi.fn(async () => ollamaStream({ results: [{ i: 0, category: 'Food' }] }));
     const r = await call(SECRETS, { action: 'categorize', items: [{ name: 'Trader Joes', type: 'expense' }] });

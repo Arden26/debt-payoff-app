@@ -34,6 +34,8 @@ export const LOCAL_TIMEOUT_MS = 100_000;
  * llama3.2:3b and ~60 s on llama3.1:8b (Dec 8 2026). The longest lists (recent entries) go first.
  */
 export const LOCAL_MAX_FACTS = 12000;
+/** Extra output allowance on the homelab over the cloud model's (chat: 1200 → 1800 tokens). */
+export const LOCAL_EXTRA_TOKENS = 600;
 export const localMaxFacts = (env) => num(env?.LOCAL_AI_MAX_FACTS, LOCAL_MAX_FACTS, 4000, 26000);
 
 const num = (v, fallback, min, max) => {
