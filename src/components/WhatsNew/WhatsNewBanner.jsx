@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
-import { BrandMark } from '../Layout/Brand.jsx';
+import { X, Sparkles, ChevronRight } from 'lucide-react';
 import { haptic } from '../../lib/native.js';
 import './whatsnew.css';
 
-const SHOW_FOR = 10_000; // a banner nobody touches slides away after this, like on iOS
+const SHOW_FOR = 10_000; // a banner nobody touches slides away after this
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /**
- * "What's new" as an iPhone notification banner: it slides down from the top, sits over the
- * header without covering the page, and goes away by itself.
+ * "What's new" as FinanceOS's own banner (Arden picked the pill, Dec 8 2026): a small capsule in
+ * the style's accent colour springs down from the top, and tapping it opens a card in the
+ * style's own surface, type and buttons. It never covers the page and goes away by itself.
  * - Tap it (or pull it down) to open the details in place; swipe it up to put it away.
  * - With a mouse: click to open, the × or Esc to put it away. Hovering keeps it up.
  * Rendered into <body> so no transformed ancestor can trap its position: fixed.
@@ -96,10 +96,11 @@ export function WhatsNewBanner({ fresh, onDone, onHistory }) {
     if (!g || !g.moved) return;
     swallowClick.current = true;
     const dy = e.clientY - g.y;
-    const speed = dy / Math.max(1, performance.now() - g.t); // px per ms
-    if (dy < -36 || speed < -0.45) { haptic(); dismiss('up'); return; }
+    const away = -dy; // upwards, back where it came from
+    const speed = away / Math.max(1, performance.now() - g.t); // px per ms
+    if (away > 36 || speed > 0.45) { haptic(); dismiss('up'); return; }
     setDrag(0);
-    if (!open && dy > 40) { haptic(); setOpen(true); }
+    if (!open && away < -40) { haptic(); setOpen(true); }
   };
   const onPointerCancel = () => { gesture.current = null; setDrag(0); setHeld(false); };
 
@@ -114,7 +115,7 @@ export function WhatsNewBanner({ fresh, onDone, onHistory }) {
     <>
       {open && <div className="wn-scrim" onClick={() => setOpen(false)} aria-hidden="true" />}
       <section
-        className={`wn wn-${phase}${open ? ' is-open' : ''}${more ? ' has-stack' : ''}`}
+        className={`wn wn-${phase}${open ? ' is-open' : ''}`}
         aria-label="What’s new"
         aria-live="polite"
         onMouseEnter={() => setHeld(true)}
@@ -139,15 +140,16 @@ export function WhatsNewBanner({ fresh, onDone, onHistory }) {
             aria-controls={bodyId}
             data-haptic
           >
-            <BrandMark className="wn-icon" />
+            <span className="wn-icon" aria-hidden="true"><Sparkles size={18} strokeWidth={2.2} /></span>
             <span className="wn-text">
               <span className="wn-meta">
-                <span className="wn-app">What’s new</span>
-                <span className="wn-time">{more ? `${fresh.length} updates` : 'now'}</span>
+                <span className="wn-app">New in FinanceOS</span>
+                {more > 0 && <span className="wn-time">{fresh.length} updates</span>}
               </span>
               <span className="wn-title">{first.title}</span>
               {!open && <span className="wn-sub">{first.items[0]}</span>}
             </span>
+            {!open && <ChevronRight className="wn-chev" size={18} aria-hidden="true" />}
           </button>
           <button type="button" className="wn-x" onClick={() => dismiss('up')} aria-label="Dismiss What’s new">
             <X size={14} strokeWidth={2.6} aria-hidden="true" />
@@ -169,9 +171,7 @@ export function WhatsNewBanner({ fresh, onDone, onHistory }) {
               <button type="button" className="is-main" onClick={() => dismiss('fade')} data-haptic>Got it</button>
             </div>
           )}
-          <span className="wn-grabber" aria-hidden="true" />
         </div>
-        {more > 0 && !open && <span className="wn-stack" aria-hidden="true" />}
       </section>
     </>,
     document.body
