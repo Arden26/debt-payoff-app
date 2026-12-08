@@ -233,3 +233,20 @@ describe('photos in the conversation', () => {
     expect(sanitizeTurns([{ role: 'user', content: 'x', images: [{ type: 'image/jpeg', data: 'A'.repeat(1_700_000) }] }])[0].images).toBeUndefined();
   });
 });
+
+describe('facts: bills that are behind (Dec 8 2026)', () => {
+  const rent = { id: 'r1', name: 'Transworld Schools', amount: 100, frequency: 'monthly', nextDate: '2026-06-01', category: 'Education', type: 'bill', isActive: true };
+  const base = { transactions: [], debts: [], recurringItems: [rent], savingsGoals: [], budgetCategories: [], settings: {} };
+
+  it('lists a bill unpaid since Jun 1 as 7 missed payments, 190 days behind', () => {
+    const facts = buildAssistantFacts(base, { today: '2026-12-08' });
+    expect(facts.behind).toEqual([{ name: 'Transworld Schools', missedPayments: 7, owed: 700, each: 100, since: '2026-06-01', daysBehind: 190 }]);
+  });
+
+  it('marks a catch-up debt with how far behind it started, and nothing is behind once it is a debt', () => {
+    const debt = { id: 'd1', name: 'Transworld Schools (missed payments)', balance: 700, minPayment: 100, fromRecurringId: 'r1', missedDates: ['2026-06-01', '2026-07-01'] };
+    const facts = buildAssistantFacts({ ...base, recurringItems: [{ ...rent, nextDate: '2027-01-01', catchUpDebtId: 'd1' }], debts: [debt] }, { today: '2026-12-08' });
+    expect(facts.behind).toEqual([]);
+    expect(facts.debt.debts[0].catchUpFor).toEqual({ missedPayments: 2, since: '2026-06-01', daysBehind: 190 });
+  });
+});

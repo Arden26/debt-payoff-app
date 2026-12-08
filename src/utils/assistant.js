@@ -15,6 +15,7 @@ import { getUpcomingReminders } from './reminders.js';
 import { countedIncome } from './incomeSource.js';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from './categoryConfig.js';
 import { toISODate, addDays, monthlyEquivalent } from './formatters.js';
+import { findMissedBills } from './missedBills.js';
 
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
 const r2 = (n) => Math.round(num(n) * 100) / 100;
@@ -40,6 +41,8 @@ const shortDate = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('en-U
  * A compact summary of your money for the assistant: totals, debts, bills, budgets and goals.
  * Names and amounts only: no notes, no account numbers, no sync code, no raw transaction list.
  */
+const daysSince = (fromIso, toIso) => Math.max(0, Math.round((new Date(`${toIso}T12:00:00`) - new Date(`${fromIso}T12:00:00`)) / 86400000));
+
 export function buildAssistantFacts(state, { today = new Date(), page } = {}) {
   const todayIso = iso(today);
   const day = new Date(`${todayIso}T12:00:00`);
@@ -130,6 +133,10 @@ export function buildAssistantFacts(state, { today = new Date(), page } = {}) {
           ...(num(d.creditLimit) > 0 ? { creditLimit: r0(d.creditLimit) } : {}),
           paidOff: out?.date ?? null,
           paidOffInMonths: out?.month ?? null,
+          // A catch-up debt made from a bill's missed payments (Recurring): how far behind it started.
+          ...(d.fromRecurringId && d.missedDates?.length ? {
+            catchUpFor: { missedPayments: d.missedDates.length, since: d.missedDates[0], daysBehind: daysSince(d.missedDates[0], todayIso) },
+          } : {}),
         };
       }),
     },
@@ -141,6 +148,17 @@ export function buildAssistantFacts(state, { today = new Date(), page } = {}) {
       next: r.nextDate || null,
       type: r.type,
       category: r.category,
+    })),
+    // Bills past due and not yet paid or added as a debt (the same list Recurring shows): these
+    // come before anything merely due soon.
+    behind: safely(() => findMissedBills(state, { today: todayIso }), []).slice(0, 10).map((m) => ({
+      name: m.name,
+      missedPayments: m.count,
+      owed: r2(m.owed),
+      each: r2(m.amount),
+      since: m.since,
+      daysBehind: daysSince(m.since, todayIso),
+      ...(m.paysDebt ? { paysDebt: (state.debts || []).find((d) => d.id === m.item.debtId)?.name ?? null } : {}),
     })),
     dueSoon: safely(() => getUpcomingReminders(state, { withinDays: 14 }), [])
       .filter((r) => r.kind !== 'savings')
