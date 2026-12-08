@@ -143,7 +143,7 @@ export function parseAmount(str) {
   if (!str && str !== 0) return null;
   // Remove currency symbols, spaces, commas, parentheses (accounting negatives)
   const neg = /^\(/.test(String(str).trim());
-  const cleaned = String(str).replace(/[^0-9.\-]/g, '');
+  const cleaned = String(str).replace(/[^0-9.-]/g, '');
   const val = parseFloat(cleaned);
   if (isNaN(val)) return null;
   return neg ? -Math.abs(val) : val;

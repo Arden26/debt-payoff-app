@@ -81,7 +81,7 @@ export function promoPlan(debt, today = new Date()) {
  * @param {Array<{id,name,balance,apr,minPayment}>} debts
  * @param {number} monthlyBudget  - Total dollars/month for ALL debt payments
  * @param {string} strategy       - STRATEGIES constant
- * @returns {SimResult|null}
+ * @returns {object|null} months, totals and per-debt schedule, or null when there are no debts
  */
 export function simulatePayoff(debts, monthlyBudget, strategy) {
   if (!debts || debts.length === 0) return null;

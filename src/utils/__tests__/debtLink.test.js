@@ -98,7 +98,7 @@ describe('stats and summaries', () => {
 });
 
 describe('app state: payments stay in sync with debts', () => {
-  const start = () => reducer(undefined ?? { transactions: [], debts: [{ ...card }], recurringItems: [], settings: {}, budgetCategories: [] }, { type: 'NOOP' });
+  const start = () => reducer({ transactions: [], debts: [{ ...card }], recurringItems: [], settings: {}, budgetCategories: [] }, { type: 'NOOP' });
 
   it('a Debt Payment added in Activity comes off the debt; editing and deleting it adjusts back', () => {
     let s = reducer(start(), { type: 'ADD_TRANSACTION', payload: pay({ id: undefined, debtId: 'c', amount: 100 }) });

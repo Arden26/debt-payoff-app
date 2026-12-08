@@ -1,14 +1,42 @@
-name: Deploy to Cloudflare Pages
+# Cloud CI: lint, typecheck and build, then deploy that build to Cloudflare Pages.
+#
+# Heavy checks (unit tests and the Playwright end-to-end suite) run on the dev machine with
+# `npm run verify` before every push (see CONTRIBUTING.md). Add the "run-e2e" label to a PR to
+# run them in the cloud too (e2e.yml). They don't run here.
+#
+# Why the build happens here: the Cloudflare Pages project "debt-payoff-app" is a Direct Upload
+# project (not connected to Git), so Cloudflare never builds it. This job is the only build.
+name: CI and deploy
 
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'assets/**'
+      - 'screenshots/**'
+      - 'LICENSE'
+      - '.vscode/**'
   pull_request:
     branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'assets/**'
+      - 'screenshots/**'
+      - 'LICENSE'
+      - '.vscode/**'
+
+# A newer push to the same branch or PR cancels the run still going for the older one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       deployments: write
@@ -27,29 +55,16 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit --no-fund
 
-      - name: Test
-        run: npm test
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
 
       - name: Build
         run: npm run build
-
-      # Real-browser checks of every page and the everyday flows, against the build above with
-      # a mocked /api (e2e/fixtures.js). A failure here stops the deploy.
-      - name: Install browser for end-to-end tests
-        run: npx playwright install --with-deps chromium
-
-      - name: End-to-end tests
-        run: npm run e2e
-
-      - name: Keep the end-to-end report
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-report
-          path: playwright-report
-          retention-days: 7
 
       # PR checkouts are a detached HEAD, so without an explicit branch wrangler files every
       # PR under "HEAD" and they all overwrite head.debt-payoff-app.pages.dev.

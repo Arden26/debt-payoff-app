@@ -16,15 +16,6 @@ const ALL_CATEGORIES = [
   ...INCOME_CATEGORIES.map((c) => c.name),
 ];
 
-const FIELD_LABELS = {
-  date: 'Date',
-  desc: 'Description / Name',
-  amount: 'Amount',
-  debit: 'Debit (money out)',
-  credit: 'Credit (money in)',
-  category: 'Category (optional)',
-};
-
 export function CSVImport({ onClose }) {
   const { state, dispatch } = useFinance();
   const { run: runAI, loading: aiLoading, error: aiError } = useAI();

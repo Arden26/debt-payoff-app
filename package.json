@@ -11,9 +11,12 @@
     "cf:kv:create": "npx wrangler kv:namespace create DEBT_PAYOFF_KV",
     "cf:kv:create-preview": "npx wrangler kv:namespace create DEBT_PAYOFF_KV --preview",
     "test": "vitest run",
+    "lint": "eslint .",
+    "typecheck": "node scripts/typecheck.mjs",
     "themes": "node scripts/build-themes.mjs",
     "icons": "node scripts/build-icons.mjs",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "verify": "npm run lint && npm run typecheck && npm test && npm run build && npm run e2e"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
@@ -36,11 +39,20 @@
     "tailwind-merge": "^3.5.0"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.63.0",
+    "@types/node": "^22.20.7",
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "^4.2.0",
     "autoprefixer": "^10.4.16",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
     "postcss": "^8.4.31",
     "tailwindcss": "^3.3.5",
+    "typescript": "^7.0.2",
     "vite": "^5.0.0",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^2.1.9",
