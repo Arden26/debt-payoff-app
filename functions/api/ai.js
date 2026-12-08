@@ -192,39 +192,41 @@ export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
     return json({ error: slot.reason }, 429);
   }
 
-  let result;
-  try {
-    result = await env.AI.run(model.id, {
-      messages: chat ? workersMessages(messages) : messages,
-      max_tokens: model.maxTokens,
-      temperature: action === 'coach' ? 0.4 : action === 'chat' ? 0.2 : 0,
-      response_format: { type: 'json_schema', json_schema: schema },
-    });
-  } catch (err) {
-    await settle(db, reserved, 0).catch(() => {});
-    if (chat) {
-      const backup = await tryHaiku(chat);
-      if (backup) return backup;
+  // Workers AI now and then errors or returns something that isn't the JSON we asked for (more
+  // likely deep into a conversation). Try once more before giving up, then the Haiku backup.
+  const call = () => env.AI.run(model.id, {
+    messages: chat ? workersMessages(messages) : messages,
+    max_tokens: model.maxTokens,
+    temperature: action === 'coach' ? 0.4 : action === 'chat' ? 0.2 : 0,
+    response_format: { type: 'json_schema', json_schema: schema },
+  });
+  const cost = (result) => (result?.usage?.prompt_tokens != null
+    ? neuronsFor(model, result.usage.prompt_tokens, result.usage.completion_tokens ?? model.maxTokens)
+    : reserved);
+  let actual = 0;
+  let output = null;
+  let lastError = null;
+  for (let attempt = 0; attempt < 2 && !output; attempt++) {
+    try {
+      const result = await call();
+      actual += cost(result);
+      output = finish(result?.response ?? result);
+    } catch (err) {
+      lastError = err;
+      if (/3040|capacity|429/i.test(String(err?.message))) break; // busy: a retry won't help
     }
-    const capacity = /3040|capacity|429/i.test(String(err?.message));
-    return json({ error: capacity ? 'busy' : 'ai_error' }, capacity ? 503 : 502);
   }
-
-  const usage = result?.usage;
-  const actual = usage?.prompt_tokens != null
-    ? neuronsFor(model, usage.prompt_tokens, usage.completion_tokens ?? model.maxTokens)
-    : reserved;
   const settling = settle(db, reserved, actual).catch(() => {});
   if (Math.random() < 0.05) waitUntil?.(prune(db).catch(() => {}));
   waitUntil?.(settling);
 
-  const output = finish(result?.response ?? result);
   if (!output) {
     if (chat) {
       const backup = await tryHaiku(chat);
       if (backup) return backup;
     }
-    return json({ error: 'ai_error' }, 502);
+    const capacity = lastError && /3040|capacity|429/i.test(String(lastError?.message));
+    return json({ error: capacity ? 'busy' : 'ai_error' }, capacity ? 503 : 502);
   }
 
   if (action === 'chat') return json({ chat: output, model: model.id });
