@@ -8,6 +8,8 @@ import { detectRecurring } from '../../utils/insights.js';
 import { PageHeader, StatTile } from '../ui/layout.jsx';
 import { RowActions, SwipeRow } from '../ux/RowActions.jsx';
 import { useUndo } from '../../hooks/useUndo.js';
+import { MissedBills, PayBackSheet } from './MissedBills.jsx';
+import { behindOn } from '../../utils/missedBills.js';
 
 export function SubscriptionsView() {
   const { state, dispatch } = useFinance();
@@ -16,6 +18,7 @@ export function SubscriptionsView() {
   const [editing, setEditing] = useState(null);
   const [typeFilter, setTypeFilter] = useState('all');
   const [justPaid, setJustPaid] = useState({}); // tracks brief ✓ flash per item
+  const [payingBack, setPayingBack] = useState(null); // { debt, billName }
 
   function handlePay(item) {
     if (justPaid[item.id]) return; // a quick second tap would record the payment twice
@@ -70,6 +73,8 @@ export function SubscriptionsView() {
         <StatTile label="Difference" value={fmt.currency(monthlyIn - monthlyOut)} sub="a month" tone={monthlyIn - monthlyOut >= 0 ? 'income' : 'destructive'} colorValue />
       </div>
 
+      <MissedBills />
+
       <DetectedRecurring />
 
       {/* Filter tabs */}
@@ -112,6 +117,8 @@ export function SubscriptionsView() {
                   {items.sort((a, b) => a.nextDate.localeCompare(b.nextDate)).map((item) => {
                     const days = daysUntil(item.nextDate);
                     const urgent = days <= 3 && type !== 'income';
+                    // Missed payments added as a debt: what's left to pay back, read from that debt.
+                    const behind = type !== 'income' ? behindOn(state, item) : null;
                     return (
                       <SwipeRow key={item.id} onEdit={() => setEditing(item)} onDelete={() => remove({ type: 'DELETE_RECURRING', id: item.id }, `${item.name} deleted`)}>
                       <div className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50/60 group transition-colors">
@@ -143,6 +150,18 @@ export function SubscriptionsView() {
                             {FREQ_LABELS[item.frequency]} ·{' '}
                             {type === 'income' ? `Next: ${fmt.dateShort(item.nextDate)}` : days < 0 ? 'Overdue' : days === 0 ? 'Due today' : `Due in ${days}d`}
                           </div>
+                          {behind && (
+                            <div className="flex flex-wrap items-center gap-x-2 text-xs mt-0.5">
+                              <span className="text-attention font-medium">{fmt.currency(behind.owed)} behind</span>
+                              <button
+                                onClick={() => setPayingBack({ debt: behind.debt, billName: item.name })}
+                                className="text-primary font-medium underline-offset-2 hover:underline"
+                                aria-label={`Pay back ${item.name}`}
+                              >
+                                Pay back
+                              </button>
+                            </div>
+                          )}
                         </div>
                         <div className="text-right">
                           <div className={`text-sm font-semibold ${type === 'income' ? 'text-emerald-600' : 'text-slate-700'}`}>
@@ -161,6 +180,8 @@ export function SubscriptionsView() {
           })}
         </div>
       )}
+
+      {payingBack && <PayBackSheet {...payingBack} onClose={() => setPayingBack(null)} />}
 
       {(showForm || editing) && (
         <Modal title={editing ? 'Edit Recurring Item' : 'Add Recurring Item'} onClose={() => { setShowForm(false); setEditing(null); }}>
