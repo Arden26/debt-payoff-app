@@ -75,6 +75,13 @@ export function Assistant({ page }) {
 function AssistantSheet({ page, onClose }) {
   const { state, dispatch } = useFinance();
   const { run, loading, error, clearError } = useAI();
+  // Answers from the homelab can take 15-30 s: say so, so a long wait doesn't look stuck.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!loading) { setSlow(false); return undefined; }
+    const t = setTimeout(() => setSlow(true), 12000);
+    return () => clearTimeout(t);
+  }, [loading]);
   const [messages, setMessages] = useState(kept);
   const [text, setText] = useState('');
   const [photos, setPhotos] = useState([]); // waiting to be sent: { id, type, data, url }
@@ -258,7 +265,7 @@ function AssistantSheet({ page, onClose }) {
                 </div>
               )
           ))}
-          {loading && <div className="as-msg is-bot as-typing" aria-label="Thinking"><i /><i /><i /></div>}
+          {loading && <div className="as-msg is-bot as-typing" aria-label="Thinking"><i /><i /><i />{slow && <span className="as-slow">Still thinking…</span>}</div>}
           {errText && <div className="as-msg is-bot as-error" role="alert">{errText}</div>}
         </div>
 

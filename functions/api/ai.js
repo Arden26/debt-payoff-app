@@ -111,7 +111,11 @@ const workersMessages = (messages) => messages.map((m) => (m.images?.length ? {
   ],
 } : { role: m.role, content: m.content }));
 
+/** The app waits 150 s for an answer; don't start a second cloud try after this much time. */
+export const RETRY_CUTOFF_MS = 95_000;
+
 export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
+  const started = Date.now();
   if (!env.AI || !env.USAGE_DB) return json({ error: 'not_configured' }, 503);
 
   const text = await request.text();
@@ -210,7 +214,7 @@ export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
   let actual = 0;
   let output = null;
   let lastError = null;
-  for (let attempt = 0; attempt < 2 && !output; attempt++) {
+  for (let attempt = 0; attempt < 2 && !output && (attempt === 0 || Date.now() - started < RETRY_CUTOFF_MS); attempt++) {
     try {
       const result = await call();
       actual += cost(result);
