@@ -9,6 +9,8 @@ const MESSAGES = {
   busy: 'The AI is busy right now. Try again in a minute.',
   offline: 'You’re offline. AI features need a connection.',
   not_allowed: 'The assistant isn’t turned on for your account.',
+  homelab_offline: 'Your homelab AI isn’t answering right now. Check that it’s on, then try again.',
+  photos_need_cloud: 'Photos need a cloud AI, and this app is set to use only your homelab.',
   chat_limit: 'You’ve asked the assistant a lot today. It’s back tomorrow; the quick questions still work.',
 };
 
@@ -31,7 +33,8 @@ export function useAI() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action, ...payload }),
-        signal: AbortSignal.timeout(action === 'chat' ? 75000 : 45000),
+        // Long enough for the homelab (up to ~100 s on its CPU) plus a cloud fallback after it.
+        signal: AbortSignal.timeout(150000),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) { setError(body.error || 'ai_error'); return null; }

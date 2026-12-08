@@ -104,6 +104,11 @@ export async function reserve(db, scope, neurons, { day = utcDay(), budget = APP
   return { ok: true, remaining: Math.max(0, budget - global.neurons) };
 }
 
+/** Give back one call counted by reserve() (a call that never reached any model). */
+export async function unreserveCall(db, scope, { day = utcDay() } = {}) {
+  await db.prepare(`UPDATE ai_usage SET calls = calls - 1 WHERE day = ?1 AND scope = ?2`).bind(day, scope).run();
+}
+
 /** Replace a reservation with what the call really cost (or refund it entirely with actual = 0). */
 export async function settle(db, reserved, actual, { day = utcDay() } = {}) {
   const delta = actual - reserved;

@@ -291,3 +291,35 @@ for (const style of STYLES) {
     expect(errors).toEqual([]);
   });
 }
+
+test('a missed bill becomes a debt, and paying it back from Recurring lowers that debt', async ({ page, errors }) => {
+  const { saves } = await openApp(page, { route: 'subscriptions' });
+  const card = page.getByTestId('missed-bills');
+  await expect(card).toContainText('Rent');
+  await expect(card).toContainText('1 payment of $1,200 (monthly)');
+  await card.getByRole('button', { name: 'Add as debt' }).click();
+  await waitForSave(saves, (s) => s.debts.some((d) => d.fromRecurringId === 'rec-rent' && d.balance === 1200 && d.apr === 0)
+    && s.recurringItems.find((r) => r.id === 'rec-rent').nextDate === '2027-01-01');
+  await expect(card).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Pay back Rent' }).click();
+  const amount = page.getByLabel('Amount');
+  await amount.fill('200');
+  await page.getByRole('button', { name: 'Pay $200' }).click();
+  await waitForSave(saves, (s) => s.debts.some((d) => d.fromRecurringId === 'rec-rent' && d.balance === 1000)
+    && s.transactions.some((t) => t.category === 'Debt Payment' && t.amount === 200 && t.debtId));
+  await expect(page.getByText('$1,000 behind')).toBeVisible();
+
+  await page.goto('/#/debt');
+  await expect(page.getByText('Rent (missed payments)').first()).toBeVisible();
+  await expect(page.getByText('Missed Rent payments').first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('a missed bill you did pay is logged for its due date', async ({ page, errors }) => {
+  const { saves } = await openApp(page, { route: 'subscriptions' });
+  await page.getByTestId('missed-bills').getByRole('button', { name: 'I paid it' }).click();
+  await waitForSave(saves, (s) => s.transactions.some((t) => t.recurringId === 'rec-rent' && t.date === '2026-12-01')
+    && !s.debts.some((d) => d.fromRecurringId));
+  expect(errors).toEqual([]);
+});

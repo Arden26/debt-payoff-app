@@ -86,6 +86,11 @@ export function DebtList({ debts, onEdit, onDelete, onPay }) {
                   : <span className="text-xs text-red-500 font-medium flex-shrink-0">{aprLabel(debt)}</span>
                 }
               </div>
+              {debt.fromRecurringId && (
+                <div className="text-xs text-slate-400 truncate">
+                  Missed {state.recurringItems.find((r) => r.id === debt.fromRecurringId)?.name ?? 'bill'} payments · no interest
+                </div>
+              )}
 
               {/* Progress bar — paid vs original */}
               <div className="mt-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
