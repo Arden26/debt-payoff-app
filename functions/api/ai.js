@@ -24,7 +24,7 @@ import {
   sanitizeFacts, sanitizeTurns, turnsHaveImages, chatMessages, validateChat, CHAT_SCHEMA,
 } from '../../server/aiPrompts.js';
 import { runHaikuChat, HAIKU_MODEL, HAIKU_DAILY_CHATS } from '../../server/claudeChat.js';
-import { runLocal, localFirst, localOnly } from '../../server/localAI.js';
+import { runLocal, localFirst, localOnly, localMaxFacts } from '../../server/localAI.js';
 import { aiAllowed } from '../../server/usage.js';
 
 const MAX_BODY = 6 * 1024 * 1024; // photos; every field is cut down to size again below
@@ -76,7 +76,7 @@ async function tryLocal({ env, db, sessionId, action, chat, model, messages, sch
   let output = null;
   let used = null;
   try {
-    const result = await runLocal(env, messages, schema, {
+    const result = await runLocal(env, chat?.localMessages ?? messages, schema, {
       temperature: action === 'coach' ? 0.4 : action === 'chat' ? 0.2 : 0,
       maxTokens: model.maxTokens,
     });
@@ -151,6 +151,8 @@ export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
     schema = CHAT_SCHEMA;
     finish = (raw) => validateChat(raw);
     chat = { env, db: env.USAGE_DB, sessionId, messages, finish, photos, triedHaiku: false };
+    // The homelab reads a shorter version of the facts: prompt length is most of its wait.
+    if (localFirst(env) && !photos) chat.localMessages = chatMessages(sanitizeFacts(body.facts, localMaxFacts(env)), turns);
   } else {
     return json({ error: 'bad_action' }, 400);
   }

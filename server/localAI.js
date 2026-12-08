@@ -20,6 +20,7 @@
  * Optional:
  *   LOCAL_AI_MODEL          Ollama model name (default "financeos": a Modelfile over llama3.1:8b with num_ctx 12288)
  *   LOCAL_AI_FALLBACK       "workers" (default) or "none"
+ *   LOCAL_AI_MAX_FACTS      assistant facts budget in characters, default 12000 (4000-26000)
  *   LOCAL_AI_TIMEOUT_MS     per call, default 100000 (Cloudflare's proxy gives up at ~100 s)
  *
  * Nothing from the request is logged or stored here.
@@ -27,6 +28,13 @@
 
 export const LOCAL_DEFAULT_MODEL = 'financeos';
 export const LOCAL_TIMEOUT_MS = 100_000;
+/**
+ * The assistant's facts are cut to this many characters for the homelab (cloud: 26,000). Reading
+ * the prompt is most of the wait on its GPU: ~9,750 tokens took ~30 s to the first word on
+ * llama3.2:3b and ~60 s on llama3.1:8b (Dec 8 2026). The longest lists (recent entries) go first.
+ */
+export const LOCAL_MAX_FACTS = 12000;
+export const localMaxFacts = (env) => num(env?.LOCAL_AI_MAX_FACTS, LOCAL_MAX_FACTS, 4000, 26000);
 
 const num = (v, fallback, min, max) => {
   const n = Number(v);

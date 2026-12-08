@@ -170,6 +170,20 @@ describe('/api/ai with the homelab first', () => {
     expect(strict.body.error).toBe('photos_need_cloud');
   });
 
+  it('sends the homelab a shorter version of the facts, and the cloud fallback the full one', async () => {
+    const recent = Array.from({ length: 120 }, (_, i) => `2026-11-${String(1 + (i % 28)).padStart(2, '0')} -${i}.00 Merchant number ${i} [Food]`);
+    const big = { action: 'chat', facts: { today: '2026-12-08', behind: [{ name: 'Transworld Schools', daysBehind: 190 }], history: { recent } }, messages: [{ role: 'user', content: 'What should I pay?' }] };
+    let localPrompt = '';
+    globalThis.fetch = vi.fn(async (url, init) => { localPrompt = JSON.parse(init.body).messages[0].content; return new Response('', { status: 503 }); });
+    let cloudPrompt = '';
+    aiRun = vi.fn(async (id, input) => { cloudPrompt = input.messages[0].content; return { response: GOOD }; });
+    const r = await call({ ...SECRETS, LOCAL_AI_MAX_FACTS: '4000' }, big);
+    expect(r.status).toBe(200);
+    expect(localPrompt).toContain('Transworld Schools');
+    expect(localPrompt.length).toBeLessThan(cloudPrompt.length - 2000);
+    expect(cloudPrompt).toContain('Merchant number 119');
+  });
+
   it('runs CSV categorizing on the homelab too', async () => {
     globalThis.fetch = vi.fn(async () => ollamaStream({ results: [{ i: 0, category: 'Food' }] }));
     const r = await call(SECRETS, { action: 'categorize', items: [{ name: 'Trader Joes', type: 'expense' }] });
