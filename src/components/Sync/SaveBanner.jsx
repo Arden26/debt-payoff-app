@@ -8,7 +8,7 @@ import { useFinance } from '../../context/FinanceContext.jsx';
  */
 export function SaveBanner() {
   const { unsaved, dbStatus, synced, retrySave } = useFinance();
-  const failing = synced && unsaved && (dbStatus === 'offline' || dbStatus === 'too_large');
+  const failing = synced && unsaved && (dbStatus === 'offline' || dbStatus === 'server_error' || dbStatus === 'too_large');
   const [show, setShow] = useState(false);
 
   useEffect(() => {
@@ -27,7 +27,9 @@ export function SaveBanner() {
         <p className="text-muted-foreground">
           {tooLarge
             ? 'Your data is over the 4 MB the cloud accepts. Your changes are kept on this device. Export a backup from Settings → Backup & sync to be safe.'
-            : 'They’re kept on this device and will be saved when the connection comes back. Your other devices won’t see them until then.'}
+            : dbStatus === 'server_error'
+              ? 'They’re kept on this device. The FinanceOS server isn’t responding right now, so we’ll keep trying. Your other devices won’t see them until then.'
+              : 'They’re kept on this device and will be saved when the connection comes back. Your other devices won’t see them until then.'}
         </p>
       </div>
       {!tooLarge && (

@@ -19,6 +19,7 @@ import { track } from './lib/usage.js';
 import { BankProvider } from './hooks/useBank.jsx';
 import { UndoToast } from './components/ux/UndoToast.jsx';
 import { SaveBanner } from './components/Sync/SaveBanner.jsx';
+import { syncMessage } from './utils/syncStatus.js';
 import { PaycheckPrompt, offerSplit } from './components/Split/Paycheck.jsx';
 import { WhatsNewOnUpdate } from './components/WhatsNew/WhatsNew.jsx';
 import { AuthProvider, useAuth } from './hooks/useAuth.jsx';
@@ -185,10 +186,8 @@ function AppShell() {
   useEffect(() => {
     const was = lastSync.current;
     lastSync.current = dbStatus;
-    if (dbStatus === was) return;
-    if (dbStatus === 'offline') showUndo('Offline. Changes are kept on this device until you’re back.', null, 5000);
-    else if (dbStatus === 'too_large') showUndo('Not saved: your data is too big to sync.', null, 8000);
-    else if (dbStatus === 'connected' && (was === 'offline' || was === 'too_large')) showUndo('Back online and saved.', null, 3000);
+    const msg = syncMessage(dbStatus, was);
+    if (msg) showUndo(msg, null, dbStatus === 'connected' ? 3000 : dbStatus === 'too_large' ? 8000 : 5000);
   }, [dbStatus]);
 
   // The admin panel is only for the owner (the server checks too); anyone else lands on Settings.

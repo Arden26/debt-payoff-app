@@ -89,6 +89,7 @@ html[data-theme='envelope'] body { background: var(--st-bg); }
 .ev-sync[data-status='connected'] { border: 0; background: var(--ev-green); }
 .ev-sync[data-status='connecting'] { border: 0; background: var(--ev-sun); animation: ev-blink 1.2s ease-in-out infinite; }
 .ev-sync[data-status='too_large'] { border: 0; background: var(--ev-red); }
+.ev-sync[data-status='server_error'] { border: 0; background: var(--ev-sun); }
 @keyframes ev-blink { 50% { opacity: .3; } }
 .au .ev-icon-btn, .au .ev-head .ev-more-btn { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 13px; color: var(--ev-muted); transition: background .2s, color .2s; }
 .au .ev-icon-btn:hover, .au .ev-head .ev-more-btn:hover, .au .ev-head .ev-more-btn.is-on { background: var(--ev-well); color: var(--st-fg); }

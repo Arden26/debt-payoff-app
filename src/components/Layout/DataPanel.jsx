@@ -12,6 +12,7 @@ export function SyncBadge({ status, compact = false }) {
     connected:  { dot: 'bg-income', text: 'Synced' },
     connecting: { dot: 'bg-attention animate-breathe', text: 'Syncing' },
     too_large:  { dot: 'bg-expense', text: 'Not saved' },
+    server_error: { dot: 'bg-attention', text: 'Server unavailable' },
   };
   const { dot, text } = map[status] ?? { dot: 'border border-muted-foreground/60', text: 'Offline' };
   return (

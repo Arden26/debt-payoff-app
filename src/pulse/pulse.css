@@ -113,6 +113,7 @@ html[data-theme='pulse'] body { background: var(--st-bg); }
 .ps-sync[data-status='connected'] { border: 0; background: var(--ps-good); }
 .ps-sync[data-status='connecting'] { border: 0; background: var(--ps-warn); animation: ps-blink 1.2s ease-in-out infinite; }
 .ps-sync[data-status='too_large'] { border: 0; background: var(--ps-bad); }
+.ps-sync[data-status='server_error'] { border: 0; background: var(--ps-warn); }
 @keyframes ps-blink { 50% { opacity: .3; } }
 .au .ps-icon-btn { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 999px; color: var(--ps-muted); background: var(--ps-card); box-shadow: var(--ps-shadow); margin-left: 6px; transition: color .2s, transform .15s; }
 .au .ps-icon-btn:hover, .au .ps-icon-btn.is-on { color: var(--ps-accent-ink); }

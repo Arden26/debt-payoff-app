@@ -31,7 +31,7 @@ const MORE = [
   { id: 'checkin', label: 'Weekly check-in', short: 'Check-in', desc: 'Five minutes: review, confirm, progress', Icon: CalendarCheck },
   { id: 'settings', label: 'Settings', desc: 'Look, reminders, bank, backup', Icon: Settings2 },
 ];
-const SYNC = { connected: 'Synced', connecting: 'Syncing', too_large: 'Not saved' };
+const SYNC = { connected: 'Synced', connecting: 'Syncing', too_large: 'Not saved', server_error: 'Server unavailable' };
 
 export function AuraShell({ page, onNavigate, onAdd, tone = 'ok', children }) {
   const { resolved, toggle } = useTheme();
