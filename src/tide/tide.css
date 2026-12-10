@@ -108,6 +108,7 @@ html[data-theme='tide'] body { background: var(--st-bg); }
 .td-sync[data-status='connected'] { border: 0; background: var(--td-tide); }
 .td-sync[data-status='connecting'] { border: 0; background: var(--td-amber); animation: td-blink 1.2s ease-in-out infinite; }
 .td-sync[data-status='too_large'] { border: 0; background: var(--td-warm); }
+.td-sync[data-status='server_error'] { border: 0; background: var(--td-amber); }
 @keyframes td-blink { 50% { opacity: .3; } }
 .au .td-icon-btn { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 999px; color: var(--td-muted); transition: background .2s, color .2s; }
 .au .td-icon-btn:hover, .au .td-icon-btn.is-on { background: var(--td-well); color: var(--st-fg); }

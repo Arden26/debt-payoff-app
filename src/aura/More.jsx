@@ -20,7 +20,7 @@ export const MORE = [
   { id: 'checkin', label: 'Weekly check-in', short: 'Check-in', desc: 'Five minutes: review, confirm, progress', Icon: CalendarCheck },
   { id: 'settings', label: 'Settings', short: 'Settings', desc: 'Look, reminders, bank, backup', Icon: Settings2 },
 ];
-export const SYNC = { connected: 'Synced', connecting: 'Syncing', too_large: 'Not saved' };
+export const SYNC = { connected: 'Synced', connecting: 'Syncing', too_large: 'Not saved', server_error: 'Server unavailable' };
 
 /** A bottom sheet listing the pages that don't fit in the tab bar. Styled by the --ad-* variables. */
 export function MoreSheet({ page, onGo, onClose }) {

@@ -13,6 +13,7 @@ import { mergeStates } from '../utils/syncMerge.js';
 import { recordDebtHistory, syncDebtPlan, makeDebtPlan } from '../utils/debtProgress.js';
 import { recurringPaymentTxn, settleMissedBill } from '../utils/missedBills.js';
 import { applyPayment, reversePayment, linkExistingPayments, unlinkDebt, matchDebt, isDebtPayment } from '../utils/debtLink.js';
+import { RETRY_STATUSES, RETRY_EVERY_MS } from '../utils/syncStatus.js';
 
 // ─── Initial State ────────────────────────────────────────────────────────────
 
@@ -689,6 +690,17 @@ export function FinanceProvider({ children }) {
     saveTimer.current = setTimeout(() => pushRemote(), 400);
   }, [state, ready, synced]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A save that failed (no connection, or the server is down) is retried on its own: every
+  // RETRY_EVERY_MS while changes are waiting, and as soon as the device is back online.
+  const waiting = Boolean(state.updatedAt) && state.updatedAt !== savedAt;
+  useEffect(() => {
+    if (!synced || !waiting || !RETRY_STATUSES.includes(dbStatus)) return undefined;
+    const retry = () => pushRemote();
+    const t = setInterval(retry, RETRY_EVERY_MS);
+    window.addEventListener('online', retry);
+    return () => { clearInterval(t); window.removeEventListener('online', retry); };
+  }, [synced, waiting, dbStatus, pushRemote]);
+
   // Installed PWAs are often closed or backgrounded within the debounce window — flush then.
   useEffect(() => {
     const flush = () => {
@@ -794,7 +806,7 @@ export function FinanceProvider({ children }) {
       exportData, exportTransactionsCSV, importData, resetAll, replaceAll, retrySave,
       dbStatus, sessionId, synced,
       // True while this device has changes the cloud doesn't have yet.
-      unsaved: Boolean(state.updatedAt) && state.updatedAt !== savedAt,
+      unsaved: waiting,
     }}>
       {children}
     </FinanceContext.Provider>

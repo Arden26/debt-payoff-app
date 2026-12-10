@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef } from 'react';
+import { failureStatus } from '../utils/syncStatus.js';
 
 const LS_DATA_KEY  = 'financeos_v1';
 const LS_OWNER_KEY = 'financeos_cache_owner'; // which account's data the local cache holds
@@ -50,7 +51,7 @@ export function useStorage(sessionId, onUnauthorized) {
       setDbStatus('connected');
       return { ok: true, data: data ?? null };
     } catch {
-      setDbStatus('offline');
+      setDbStatus(failureStatus()); // 'offline' only when the device has no connection
       return { ok: false, data: null };
     }
   }, [onUnauthorized]);
@@ -66,6 +67,7 @@ export function useStorage(sessionId, onUnauthorized) {
    * Send one save. `baseAt` is the updatedAt of the cloud copy this device last saw (see
    * functions/api/save.js). Resolves to { ok, conflict?, data?, error? }; never throws.
    * error: 'offline' (couldn't reach the server), 'too_large', 'auth' or 'server'.
+   * The status shown is 'offline' only when the device has no connection, else 'server_error'.
    */
   const saveRemote = useCallback(async (data, baseAt, { keepalive = false, backupFirst = false } = {}) => {
     const seq = ++saveSeq.current;
@@ -86,11 +88,11 @@ export function useStorage(sessionId, onUnauthorized) {
         return { ok: false, conflict: true, data: json.data ?? null };
       }
       if (res.status === 413) { mark('too_large'); return { ok: false, error: 'too_large' }; }
-      if (!res.ok) { mark('offline'); return { ok: false, error: 'server' }; }
+      if (!res.ok) { mark('server_error'); return { ok: false, error: 'server' }; }
       mark('connected');
       return { ok: true };
     } catch {
-      mark('offline');
+      mark(failureStatus());
       return { ok: false, error: 'offline' };
     }
   }, [onUnauthorized]);
