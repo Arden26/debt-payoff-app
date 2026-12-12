@@ -1,3 +1,4 @@
+import { DebtPayments } from '../components/ux/DebtPayments.jsx';
 import { useMemo, useState } from 'react';
 import { useSwipeToClose, usePageLock } from '../lib/native.js';
 import { Plus, ChevronDown, ChevronLeft, ChevronRight, Check } from 'lucide-react';
@@ -51,6 +52,7 @@ export function Today({ model, go, onAdd }) {
           </button>
         )}
 
+        <DebtPayments model={model} go={go} className="ux-pay-envelope" />
         <SetupCard go={go} onAdd={onAdd} />
 
         <section className="ev-sec ev-sec-up">

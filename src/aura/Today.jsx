@@ -3,6 +3,7 @@ import { Money, hueOf, pctText, useMounted } from './common.jsx';
 import { money, compact } from './model.js';
 import { DebtHealthCard } from '../components/Split/IncomePlan.jsx';
 import { SafeStrip } from '../components/ux/SafeStrip.jsx';
+import { DebtPayments } from '../components/ux/DebtPayments.jsx';
 import { SetupCard } from '../components/ux/SetupCard.jsx';
 
 /** Today in Aura: the month in one lit number, the month as a line of days, what's next. */
@@ -99,6 +100,7 @@ export function Today({ model, go, onAdd }) {
         <Money value={status === 'over' ? -model.left : model.left} />
       </Hero>
       <SafeStrip model={model} go={go} className="ux-safe-aura" />
+      <DebtPayments model={model} go={go} className="ux-pay-aura" />
       <div className="au-grid au-grid-one"><SetupCard go={go} onAdd={onAdd} /></div>
 
       <div className="au-grid">

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { perMonthFrom, FREQ_TEXT } from '../utils/debtSchedule.js';
 
 const DEFAULT_VALUES = {
   name: '',
@@ -10,6 +11,9 @@ const DEFAULT_VALUES = {
   promoEnd: '',
   kind: '',
   creditLimit: '',
+  payFrequency: 'monthly',
+  payAmount: '',
+  nextDue: '',
 };
 
 // Suggested debt types for quick fill
@@ -22,7 +26,8 @@ const DEBT_PRESETS = [
 ];
 
 export function DebtForm({ initialValues, onSave, onCancel, isEditing = false }) {
-  const [values, setValues] = useState({ ...DEFAULT_VALUES, ...(initialValues ?? {}), kind: initialValues?.kind ?? '', creditLimit: initialValues?.creditLimit ?? '', promoApr: initialValues?.promoApr ?? '', promoEnd: initialValues?.promoEnd ?? '' });
+  const [values, setValues] = useState({ ...DEFAULT_VALUES, ...(initialValues ?? {}), kind: initialValues?.kind ?? '', creditLimit: initialValues?.creditLimit ?? '', promoApr: initialValues?.promoApr ?? '', promoEnd: initialValues?.promoEnd ?? '', payFrequency: initialValues?.payFrequency || 'monthly', payAmount: initialValues?.payAmount ?? '', nextDue: initialValues?.nextDue ?? '' });
+  const monthly = !values.payFrequency || values.payFrequency === 'monthly';
   const [promo, setPromo] = useState(Boolean(initialValues?.promoEnd));
   const [errors, setErrors] = useState({});
 
@@ -36,8 +41,14 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false })
     if (isNaN(bal) || bal <= 0) errs.balance = 'Enter a positive balance';
     const apr = parseFloat(values.apr);
     if (isNaN(apr) || apr < 0 || apr > 100) errs.apr = '0–100%';
-    const min = parseFloat(values.minPayment);
-    if (isNaN(min) || min <= 0) errs.minPayment = 'Enter minimum payment';
+    if (monthly) {
+      const min = parseFloat(values.minPayment);
+      if (isNaN(min) || min <= 0) errs.minPayment = 'Enter minimum payment';
+    } else {
+      const each = parseFloat(values.payAmount);
+      if (isNaN(each) || each <= 0) errs.payAmount = 'Enter the payment';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(values.nextDue || '')) errs.nextDue = 'Pick the next payment date';
+    }
     if (values.dueDay !== '' && values.dueDay != null) {
       const day = parseInt(values.dueDay, 10);
       if (isNaN(day) || day < 1 || day > 31) errs.dueDay = '1–31';
@@ -65,8 +76,13 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false })
       ...values,
       balance: parseFloat(values.balance),
       apr: parseFloat(values.apr),
-      minPayment: parseFloat(values.minPayment),
-      dueDay: values.dueDay !== '' && values.dueDay != null ? parseInt(values.dueDay, 10) : null,
+      // minPayment stays monthly for the payoff math; a weekly or yearly debt also keeps what it
+      // pays each time and when (utils/debtSchedule.js).
+      minPayment: monthly ? parseFloat(values.minPayment) : perMonthFrom(parseFloat(values.payAmount), values.payFrequency),
+      dueDay: monthly && values.dueDay !== '' && values.dueDay != null ? parseInt(values.dueDay, 10) : null,
+      payFrequency: monthly ? null : values.payFrequency,
+      payAmount: monthly ? null : parseFloat(values.payAmount),
+      nextDue: monthly ? null : values.nextDue,
       // A promo rate (e.g. 0% for 18 months) is used until promoEnd, then the APR above.
       promoApr: promo ? (values.promoApr === '' ? 0 : parseFloat(values.promoApr)) : null,
       promoEnd: promo ? values.promoEnd : null,
@@ -221,47 +237,95 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false })
           </>
         )}
 
-        {/* Min Payment */}
+        {/* How often it's paid */}
         <div className="col-span-2">
-          <label className="label" htmlFor="debt-minimum-monthly-payment">Minimum Monthly Payment ($)</label>
-          <input id="debt-minimum-monthly-payment"
-            className={`input ${errors.minPayment ? 'border-red-400' : ''}`}
-            type="number"
-            inputMode="decimal"
-            min="0"
-            step="0.01"
-            placeholder="50"
-            value={values.minPayment}
-            onChange={set('minPayment')}
-          />
-          {errors.minPayment && (
-            <p className="text-xs text-red-500 mt-0.5">{errors.minPayment}</p>
-          )}
-          {values.balance && values.apr && !values.minPayment && (
-            <p className="text-xs text-slate-400 mt-0.5">
-              Tip: typical minimum is ~2% of balance
-            </p>
-          )}
+          <label className="label" htmlFor="debt-pay-frequency">Paid how often</label>
+          <select id="debt-pay-frequency" className="input" value={values.payFrequency || 'monthly'} onChange={set('payFrequency')}>
+            <option value="monthly">Monthly</option>
+            <option value="weekly">Weekly</option>
+            <option value="biweekly">Every 2 weeks</option>
+            <option value="quarterly">Every 3 months</option>
+            <option value="yearly">Yearly</option>
+          </select>
         </div>
 
-        {/* Due day (optional) — lets this debt get a payment reminder like bills do */}
-        <div className="col-span-2">
-          <label className="label" htmlFor="debt-payment-due-day-optional">Payment Due Day (optional)</label>
-          <input id="debt-payment-due-day-optional"
-            className={`input ${errors.dueDay ? 'border-red-400' : ''}`}
-            type="number"
-            inputMode="numeric"
-            min="1"
-            max="31"
-            placeholder="e.g. 15"
-            value={values.dueDay}
-            onChange={set('dueDay')}
-          />
-          {errors.dueDay && <p className="text-xs text-red-500 mt-0.5">{errors.dueDay}</p>}
-          <p className="text-xs text-slate-400 mt-0.5">
-            Day of the month this payment is due — enables a reminder before it's due.
-          </p>
-        </div>
+        {!monthly && (
+          <>
+            <div>
+              <label className="label" htmlFor="debt-pay-amount">Payment {FREQ_TEXT[values.payFrequency]} ($)</label>
+              <input id="debt-pay-amount"
+                className={`input ${errors.payAmount ? 'border-red-400' : ''}`}
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.01"
+                placeholder="25"
+                value={values.payAmount}
+                onChange={set('payAmount')}
+              />
+              {errors.payAmount && <p className="text-xs text-red-500 mt-0.5">{errors.payAmount}</p>}
+            </div>
+            <div>
+              <label className="label" htmlFor="debt-next-due">Next payment</label>
+              <input id="debt-next-due"
+                className={`input ${errors.nextDue ? 'border-red-400' : ''}`}
+                type="date"
+                value={values.nextDue || ''}
+                onChange={set('nextDue')}
+              />
+              {errors.nextDue && <p className="text-xs text-red-500 mt-0.5">{errors.nextDue}</p>}
+            </div>
+            <p className="col-span-2 text-xs text-slate-400 -mt-1">
+              {parseFloat(values.payAmount) > 0 ? `About $${perMonthFrom(parseFloat(values.payAmount), values.payFrequency).toLocaleString('en-US')} a month. ` : ''}Today’s payment plan puts each payment on the paycheck before it’s due.
+            </p>
+          </>
+        )}
+
+        {monthly && (
+          <>
+            {/* Min Payment */}
+            <div className="col-span-2">
+              <label className="label" htmlFor="debt-minimum-monthly-payment">Minimum Monthly Payment ($)</label>
+              <input id="debt-minimum-monthly-payment"
+                className={`input ${errors.minPayment ? 'border-red-400' : ''}`}
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.01"
+                placeholder="50"
+                value={values.minPayment}
+                onChange={set('minPayment')}
+              />
+              {errors.minPayment && (
+                <p className="text-xs text-red-500 mt-0.5">{errors.minPayment}</p>
+              )}
+              {values.balance && values.apr && !values.minPayment && (
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Tip: typical minimum is ~2% of balance
+                </p>
+              )}
+            </div>
+
+            {/* Due day (optional) — lets this debt get a payment reminder like bills do */}
+            <div className="col-span-2">
+              <label className="label" htmlFor="debt-payment-due-day-optional">Payment Due Day (optional)</label>
+              <input id="debt-payment-due-day-optional"
+                className={`input ${errors.dueDay ? 'border-red-400' : ''}`}
+                type="number"
+                inputMode="numeric"
+                min="1"
+                max="31"
+                placeholder="e.g. 15"
+                value={values.dueDay}
+                onChange={set('dueDay')}
+              />
+              {errors.dueDay && <p className="text-xs text-red-500 mt-0.5">{errors.dueDay}</p>}
+              <p className="text-xs text-slate-400 mt-0.5">
+                Day of the month this payment is due — enables a reminder before it's due.
+              </p>
+            </div>
+          </>
+        )}
       </div>
 
       <div className="flex gap-2 pt-1">
