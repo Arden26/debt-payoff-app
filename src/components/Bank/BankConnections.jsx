@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Landmark, RefreshCw, Loader2, Plus, ShieldCheck, AlertTriangle, Trash2, FileUp } from 'lucide-react';
+import { Landmark, RefreshCw, Loader2, Plus, ShieldCheck, AlertTriangle, Trash2, FileUp, Link2, ExternalLink } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { useBank } from '../../hooks/useBank.jsx';
 import { fmt } from '../../utils/formatters.js';
@@ -27,7 +27,9 @@ export function BankConnections() {
   const { state } = useFinance();
   const { canConnect, connect, reconnect, remove, syncAll, syncOne, busy, error, clearError } = useBank();
   const [importing, setImporting] = useState(false);
-  const links = state.bankLinks || [];
+  const allLinks = state.bankLinks || [];
+  const sfLinks = allLinks.filter((l) => l.provider === 'simplefin');
+  const links = allLinks.filter((l) => l.provider !== 'simplefin');
   const anyBusy = Object.keys(busy).length > 0;
 
   if (!canConnect) {
@@ -36,6 +38,8 @@ export function BankConnections() {
         <div className="px-1">
           <h2 className="eyebrow !font-mono">Banks</h2>
         </div>
+
+        <SimplefinCard links={sfLinks} />
 
         <div className="card divide-y divide-border">
           {/* A bank connected before direct connections were limited: it can only be disconnected. */}
@@ -89,9 +93,9 @@ export function BankConnections() {
     <section className="space-y-3">
       <div className="flex items-center justify-between gap-3 px-1">
         <h2 className="eyebrow !font-mono">Banks</h2>
-        {links.length > 0 && (
+        {allLinks.length > 0 && (
           <button
-            onClick={() => syncAll({ force: true })}
+            onClick={() => syncAll({ force: true, manual: true })}
             disabled={anyBusy}
             className="text-xs font-semibold text-muted-foreground hover:text-foreground flex items-center gap-1 disabled:opacity-50"
           >
@@ -99,6 +103,8 @@ export function BankConnections() {
           </button>
         )}
       </div>
+
+      <SimplefinCard links={sfLinks} />
 
       <div className="card divide-y divide-border">
         {links.map((link) => (
@@ -128,8 +134,8 @@ export function BankConnections() {
               <div className="flex items-start gap-2 rounded-xl border border-attention/40 bg-attention/10 p-3">
                 <AlertTriangle className="w-4 h-4 text-attention shrink-0 mt-0.5" />
                 <div className="flex-1 text-xs text-foreground">{link.error}</div>
-                {link.status === 'relink' && (
-                  <button onClick={() => reconnect(link.itemId)} className="btn-secondary !py-1 !px-3 text-xs shrink-0">
+                {(link.status === 'relink' || link.status === 'stale') && (
+                  <button onClick={() => reconnect(link.itemId)} disabled={busy[link.itemId]} className="btn-secondary !py-1 !px-3 text-xs shrink-0">
                     Reconnect
                   </button>
                 )}
@@ -239,5 +245,128 @@ function DisconnectButton({ name, onConfirm }) {
     >
       <Trash2 className="w-4 h-4" />
     </button>
+  );
+}
+
+const BRIDGE_URL = 'https://bridge.simplefin.org/simplefin/create';
+
+/**
+ * SimpleFIN Bridge: a flat-fee bank connection the person pays for themselves ($15 a year for up
+ * to 25 banks), so it's open to every account, unlike Plaid. They link banks on the Bridge's site
+ * and paste a one-time setup token here.
+ */
+function SimplefinCard({ links }) {
+  const { connectSimplefin, syncOne, remove, busy } = useBank();
+  const [token, setToken] = useState('');
+  const [open, setOpen] = useState(false);
+  const connecting = Boolean(busy.simplefin);
+  const showForm = open || links.length === 0;
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!token.trim()) return;
+    if (await connectSimplefin(token)) { setToken(''); setOpen(false); }
+  };
+
+  return (
+    <div className="card divide-y divide-border" data-testid="simplefin-card">
+      {links.map((link) => (
+        <div key={link.itemId} className="p-4 space-y-3">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              <Link2 className="w-[18px] h-[18px]" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="text-sm font-semibold text-foreground truncate">{link.institution}</div>
+              <div className="text-xs text-muted-foreground">
+                {busy[link.itemId] ? 'Syncing…' : `${ago(link.lastSync)} · banks update about once a day`}
+              </div>
+            </div>
+            <button
+              onClick={() => syncOne(link.itemId, { force: true })}
+              disabled={busy[link.itemId] || link.status === 'relink'}
+              aria-label={`Sync ${link.institution}`}
+              className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-40"
+            >
+              {busy[link.itemId] ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+            </button>
+            <DisconnectButton name={link.institution} onConfirm={() => remove(link.itemId)} />
+          </div>
+
+          {link.status !== 'ok' && link.error && (
+            <div className="flex items-start gap-2 rounded-xl border border-attention/40 bg-attention/10 p-3">
+              <AlertTriangle className="w-4 h-4 text-attention shrink-0 mt-0.5" />
+              <div className="flex-1 text-xs text-foreground">{link.error}</div>
+              {link.status === 'relink' && (
+                <a href="https://bridge.simplefin.org/" target="_blank" rel="noreferrer" className="btn-secondary !py-1 !px-3 text-xs shrink-0 flex items-center gap-1">
+                  Open Bridge <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
+            </div>
+          )}
+
+          {link.accounts?.length > 0 && (
+            <ul className="grid gap-1.5 sm:grid-cols-2">
+              {link.accounts.map((a) => (
+                <li key={a.id} className="flex items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2 min-w-0">
+                  <div className="min-w-0">
+                    <div className="text-xs font-medium text-foreground truncate">{a.shortName || a.name}</div>
+                    <div className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground truncate">
+                      {a.institution ? `${a.institution} · ` : ''}{TYPE_LABEL[a.type] || a.type}
+                    </div>
+                  </div>
+                  {typeof a.balance === 'number' && (
+                    <span className={cn('text-sm font-semibold tabular-nums', (a.type === 'credit' || a.type === 'loan') ? 'text-expense' : 'text-foreground')}>
+                      {fmt.currency(a.balance)}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ))}
+
+      {showForm ? (
+        <form onSubmit={submit} className="p-4 space-y-3">
+          <div className="flex items-start gap-3">
+            <ShieldCheck className="w-5 h-5 text-income shrink-0 mt-0.5" />
+            <div className="text-xs text-muted-foreground space-y-1.5">
+              <p className="text-sm font-semibold text-foreground">Connect with SimpleFIN Bridge</p>
+              <p>
+                Read-only bank syncing for a flat $15 a year (up to 25 banks), paid to SimpleFIN. Link your banks
+                on their site, then make a setup token and paste it here. Banks update about once a day.
+              </p>
+              <a href={BRIDGE_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-primary">
+                Get a setup token <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+          </div>
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+            <input
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              placeholder="Paste setup token"
+              aria-label="SimpleFIN setup token"
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              className="input text-sm min-w-0"
+            />
+            <button type="submit" disabled={connecting || !token.trim()} className="btn-primary text-sm flex items-center justify-center gap-1.5">
+              {connecting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Link2 className="w-4 h-4" />}
+              Connect
+            </button>
+          </div>
+        </form>
+      ) : (
+        <div className="p-4 flex items-center justify-between gap-3">
+          <p className="text-xs text-muted-foreground">Added a bank in SimpleFIN Bridge? It shows up here on the next sync.</p>
+          <button onClick={() => setOpen(true)} className="text-xs font-semibold text-muted-foreground hover:text-foreground shrink-0">
+            New token
+          </button>
+        </div>
+      )}
+    </div>
   );
 }

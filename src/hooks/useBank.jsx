@@ -36,6 +36,13 @@ const MESSAGES = {
   item_limit: 'You’ve reached the 10-bank limit of the free Plaid plan.',
   offline: 'Can’t reach Plaid. Check your connection and try again.',
   busy: 'Plaid is busy. Try again in a minute.',
+  // SimpleFIN Bridge
+  bad_token: 'That doesn’t look like a SimpleFIN setup token. Copy the whole token from SimpleFIN Bridge and paste it again.',
+  token_used: 'That setup token was already used. Make a new one in SimpleFIN Bridge (Apps → New connection) and paste it here.',
+  link_limit: 'You already have SimpleFIN connected. Add more banks inside SimpleFIN Bridge instead.',
+  payment_required: 'Your SimpleFIN Bridge subscription has ended. Renew it at bridge.simplefin.org to keep syncing.',
+  access_revoked: 'SimpleFIN access was turned off. Make a new setup token in SimpleFIN Bridge and connect again.',
+  bridge_error: 'SimpleFIN Bridge didn’t answer. It’ll retry later.',
 };
 
 const BankContext = createContext(null);
@@ -55,10 +62,10 @@ export function BankProvider({ children }) {
     return next;
   });
 
-  const api = useCallback(async (action, extra = {}) => {
+  const api = useCallback(async (action, extra = {}, path = '/api/plaid') => {
     let res;
     try {
-      res = await fetch('/api/plaid', {
+      res = await fetch(path, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action, ...extra }),
@@ -72,9 +79,34 @@ export function BankProvider({ children }) {
     return { ok: res.ok, status: res.status, data };
   }, [expired]);
 
+  /** SimpleFIN Bridge: one call brings every bank on the link (the server keeps it within quota). */
+  const syncSimplefin = useCallback(async (link, force) => {
+    const { ok, data } = await api('sync', { linkId: link.linkId, force: Boolean(force) }, '/api/simplefin');
+    if (ok && data.skipped) return;
+    if (!ok) {
+      const { itemId } = link;
+      if (data.error === 'payment_required' || data.error === 'access_revoked') {
+        dispatch({ type: 'BANK_LINK_STATUS', itemId, status: 'relink', error: MESSAGES[data.error] });
+      } else if (data.error === 'unknown_item') {
+        dispatch({ type: 'BANK_LINK_STATUS', itemId, status: 'gone', error: 'This connection no longer exists. Remove it and connect again.' });
+      } else {
+        dispatch({ type: 'BANK_LINK_STATUS', itemId, status: 'error', error: MESSAGES[data.error] || 'Sync failed. It’ll retry later.' });
+      }
+      return;
+    }
+    dispatch({ type: 'BANK_SYNC_APPLIED', itemId: link.itemId, result: data, at: Date.now() });
+  }, [api, dispatch]);
+
   /** Pull new transactions for one bank, page by page, applying each page as it arrives. */
-  const syncOne = useCallback(async (itemId) => {
+  const syncOne = useCallback(async (itemId, { force = true } = {}) => {
     if (running.current.has(itemId)) return;
+    const sfLink = stateRef.current.bankLinks.find((l) => l.itemId === itemId && l.provider === 'simplefin');
+    if (sfLink) {
+      running.current.add(itemId);
+      mark(itemId, true);
+      try { await syncSimplefin(sfLink, force); } finally { running.current.delete(itemId); mark(itemId, false); }
+      return;
+    }
     running.current.add(itemId);
     mark(itemId, true);
     try {
@@ -128,14 +160,35 @@ export function BankProvider({ children }) {
       running.current.delete(itemId);
       mark(itemId, false);
     }
-  }, [api, dispatch]);
+  }, [api, dispatch, syncSimplefin]);
 
-  const syncAll = useCallback(async ({ force = false } = {}) => {
-    if (!canConnectBanks) return; // the server would refuse; don't ask Plaid on every visit
-    const links = stateRef.current.bankLinks.filter((l) => force ? l.status !== 'relink' : linkNeedsSync(l));
+  const syncAll = useCallback(async ({ force = false, manual = false } = {}) => {
+    const links = stateRef.current.bankLinks.filter((l) =>
+      // Plaid only for accounts allowed to use it (the server would refuse); SimpleFIN for anyone.
+      (l.provider === 'simplefin' || canConnectBanks)
+      // SimpleFIN is called on its own schedule even when the app opens (24 calls a day at most).
+      && (force && (l.provider !== 'simplefin' || manual) ? l.status !== 'relink' : linkNeedsSync(l)));
     if (links.length) track('bank:sync');
-    for (const l of links) await syncOne(l.itemId); // one at a time: gentle on Plaid's rate limits
+    for (const l of links) await syncOne(l.itemId, { force: manual }); // one at a time: gentle on rate limits
   }, [syncOne, canConnectBanks]);
+
+  /** Connect SimpleFIN Bridge with the one-time setup token the person copied from the Bridge. */
+  const connectSimplefin = useCallback(async (setupToken) => {
+    setError(null);
+    mark('simplefin', true);
+    try {
+      const { ok, data } = await api('connect', { setupToken: String(setupToken || '').trim() }, '/api/simplefin');
+      if (!ok) { setError(MESSAGES[data.error] || 'Couldn’t connect SimpleFIN. Please try again.'); return false; }
+      const itemId = `sf_${data.linkId}`;
+      const names = data.institutions?.length ? data.institutions.join(', ') : 'your banks';
+      dispatch({ type: 'BANK_LINK_ADDED', itemId, provider: 'simplefin', linkId: data.linkId, institution: `SimpleFIN · ${names}`, accounts: data.accounts || [] });
+      setTimeout(() => syncOne(itemId, { force: false }), 0);
+      track('bank:simplefin');
+      return true;
+    } finally {
+      mark('simplefin', false);
+    }
+  }, [api, dispatch, syncOne]);
 
   /** Open Plaid Link. mode 'connect' adds a bank; 'reconnect' repairs an existing one. */
   const openLink = useCallback(async ({ linkToken, itemId, receivedRedirectUri }) => {
@@ -192,7 +245,10 @@ export function BankProvider({ children }) {
 
   const remove = useCallback(async (itemId) => {
     mark(itemId, true);
-    const { ok, data } = await api('remove', { itemId });
+    const link = stateRef.current.bankLinks.find((l) => l.itemId === itemId);
+    const { ok, data } = link?.provider === 'simplefin'
+      ? await api('remove', { linkId: link.linkId }, '/api/simplefin')
+      : await api('remove', { itemId });
     mark(itemId, false);
     if (!ok && data.error !== 'unknown_item') { setError(MESSAGES[data.error] || 'Couldn’t disconnect. Try again.'); return false; }
     dispatch({ type: 'BANK_LINK_REMOVED', itemId });
@@ -222,7 +278,7 @@ export function BankProvider({ children }) {
   }, [synced, syncAll]);
 
   return (
-    <BankContext.Provider value={{ canConnect: canConnectBanks, connect, reconnect, remove, syncAll, syncOne, busy, error, clearError: () => setError(null) }}>
+    <BankContext.Provider value={{ canConnect: canConnectBanks, connect, connectSimplefin, reconnect, remove, syncAll, syncOne, busy, error, clearError: () => setError(null) }}>
       {children}
     </BankContext.Provider>
   );

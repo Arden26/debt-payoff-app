@@ -23,7 +23,7 @@ const INITIAL_STATE = {
   savingsGoals: [],       // { id, name, targetAmount, currentAmount, deadline, color, icon }
   plannedExpenses: [],    // { id, name, low, high, urgency, date?, how ('save'|'cash'), saved, perPaycheck?, category, notes, doneAt?, paid? } (utils/freedom.js)
   debts: [],              // { id, name, balance, apr, minPayment, dueDay, bankAccountId?, klarnaKey? }
-  bankLinks: [],          // { itemId, institution, accounts, cursor, lastSync, status } — Plaid connections (no tokens)
+  bankLinks: [],          // { itemId, institution, accounts, cursor, lastSync, status, health?, provider? } — Plaid / SimpleFIN connections (no tokens)
   bankInbox: [],          // bank deposits waiting to be confirmed as income (settings.reviewBankIncome)
   budgetCategories: DEFAULT_BUDGET_CATEGORIES,
   aiCoach: null,          // { key, at, data } — last AI coach result, synced so every device shares it
@@ -302,6 +302,8 @@ export function reducer(state, action) {
         bankLinks: [...state.bankLinks, {
           itemId: action.itemId, institution: action.institution || 'Bank', accounts: [],
           cursor: '', lastSync: null, status: 'ok', error: null, ignoredAccounts: [],
+          // SimpleFIN Bridge links: one link can cover several banks.
+          ...(action.provider === 'simplefin' ? { provider: 'simplefin', linkId: action.linkId, accounts: action.accounts || [] } : {}),
         }],
       };
     }

@@ -317,3 +317,26 @@ export async function syncTransactions(env, accessToken, cursor, fetchImpl = fet
 export const RELINK_CODES = new Set([
   'ITEM_LOGIN_REQUIRED', 'PENDING_EXPIRATION', 'PENDING_DISCONNECT', 'ACCESS_NOT_GRANTED', 'NO_ACCOUNTS',
 ]);
+
+/**
+ * How healthy the bank link is at Plaid (/item/get, free). /transactions/sync keeps answering
+ * with old data when Plaid can no longer reach the bank, so this is how a quiet break shows up.
+ */
+export const STALE_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
+export function pickHealth(res, now = Date.now()) {
+  const item = res?.item || {};
+  const tx = res?.status?.transactions || {};
+  const lastUpdate = tx.last_successful_update ? Date.parse(tx.last_successful_update) : null;
+  const lastFailed = tx.last_failed_update ? Date.parse(tx.last_failed_update) : null;
+  const errorCode = item.error?.error_code || null;
+  const failingSince = lastFailed && (!lastUpdate || lastFailed > lastUpdate) ? lastFailed : null;
+  return {
+    errorCode,
+    errorMessage: item.error?.display_message || null,
+    lastUpdate: Number.isFinite(lastUpdate) ? lastUpdate : null,
+    failingSince: Number.isFinite(failingSince) ? failingSince : null,
+    consentExpires: item.consent_expiration_time ? Date.parse(item.consent_expiration_time) || null : null,
+    needsLogin: Boolean(errorCode && RELINK_CODES.has(errorCode)),
+    stale: Boolean(lastUpdate && now - lastUpdate > STALE_AFTER_MS),
+  };
+}

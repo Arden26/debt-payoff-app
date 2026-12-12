@@ -17,7 +17,7 @@
 import {
   plaidConfigured, plaidEnv, plaidAllowed, plaidCall, PlaidError, RELINK_CODES, MAX_ITEMS_PER_SCOPE,
   encryptToken, decryptToken, plaidScope, ensureSchema, countItems, saveItem, getItem, deleteItem,
-  syncTransactions, pickLiabilities,
+  syncTransactions, pickLiabilities, pickHealth,
 } from '../../server/plaid.js';
 
 const MAX_BODY = 8 * 1024;
@@ -142,6 +142,13 @@ export async function onRequestPost({ request, env, data: ctx }) {
           if (err instanceof PlaidError && RELINK_CODES.has(err.code)) throw err;
           result.liabilities = null;
         }
+      }
+      // Plaid keeps answering sync with old data when it can't reach the bank: say so.
+      try {
+        result.health = pickHealth(await plaidCall(env, '/item/get', { access_token: accessToken }));
+      } catch (err) {
+        if (err instanceof PlaidError && RELINK_CODES.has(err.code)) throw err;
+        result.health = null;
       }
       return json(result);
     }

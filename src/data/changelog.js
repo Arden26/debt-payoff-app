@@ -7,6 +7,15 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-12-bank-sync',
+    date: '2026-12-12',
+    title: 'Bank syncing tells you when it stops',
+    items: [
+      'If a bank quietly stops sending new transactions, Settings → Banks now says so and shows a Reconnect button, instead of looking fine.',
+      'New: connect your banks through SimpleFIN Bridge, a flat $15 a year for up to 25 banks with no per-bank fees. Paste a setup token in Settings → Banks.',
+    ],
+  },
+  {
     id: '2026-12-12-debt-payments',
     date: '2026-12-12',
     title: 'Debt payments, paycheck by paycheck',
