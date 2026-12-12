@@ -8,6 +8,7 @@
  */
 import { isOwner } from './auth.js';
 import { plaidConfigured, plaidEnv, plaidScope, plaidCall, decryptToken, ensureSchema as ensurePlaidSchema } from './plaid.js';
+import { simplefinScope } from './simplefin.js';
 
 async function deleteSupabaseRow(env, sessionId, fetchImpl = fetch) {
   if (!env.SUPABASE_URL || !env.SUPABASE_KEY) return;
@@ -49,6 +50,7 @@ export async function deleteAccount(env, account, { fetchImpl = fetch } = {}) {
   if (sessionId) {
     await deleteSupabaseRow(env, sessionId, fetchImpl);
     await removeBanks(env, db, sessionId, fetchImpl);
+    await del(db, 'DELETE FROM simplefin_links WHERE scope = ?1', await simplefinScope(sessionId));
     await del(db, 'DELETE FROM data_backups WHERE session_id = ?1', sessionId);
   }
   await del(db, 'DELETE FROM feature_usage WHERE user_id = ?1', userId);

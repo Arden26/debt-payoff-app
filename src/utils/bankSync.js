@@ -98,6 +98,43 @@ function findManualMatch(transactions, txn, taken) {
     && dayDiff(m.date, txn.date) <= 3);
 }
 
+const isSimplefinId = (id) => typeof id === 'string' && id.startsWith('sf_');
+
+/**
+ * While moving from Plaid to SimpleFIN (or both are connected), the same bank line arrives from
+ * both. A bank transaction from the other service with the same direction, amount and a date
+ * within 3 days is taken as the same one; it's marked so it can't match twice.
+ */
+function findOtherServiceMatch(transactions, txn, taken) {
+  const mine = isSimplefinId(txn.bankTxnId);
+  const hit = transactions.find((m) =>
+    m.source === 'bank' && m.bankTxnId && isSimplefinId(m.bankTxnId) !== mine && !taken.has(m.id)
+    && m.type === txn.type && Math.abs((Number(m.amount) || 0) - txn.amount) < 0.005
+    && dayDiff(m.date, txn.date) <= 3);
+  if (hit) taken.add(hit.id);
+  return hit;
+}
+
+/** What to tell the person about a link after a sync: fine, log in again, or quietly stale. */
+export function linkStatusFromResult(result, link) {
+  const h = result?.health;
+  if (h?.needsLogin) {
+    return { status: 'relink', error: h.errorMessage || `Log in to ${link.institution || 'your bank'} again to keep syncing.` };
+  }
+  if (result?.needsLogin) {
+    return { status: 'relink', error: result.messages?.[0] || 'A bank needs you to log in again at SimpleFIN Bridge.' };
+  }
+  if (h?.stale || h?.failingSince) {
+    const since = h.lastUpdate ? new Date(h.lastUpdate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : null;
+    return {
+      status: 'stale',
+      error: `${link.institution || 'This bank'} hasn’t sent new transactions${since ? ` since ${since}` : ' lately'}. Reconnect to get it syncing again.`,
+    };
+  }
+  if (result?.messages?.length) return { status: 'warning', error: result.messages[0] };
+  return { status: 'ok', error: null };
+}
+
 /**
  * Apply one sync result for one connected bank. Returns the new state (same shape).
  * `newId` creates ids for new transactions (injected so tests are deterministic).
@@ -163,6 +200,8 @@ export function applyBankSync(state, { itemId, result, at = Date.now() }, newId)
     known.add(raw.id);
     const txn = toAppTransaction(raw, ctx);
     if (!txn) continue;
+    // The same payment already brought in by the other bank service (Plaid ⇄ SimpleFIN).
+    if (findOtherServiceMatch(transactions, txn, taken)) continue;
     const match = findManualMatch(transactions, txn, taken);
     if (match) {
       taken.add(match.id);
@@ -202,8 +241,8 @@ export function applyBankSync(state, { itemId, result, at = Date.now() }, newId)
     lastSync: at,
     lastLiabilities: result.liabilities !== undefined ? at : l.lastLiabilities,
     liabilities: result.liabilities ? { ...(l.liabilities || {}), ...result.liabilities } : l.liabilities,
-    status: 'ok',
-    error: null,
+    health: result.health !== undefined ? result.health : l.health,
+    ...linkStatusFromResult(result, l),
   }));
 
   return { ...state, transactions, debts, bankLinks, bankInbox: inbox };
@@ -271,6 +310,10 @@ export function debtFromAccount(account) {
 export const SYNC_EVERY_MS = 10 * 60 * 1000;
 export const LIABILITIES_EVERY_MS = 20 * 60 * 60 * 1000;
 
+/** SimpleFIN Bridge asks for at most ~24 calls a day and refreshes banks about daily. */
+export const SIMPLEFIN_SYNC_EVERY_MS = 3 * 60 * 60 * 1000;
+
 export function linkNeedsSync(link, now = Date.now()) {
-  return link.status !== 'relink' && (!link.lastSync || now - link.lastSync > SYNC_EVERY_MS);
+  const every = link.provider === 'simplefin' ? SIMPLEFIN_SYNC_EVERY_MS : SYNC_EVERY_MS;
+  return link.status !== 'relink' && (!link.lastSync || now - link.lastSync > every);
 }
