@@ -3,7 +3,8 @@ import { countedIncome } from './incomeSource.js';
 import { buildIncomePlan, SPEND_GROUP } from './incomePlan.js';
 import { debtBudget } from './insights.js';
 import { simulatePayoff, getPriorityOrder, aprOn, hasPromo, STRATEGIES } from './debtCalc.js';
-import { debtPaidStats, isDebtPayment } from './debtLink.js';
+import { isDebtPayment } from './debtLink.js';
+import { debtDueDates, debtSchedule, usualMonthlyOut, FREQ_TEXT } from './debtSchedule.js';
 import { findCategoryFixes } from './categorySuggest.js';
 
 /**
@@ -25,6 +26,8 @@ import { findCategoryFixes } from './categorySuggest.js';
  *  8. plannedExpenses  things coming up (a windshield, a dentist visit): what to set aside each
  *                      paycheck to be ready, and which you could pay for now with spare cash.
  *                      Their set-asides are held back from Safe to spend like the plan's savings.
+ *  9. debtPayments     what to pay from each paycheck: due-soon first (weekly, monthly, yearly),
+ *                      then the plan's extra on the next debt in your order.
  */
 
 const DAY = 86400000;
@@ -123,29 +126,19 @@ export function billsBetween(state, from, to) {
     let d = r.nextDate;
     // Not marked paid and already past: due now (once, however many periods it's behind).
     if (d < from) {
-      out.push({ id: `${r.id}-${d}`, date: from, dueDate: d, name: r.name, amount: num(r.amount), kind, late: true, recurringId: r.id, debtId: r.debtId });
+      out.push({ id: `${r.id}-${d}`, date: from, dueDate: d, name: r.name, amount: num(r.amount), kind, late: true, recurringId: r.id, debtId: r.debtId, frequency: r.frequency || 'monthly' });
       for (let i = 0; i < 400 && d < from; i++) d = nextOccurrence({ ...r, nextDate: d });
     }
     for (let i = 0; i < 120 && d <= to; i++) {
-      out.push({ id: `${r.id}-${d}`, date: d, name: r.name, amount: num(r.amount), kind, recurringId: r.id, debtId: r.debtId });
+      out.push({ id: `${r.id}-${d}`, date: d, name: r.name, amount: num(r.amount), kind, recurringId: r.id, debtId: r.debtId, frequency: r.frequency || 'monthly' });
       d = nextOccurrence({ ...r, nextDate: d });
     }
   }
-  const billed = new Set((state?.recurringItems || []).filter((r) => r.isActive && r.debtId).map((r) => r.debtId));
-  const fromDate = dateOf(from);
+  // Debts not paid by a recurring item: on their own schedule (monthly due day, a weekly or
+  // yearly payment you set, or a Klarna pay-in-4 every two weeks). See debtSchedule.js.
   for (const debt of state?.debts || []) {
-    const day = parseInt(debt.dueDay, 10);
-    if (!day || num(debt.balance) <= 0 || billed.has(debt.id)) continue;
-    const amount = Math.min(num(debt.minPayment), num(debt.balance));
-    if (amount <= 0) continue;
-    for (let m = 0; m < 3; m++) {
-      const y = fromDate.getFullYear();
-      const mi = fromDate.getMonth() + m;
-      const last = new Date(y, mi + 1, 0).getDate();
-      const d = toISODate(new Date(y, mi, Math.min(day, last)));
-      if (d < from || d > to) continue;
-      if (m === 0 && debtPaidStats(debt, state.transactions, fromDate).minMet) continue;
-      out.push({ id: `debt-${debt.id}-${d}`, date: d, name: debt.name, amount, kind: 'debt', debtId: debt.id });
+    for (const p of debtDueDates(debt, state, from, to)) {
+      out.push({ id: `debt-${debt.id}-${p.dueDate ?? p.date}`, date: p.date, name: debt.name, amount: p.amount, kind: 'debt', debtId: debt.id, frequency: p.frequency, ...(p.late ? { late: true, dueDate: p.dueDate } : {}) });
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || b.amount - a.amount);
@@ -1120,6 +1113,184 @@ export function plannedExpenses(state, { today = new Date(), payday = null, safe
   };
 }
 
+// ── 9. Debt payments, paycheck by paycheck ──────────────────────────────────────
+
+const AVG_MONTH_DAYS = 365 / 12;
+const IRREGULAR_BUFFER = 7;     // irregular pay: cover what's due in the week after payday too
+const LATER_DAYS = 120;         // yearly / quarterly payments looked ahead for setting aside
+
+const dayText = (d) => dateOf(d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+
+/**
+ * What to pay and when, paycheck by paycheck: everything due before each payday first (soonest
+ * first, overdue at the top), then the plan's extra for debt on the debt your strategy picks.
+ * Reads the same numbers as Safe to spend (nextPayday, billsBetween, the plan's debt share,
+ * the starter fund, the trades in settings.shortPlan), so the two never disagree.
+ *
+ *  - Weekly, every-2-weeks, monthly and yearly payments land on their own dates (debtSchedule.js:
+ *    recurring items, Klarna pay-in-4, a frequency set on the debt, or the monthly due day).
+ *  - Each payment goes to the paycheck before it's due. When pay is irregular (income swings a
+ *    lot, or payday is a guess or overdue), what's due in the week after a payday is covered by
+ *    the paycheck before it, in case pay comes late.
+ *  - A paycheck that has to cover more than usual (a yearly bill lands) puts the extra on hold
+ *    by that much, and yearly payments coming later get a per-paycheck set-aside.
+ *  - The extra goes to the first debt in your plan's order; anything over its balance rolls on.
+ */
+export function debtPayments(state, { today = new Date(), income, payday, safe, starter } = {}) {
+  const todayIso = iso(today);
+  const plan = income ?? buildIncomePlan(state, { today: dateOf(todayIso) });
+  const pay = payday !== undefined ? payday : nextPayday(state, { today: todayIso, income: plan });
+  const fund = starter ?? starterFund(state, { income: plan, today: dateOf(todayIso) });
+  const active = (state?.debts || []).filter((d) => num(d.balance) > 0);
+  const debtsById = new Map(active.map((d) => [d.id, d]));
+  if (!active.length) return { ready: false, reason: 'no-debts' };
+
+  const cadence = pay?.cadence ?? CADENCES[0];
+  const periodDays = cadence.days === 30 ? AVG_MONTH_DAYS : cadence.days;
+  const steadiness = plan?.ready ? plan.steadiness?.label : null;
+  const irregular = Boolean(pay) && (steadiness === 'irregular' || steadiness === 'variable' || pay.source === 'guess' || pay.late);
+  const buffer = irregular && !safe?.short ? IRREGULAR_BUFFER : 0;
+
+  // Paydays: the next three (or weeks from today, before any income is logged).
+  const p1 = pay ? pay.date : addDays(todayIso, 7);
+  const p2 = pay ? stepFrom(p1, cadence) : addDays(p1, 7);
+  const p3 = pay ? stepFrom(p2, cadence) : addDays(p2, 7);
+  const edges = [todayIso, addDays(p1, buffer), addDays(p2, buffer), addDays(p3, buffer)];
+  const all = billsBetween(state, todayIso, addDays(edges[3], -1));
+  const recurCat = Object.fromEntries((state?.recurringItems || []).map((r) => [r.id, r.category]));
+  for (const b of all) if (b.recurringId && recurCat[b.recurringId]) b.category = recurCat[b.recurringId];
+
+  // The plan's extra for debt, per paycheck.
+  const parts = partsFor(plan, periodDays);
+  const planExtra = parts ? parts.debtExtra : 0;
+  const usual = (usualMonthlyOut(state, dateOf(todayIso)) * periodDays) / AVG_MONTH_DAYS;
+  const applied = pay ? shortPlanFor(state, pay.date) : new Set();
+
+  const strategy = state.settings?.debtStrategy || STRATEGIES.AVALANCHE;
+  const order = getPriorityOrder(active.map((d) => ({ ...d, balance: num(d.balance), apr: num(aprOn(d, dateOf(todayIso))), minPayment: num(d.minPayment) })), strategy).map((d) => d.id);
+  const owed = new Map(active.map((d) => [d.id, num(d.balance)]));
+  const schedules = new Map(active.map((d) => [d.id, debtSchedule(d, state, todayIso)]));
+
+  const sortDue = (a, b) => (b.late ? 1 : 0) - (a.late ? 1 : 0) || a.date.localeCompare(b.date) || billRank(a) - billRank(b) || b.amount - a.amount;
+  const windows = [];
+  for (let w = 0; w < 3; w++) {
+    const from = edges[w];
+    const to = addDays(edges[w + 1], -1);
+    const paydayDate = w === 0 ? null : [p1, p2][w - 1];
+    const due = all.filter((b) => b.date >= from && b.date <= to).sort(sortDue).map((b) => {
+      const debt = b.debtId ? debtsById.get(b.debtId) : null;
+      const early = buffer > 0 && w < 2 && b.date >= [p1, p2][w];
+      return {
+        id: b.id, name: b.name, amount: b.amount, date: b.date, dueDate: b.dueDate ?? b.date, kind: b.kind,
+        debtId: b.debtId ?? null, recurringId: b.recurringId ?? null, late: Boolean(b.late), early,
+        frequency: b.frequency || 'monthly', often: FREQ_TEXT[b.frequency || 'monthly'] ?? 'monthly',
+        isDebt: Boolean(debt),
+      };
+    });
+    for (const d of due) if (d.debtId && owed.has(d.debtId)) owed.set(d.debtId, Math.max(0, owed.get(d.debtId) - d.amount));
+    const dueTotal = due.reduce((s2, d) => s2 + d.amount, 0);
+    const debtDue = due.filter((d) => d.isDebt);
+
+    // The extra: the plan's extra, less however much more than usual is due from this paycheck
+    // (rent week, a yearly bill). A light paycheck never adds more than the plan's extra: the
+    // money the plan keeps for bills is still needed for the heavier weeks.
+    const share = w === 0 ? Math.min(1, (daysBetween(from, edges[1]) || 1) / periodDays) : 1;
+    const heavy = Math.max(0, dueTotal - usual * share);
+    let extra = parts ? Math.max(0, planExtra * share - heavy) : 0;
+    let note = null;
+    let bump = null;
+    const big = [...due].filter((d) => d.frequency === 'yearly' || d.frequency === 'quarterly').sort((a, b) => b.amount - a.amount)[0]
+      ?? [...due].sort((a, b) => b.amount - a.amount)[0];
+    if (planExtra > 0.5 && heavy > 0.5) {
+      bump = { over: round2(heavy), name: big?.name, often: big?.often };
+      note = `${big?.name ?? 'More bills'}${big && big.frequency !== 'monthly' ? ` (${big.often})` : ''} makes this a bigger ${w === 0 ? 'stretch' : 'paycheck'} for bills, so ${extra > 0.5 ? 'less' : 'no'} extra goes on debt.`;
+    }
+    if (w === 0 && (applied.has('extra') || safe?.short)) {
+      extra = 0;
+      bump = null;
+      note = applied.has('extra') ? 'You chose minimums only until payday.' : 'Money is short before payday, so only what’s due.';
+    }
+    // Starter fund first: the extra fills it instead.
+    let toStarter = 0;
+    if (fund.holdingExtra && extra > 0.5) {
+      toStarter = Math.min(extra, fund.gap);
+      extra -= toStarter;
+    }
+    const extras = [];
+    let left = extra;
+    for (const id of order) {
+      if (left <= 0.5) break;
+      const room = owed.get(id) || 0;
+      if (room <= 0.005) continue;
+      const put = Math.min(left, room);
+      owed.set(id, room - put);
+      left -= put;
+      const debt = debtsById.get(id);
+      const s2 = schedules.get(id);
+      extras.push({ debtId: id, name: debt.name, amount: round2(put), clears: room - put <= 0.005, nextDue: s2?.late ? s2.dueDate : s2?.next ?? null });
+    }
+    windows.push({
+      key: w === 0 ? 'now' : `pay${w}`,
+      title: w === 0 ? (pay ? 'Before payday' : 'This week') : pay ? `Payday ${dayText(paydayDate)}` : w === 1 ? 'Next week' : 'Week after',
+      from, to, payday: paydayDate,
+      income: w === 0 || !pay ? null : round2(pay.amount || 0),
+      due, dueTotal: round2(dueTotal),
+      debtDue, debtDueTotal: round2(debtDue.reduce((s2, d) => s2 + d.amount, 0)),
+      otherTotal: round2(dueTotal - debtDue.reduce((s2, d) => s2 + d.amount, 0)),
+      otherCount: due.length - debtDue.length,
+      extras, extraTotal: round2(extras.reduce((s2, e) => s2 + e.amount, 0)),
+      toStarter: round2(toStarter),
+      note, bump,
+    });
+  }
+
+  // Yearly and every-3-months payments coming after these paychecks: set a little aside now.
+  const laterFrom = edges[3];
+  const laterTo = addDays(todayIso, LATER_DAYS);
+  const later = laterTo >= laterFrom
+    ? billsBetween(state, laterFrom, laterTo)
+      // Only payments first due after these paychecks (billsBetween also lists ones due earlier as late).
+      .filter((b) => !b.late && (b.frequency === 'yearly' || b.frequency === 'quarterly'))
+      .map((b) => {
+        const checks = pay ? Math.max(1, Math.floor(daysBetween(todayIso, b.date) / periodDays)) : Math.max(1, Math.floor(daysBetween(todayIso, b.date) / 7));
+        return { id: b.id, name: b.name, amount: b.amount, date: b.date, often: FREQ_TEXT[b.frequency], paychecks: checks, perPaycheck: round2(b.amount / checks) };
+      })
+    : [];
+
+  const focusId = order.find((id) => (num(debtsById.get(id)?.balance)) > 0);
+  const focusDebt = debtsById.get(focusId);
+  const focusSchedule = schedules.get(focusId);
+  const STRATEGY_WHY = {
+    avalanche: 'it has the highest rate, so each extra dollar saves the most interest',
+    snowball: 'it has the smallest balance, so it’s gone soonest',
+  };
+  const first = windows.flatMap((w) => w.debtDue)[0] ?? null;
+  return {
+    ready: true,
+    irregular,
+    buffer,
+    cadence,
+    payday: pay,
+    planExtra: round2(planExtra),
+    usual: round2(usual),
+    holdingForStarter: fund.holdingExtra,
+    windows,
+    later,
+    next: first,
+    focus: focusDebt ? {
+      debtId: focusDebt.id, name: focusDebt.name, balance: num(focusDebt.balance),
+      nextDue: focusSchedule ? (focusSchedule.late ? focusSchedule.dueDate : focusSchedule.next) : null,
+      often: focusSchedule ? FREQ_TEXT[focusSchedule.frequency] : null,
+      why: STRATEGY_WHY[strategy] ?? 'it’s first in your payoff order',
+    } : null,
+    why: [
+      'Payments due soon come first, in date order, each from the paycheck before it.',
+      irregular ? `Your pay ${pay?.late ? 'is overdue' : pay?.source === 'guess' ? 'date is a guess so far' : 'varies a lot'}, so the week after each payday is covered by the paycheck before it.` : null,
+      planExtra > 0.5 ? `Then your plan’s extra for debt, about ${usdText(planExtra)} a paycheck, goes on ${focusDebt?.name ?? 'your first debt'}.` : 'Your plan has no extra for debt right now, so this covers what’s due.',
+    ].filter(Boolean),
+  };
+}
+
 // ── Everything at once (one plan, computed once) ────────────────────────────────
 
 export function buildFreedom(state, { today = new Date(), income: given } = {}) {
@@ -1141,5 +1312,6 @@ export function buildFreedom(state, { today = new Date(), income: given } = {}) 
     utilization: cardUtilization(state),
   };
   out.planned = plannedExpenses(state, { today: todayIso, payday, safe: out.safe });
+  out.payments = debtPayments(state, { today: todayIso, income, payday, safe: out.safe, starter });
   return out;
 }

@@ -352,6 +352,7 @@ export function useAuraModel() {
     return {
       sixMonths, goals,
       safe: freedom.safe,
+      payments: freedom.payments,
       checkIn: freedom.checkIn,
       now, todayIso, monthName, daysLeft, daysInMonth, dayOfMonth: now.getDate(),
       dateLong: now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }),

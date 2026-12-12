@@ -11,7 +11,7 @@
  *   - savings goals with a deadline
  */
 import { daysUntil, todayISO } from './formatters.js';
-import { debtPaidStats } from './debtLink.js';
+import { debtSchedule } from './debtSchedule.js';
 import { hasPromo } from './debtCalc.js';
 
 /**
@@ -74,12 +74,13 @@ export function getUpcomingReminders(state, { withinDays = 14 } = {}) {
   // Debts with a due day set — only active (unpaid) ones. A debt paid by a recurring payment
   // already has its reminder above (with its own date and amount), so it isn't listed twice.
   const billedDebts = new Set((state.recurringItems || []).filter((r) => r.isActive && r.debtId).map((r) => r.debtId));
+  // Weekly, yearly and Klarna pay-in-4 debts follow their own schedule (debtSchedule.js).
   (state.debts || [])
-    .filter((d) => d.dueDay && parseFloat(d.balance) > 0 && !billedDebts.has(d.id))
+    .filter((d) => parseFloat(d.balance) > 0 && !billedDebts.has(d.id))
     .forEach((d) => {
-      const dueDate = nextDueDateForDay(d.dueDay);
-      // Already paid at least the minimum this month (linked payments): nothing to remind about.
-      if (dueDate.slice(0, 7) === todayISO().slice(0, 7) && debtPaidStats(d, state.transactions).minMet) return;
+      const s = debtSchedule(d, state);
+      if (!s) return;
+      const dueDate = s.late ? s.dueDate : s.next;
       const days = daysUntil(dueDate);
       if (days <= withinDays) {
         items.push({
@@ -87,7 +88,7 @@ export function getUpcomingReminders(state, { withinDays = 14 } = {}) {
           kind: 'debt',
           name: d.name,
           // Never more than what's left (a pay-in-4 plan with one payment to go).
-          amount: Math.min(parseFloat(d.minPayment) || 0, parseFloat(d.balance) || 0) || null,
+          amount: s.amount || null,
           dueDate,
           days,
         });
