@@ -14,6 +14,7 @@ import { haptic } from '../lib/native.js';
 import { CatIcon, hueOf, pctText, useMounted, smoothPath, sample } from '../aura/common.jsx';
 import { money, budgetOf } from '../aura/model.js';
 import { SafeStrip } from '../components/ux/SafeStrip.jsx';
+import { DebtPayments } from '../components/ux/DebtPayments.jsx';
 import { SetupCard } from '../components/ux/SetupCard.jsx';
 
 /**
@@ -277,6 +278,7 @@ export function Today({ model, go, onAdd }) {
         <div className="ps-col">
           <Hero model={model} onAdd={onAdd} />
           <SafeStrip model={model} go={go} className="ux-safe-pulse" />
+          <DebtPayments model={model} go={go} className="ux-pay-pulse" />
           <SetupCard go={go} onAdd={onAdd} />
           <SpendCard model={model} />
 

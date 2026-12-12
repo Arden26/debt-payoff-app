@@ -1,4 +1,5 @@
 import { SafeStrip } from '../components/ux/SafeStrip.jsx';
+import { DebtPayments } from '../components/ux/DebtPayments.jsx';
 import { SetupCard } from '../components/ux/SetupCard.jsx';
 import { useMemo, useState } from 'react';
 import { Plus, ArrowDownLeft, ArrowUpRight, ChevronRight, ChevronLeft, CalendarClock } from 'lucide-react';
@@ -75,6 +76,7 @@ export function Today({ model, go, onAdd }) {
     <div className="td-grid td-grid-today">
       <Tank model={model} />
       <SafeStrip model={model} go={go} className="ux-safe-tide" />
+      <DebtPayments model={model} go={go} className="ux-pay-tide" />
       <div className="ux-grid-full"><SetupCard go={go} onAdd={onAdd} /></div>
 
       <section className="td-block td-up">

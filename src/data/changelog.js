@@ -16,6 +16,16 @@ export const CHANGELOG = [
     ],
   },
   {
+    id: '2026-12-12-debt-payments',
+    date: '2026-12-12',
+    title: 'Debt payments, paycheck by paycheck',
+    items: [
+      'Today has a new Debt payments section: what’s due next, and what to pay from each paycheck, soonest first, with late ones at the top.',
+      'Weekly, every-2-weeks, monthly and yearly payments each land on their own dates. Klarna pay-in-4 shows the real payment every two weeks, and a debt can now be set to weekly or yearly.',
+      'After what’s due, your plan’s extra goes on the debt your strategy picks. A paycheck with a big bill, like yearly insurance, puts less on debt, and if your pay moves around the week after payday is covered early.',
+    ],
+  },
+  {
     id: '2026-12-08-planned',
     date: '2026-12-08',
     title: 'Plan for expenses coming up',
