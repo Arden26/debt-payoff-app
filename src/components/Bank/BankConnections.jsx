@@ -142,6 +142,14 @@ export function BankConnections() {
               </div>
             )}
 
+            {link.status !== 'relink' && link.status !== 'stale' && (
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-xs text-muted-foreground">Numbers look old after syncing? Log in to the bank again.</p>
+                <button onClick={() => reconnect(link.itemId)} disabled={busy[link.itemId]} className="btn-secondary !py-1 !px-3 text-xs shrink-0">
+                  Reconnect
+                </button>
+              </div>
+            )}
             {link.accounts?.length > 0 && (
               <ul className="grid gap-1.5 sm:grid-cols-2">
                 {link.accounts.map((a) => (
