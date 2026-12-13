@@ -2,6 +2,7 @@
  * POST /api/plaid  — bank connections through Plaid (read-only).
  * Body: { sessionId, action, ... }
  *
+ *   config      {}                         → { cap, used, remaining }  (bank links left on the plan)
  *   link_token  { itemId? }                 → { linkToken }   (itemId = reconnect that bank)
  *   exchange    { publicToken, institution } → { itemId, institution }
  *   sync        { itemId, cursor, liabilities? } → { added, modified, removed, accounts, nextCursor, hasMore, liabilities? }
@@ -19,6 +20,7 @@ import {
   encryptToken, decryptToken, plaidScope, ensureSchema, countItems, saveItem, getItem, deleteItem,
   syncTransactions, pickLiabilities, pickHealth,
 } from '../../server/plaid.js';
+import { limitStatus, countNew } from '../../server/bankLimits.js';
 
 const MAX_BODY = 8 * 1024;
 const PROD_ORIGIN = 'https://debt-payoff-app.pages.dev';
@@ -74,6 +76,11 @@ export async function onRequestPost({ request, env, data: ctx }) {
   }
 
   try {
+    // How many of the plan's bank links are left (the Trial counts every one ever made).
+    if (action === 'config') {
+      return json(await limitStatus(env, db, 'plaid', await countEnvItems(db, envName)));
+    }
+
     if (action === 'link_token') {
       const request_ = {
         client_name: 'FinanceOS',
@@ -89,6 +96,7 @@ export async function onRequestPost({ request, env, data: ctx }) {
         request_.access_token = await decryptToken(env, scope, item.token);
       } else {
         if ((await countItems(db, scope)) >= MAX_ITEMS_PER_SCOPE) return json({ error: 'item_limit' }, 403);
+        if ((await limitStatus(env, db, 'plaid', await countEnvItems(db, envName))).remaining === 0) return json({ error: 'item_limit' }, 403);
         request_.products = ['transactions'];
         request_.optional_products = ['liabilities'];
         request_.transactions = { days_requested: 365 };
@@ -115,6 +123,7 @@ export async function onRequestPost({ request, env, data: ctx }) {
       if ((await countItems(db, scope)) >= MAX_ITEMS_PER_SCOPE) return json({ error: 'item_limit' }, 403);
       const institution = typeof body.institution === 'string' ? body.institution.slice(0, 80) : null;
       const res = await plaidCall(env, '/item/public_token/exchange', { public_token: body.publicToken });
+      await countNew(db, 'plaid', await countEnvItems(db, envName));
       await saveItem(db, {
         itemId: res.item_id,
         scope,
@@ -172,6 +181,11 @@ export async function onRequestPost({ request, env, data: ctx }) {
   } catch (err) {
     return plaidFailure(err);
   }
+}
+
+async function countEnvItems(db, envName) {
+  const row = await db.prepare('SELECT COUNT(*) AS n FROM plaid_items WHERE env = ?1').bind(envName).first();
+  return row?.n ?? 0;
 }
 
 export function onRequestGet() {

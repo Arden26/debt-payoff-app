@@ -161,9 +161,11 @@ export function AuthProvider({ children }) {
   // Direct bank connections (Plaid) are only for accounts the server allows. A cached account
   // from before this flag existed falls back to the admin role; the server enforces it anyway.
   const canConnectBanks = Boolean(account && (account.plaid ?? account.role === 'admin'));
+  // Teller (Plaid-like, free tier) is open to every account once the server has it set up.
+  const tellerReady = Boolean(account?.teller);
 
   return (
-    <AuthContext.Provider value={{ status, account, offline, canConnectBanks, login, signup, logout, expired, setUsername, changePassword, signOutOthers, deleteAccount }}>
+    <AuthContext.Provider value={{ status, account, offline, canConnectBanks, tellerReady, login, signup, logout, expired, setUsername, changePassword, signOutOthers, deleteAccount }}>
       {children}
     </AuthContext.Provider>
   );

@@ -1,12 +1,12 @@
 # Security headers for every page and file Cloudflare Pages serves (API replies set their own).
 # - frame-ancestors 'none' / X-Frame-Options: no other site can load the app in a hidden frame.
-# - The CSP only lets the app load code from itself and Plaid's Link script, and only talk to
-#   itself and Plaid, so injected code couldn't send data anywhere else.
+# - The CSP only lets the app load code from itself and Plaid's / Teller's Connect scripts, and
+#   only talk to itself, Plaid and Teller, so injected code couldn't send data anywhere else.
 #   script-src keeps 'unsafe-inline' for the theme script in index.html and because Plaid Link
 #   asks for it (https://plaid.com/docs/link/web/).
 # - Photos for the assistant are data:/blob: URLs; fonts ship with the app.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.plaid.com https://cdn.teller.io; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://*.plaid.com https://*.teller.io; frame-src https://cdn.plaid.com https://teller.io https://*.teller.io; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin

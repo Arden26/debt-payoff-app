@@ -304,6 +304,7 @@ export function reducer(state, action) {
           cursor: '', lastSync: null, status: 'ok', error: null, ignoredAccounts: [],
           // SimpleFIN Bridge links: one link can cover several banks.
           ...(action.provider === 'simplefin' ? { provider: 'simplefin', linkId: action.linkId, accounts: action.accounts || [] } : {}),
+          ...(action.provider === 'teller' ? { provider: 'teller', linkId: action.linkId, enrollmentId: action.enrollmentId } : {}),
         }],
       };
     }

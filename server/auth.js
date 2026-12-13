@@ -11,6 +11,7 @@
  */
 
 import { plaidAllowed } from './plaid.js';
+import { tellerConfigured } from './teller.js';
 
 export const COOKIE = 'fos_session';
 export const SESSION_DAYS = 60;
@@ -222,6 +223,7 @@ export const publicAccount = (a, env = {}) => ({
   role: a.role,
   sessionId: a.sessionId,
   plaid: plaidAllowed(env, a),
+  teller: tellerConfigured(env),
   admin: isOwner(env, a),
 });
 
