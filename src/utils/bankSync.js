@@ -98,17 +98,18 @@ function findManualMatch(transactions, txn, taken) {
     && dayDiff(m.date, txn.date) <= 3);
 }
 
-const isSimplefinId = (id) => typeof id === 'string' && id.startsWith('sf_');
+// Which bank service a transaction came from: Plaid ids are bare, SimpleFIN `sf_`, Teller `tl_`.
+const serviceOf = (id) => (typeof id !== 'string' ? null : id.startsWith('sf_') ? 'sf' : id.startsWith('tl_') ? 'tl' : 'plaid');
 
 /**
- * While moving from Plaid to SimpleFIN (or both are connected), the same bank line arrives from
+ * While moving between Plaid, Teller and SimpleFIN (or two are connected), the same bank line arrives from
  * both. A bank transaction from the other service with the same direction, amount and a date
  * within 3 days is taken as the same one; it's marked so it can't match twice.
  */
 function findOtherServiceMatch(transactions, txn, taken) {
-  const mine = isSimplefinId(txn.bankTxnId);
+  const mine = serviceOf(txn.bankTxnId);
   const hit = transactions.find((m) =>
-    m.source === 'bank' && m.bankTxnId && isSimplefinId(m.bankTxnId) !== mine && !taken.has(m.id)
+    m.source === 'bank' && m.bankTxnId && serviceOf(m.bankTxnId) !== mine && !taken.has(m.id)
     && m.type === txn.type && Math.abs((Number(m.amount) || 0) - txn.amount) < 0.005
     && dayDiff(m.date, txn.date) <= 3);
   if (hit) taken.add(hit.id);
@@ -312,8 +313,10 @@ export const LIABILITIES_EVERY_MS = 20 * 60 * 60 * 1000;
 
 /** SimpleFIN Bridge asks for at most ~24 calls a day and refreshes banks about daily. */
 export const SIMPLEFIN_SYNC_EVERY_MS = 3 * 60 * 60 * 1000;
+/** Teller fetches live from the bank on each call, so a little less often than Plaid. */
+export const TELLER_SYNC_EVERY_MS = 30 * 60 * 1000;
 
 export function linkNeedsSync(link, now = Date.now()) {
-  const every = link.provider === 'simplefin' ? SIMPLEFIN_SYNC_EVERY_MS : SYNC_EVERY_MS;
+  const every = link.provider === 'simplefin' ? SIMPLEFIN_SYNC_EVERY_MS : link.provider === 'teller' ? TELLER_SYNC_EVERY_MS : SYNC_EVERY_MS;
   return link.status !== 'relink' && (!link.lastSync || now - link.lastSync > every);
 }

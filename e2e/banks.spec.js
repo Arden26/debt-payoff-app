@@ -68,3 +68,75 @@ test('a Plaid bank that stopped sending data shows Reconnect', async ({ page, er
   await expect(page.getByRole('button', { name: 'Reconnect' })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+const TELLER_ACCOUNT = { sessionId: 'e2e-session', email: 'friend@example.com', username: 'friend', admin: false, plaid: false, teller: true, ai: true };
+
+async function mockTeller(page, { remaining = 97 } = {}) {
+  const calls = [];
+  // Teller's Connect window, faked: logging in succeeds straight away.
+  await page.addInitScript(() => {
+    window.TellerConnect = {
+      setup: (opts) => ({
+        open: () => { window.__tellerOpts = { applicationId: opts.applicationId, environment: opts.environment, enrollmentId: opts.enrollmentId || null }; setTimeout(() => opts.onSuccess({ accessToken: 'token_e2e', user: { id: 'usr_1' }, enrollment: { id: 'enr_1', institution: { name: 'Chase' } } }), 50); },
+      }),
+    };
+  });
+  await page.route('**/api/teller', async (route) => {
+    const body = route.request().postDataJSON();
+    calls.push(body);
+    const json = (b, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(b) });
+    if (body.action === 'config') return json({ applicationId: 'app_e2e', environment: 'development', cap: 100, used: 100 - remaining, remaining });
+    if (body.action === 'save') return json({ linkId: 'abcdef123456', institution: 'Chase', enrollmentId: 'enr_1' });
+    if (body.action === 'sync') {
+      return json({
+        added: [{ id: 'tl_tx1', accountId: 'tl_acc', accountType: 'depository', amount: 18.75, date: '2026-12-06', name: 'Blue Bottle', pending: false, category: 'FOOD_AND_DRINK', detailed: null, details: {} }],
+        modified: [], removed: [],
+        accounts: [{ id: 'tl_acc', name: 'Total Checking', shortName: 'Total Checking', mask: '9876', type: 'depository', balance: 1234.56, institution: 'Chase' }],
+      });
+    }
+    return json({ ok: true });
+  });
+  return calls;
+}
+
+for (const style of STYLES) {
+  test(`${style}: any user connects a bank through Teller with one tap`, async ({ page, errors, isMobile }) => {
+    if (isMobile) await page.setViewportSize({ width: 320, height: 800 });
+    const { saves } = await openApp(page, { style, scenario: 'empty', route: 'settings', account: TELLER_ACCOUNT });
+    const calls = await mockTeller(page);
+    // Routes were added after the app opened: open Settings again so config is asked through them.
+    await page.reload();
+    const connect = page.getByRole('button', { name: 'Connect a bank' });
+    await connect.scrollIntoViewIfNeeded();
+    await connect.click();
+    await expect(page.getByText('Total Checking ••9876')).toBeVisible();
+    expect(await page.evaluate(() => window.__tellerOpts)).toEqual({ applicationId: 'app_e2e', environment: 'development', enrollmentId: null });
+    expect(calls.find((c) => c.action === 'save')).toMatchObject({ accessToken: 'token_e2e', enrollmentId: 'enr_1', institution: 'Chase' });
+    await expect.poll(() => saves.some((s) => (s.transactions || []).some((t) => t.bankTxnId === 'tl_tx1'))).toBe(true);
+    await expect.poll(() => saves.at(-1)?.bankLinks?.[0]).toMatchObject({ provider: 'teller', enrollmentId: 'enr_1' });
+    // No Plaid for this account, and SimpleFIN stays out of the way.
+    await expect(page.getByRole('button', { name: 'Connect with Plaid' })).toHaveCount(0);
+    await expect(page.getByLabel('SimpleFIN setup token')).toHaveCount(0);
+    expect(await sideways(page)).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('Connect hides when the free Teller connections are used up', async ({ page, errors }) => {
+  await openApp(page, { scenario: 'empty', route: 'settings', account: TELLER_ACCOUNT });
+  await mockTeller(page, { remaining: 0 });
+  await page.reload();
+  await expect(page.getByTestId('teller-full')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Connect a bank' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Import a CSV' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('Connect with Plaid hides when the Plaid plan is full', async ({ page, errors }) => {
+  await openApp(page, { scenario: 'empty', route: 'settings', account: { ...TELLER_ACCOUNT, admin: true, plaid: true, teller: false } });
+  await page.route('**/api/plaid', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ cap: 10, used: 10, remaining: 0 }) }));
+  await page.reload();
+  await expect(page.getByTestId('plaid-full')).toContainText('All 10 Plaid connections');
+  await expect(page.getByRole('button', { name: 'Connect a bank' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

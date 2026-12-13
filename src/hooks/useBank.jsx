@@ -10,6 +10,7 @@ import { track } from '../lib/usage.js';
  */
 
 const LINK_SCRIPT = 'https://cdn.plaid.com/link/v2/stable/link-initialize.js';
+const TELLER_SCRIPT = 'https://cdn.teller.io/connect/connect.js';
 const PENDING_KEY = 'financeos_plaid_pending'; // link token kept across a bank's OAuth redirect
 const OAUTH_PATH = '/plaid-oauth';
 const MAX_ROUNDS = 6; // sync pages per bank per run (each round is up to 4,000 changes)
@@ -30,6 +31,21 @@ function loadPlaid() {
   return scriptPromise;
 }
 
+let tellerPromise = null;
+function loadTeller() {
+  if (window.TellerConnect) return Promise.resolve(window.TellerConnect);
+  if (!tellerPromise) {
+    tellerPromise = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = TELLER_SCRIPT;
+      s.onload = () => (window.TellerConnect ? resolve(window.TellerConnect) : reject(new Error('Teller failed to load')));
+      s.onerror = () => { tellerPromise = null; reject(new Error('offline')); };
+      document.body.appendChild(s);
+    });
+  }
+  return tellerPromise;
+}
+
 const MESSAGES = {
   not_configured: 'Bank connections aren’t set up on the server yet.',
   plaid_not_allowed: 'Direct bank connections aren’t available on this account. Import a CSV from your bank instead.',
@@ -43,13 +59,18 @@ const MESSAGES = {
   payment_required: 'Your SimpleFIN Bridge subscription has ended. Renew it at bridge.simplefin.org to keep syncing.',
   access_revoked: 'SimpleFIN access was turned off. Make a new setup token in SimpleFIN Bridge and connect again.',
   bridge_error: 'SimpleFIN Bridge didn’t answer. It’ll retry later.',
+  // Teller
+  teller: 'Your bank didn’t answer through Teller. It’ll retry later.',
+  teller_full: 'All the free bank connections are used up, so new banks can’t be connected right now. Import a CSV instead.'
 };
 
 const BankContext = createContext(null);
 
 export function BankProvider({ children }) {
   const { state, dispatch, synced } = useFinance();
-  const { expired, canConnectBanks } = useAuth();
+  const { expired, canConnectBanks, tellerReady } = useAuth();
+  // Free-tier slots left: { plaid: {cap, used, remaining}, teller: {..., applicationId, environment} }
+  const [limits, setLimits] = useState({});
   const stateRef = useRef(state);
   stateRef.current = state;
   const running = useRef(new Set());
@@ -97,9 +118,33 @@ export function BankProvider({ children }) {
     dispatch({ type: 'BANK_SYNC_APPLIED', itemId: link.itemId, result: data, at: Date.now() });
   }, [api, dispatch]);
 
+  /** Teller: one call brings every account on the enrollment since the last good sync. */
+  const syncTeller = useCallback(async (link) => {
+    const { ok, data } = await api('sync', { linkId: link.linkId }, '/api/teller');
+    if (!ok) {
+      const { itemId } = link;
+      if (data.error === 'relink') {
+        dispatch({ type: 'BANK_LINK_STATUS', itemId, status: 'relink', error: `Log in to ${link.institution || 'your bank'} again to keep syncing.` });
+      } else if (data.error === 'unknown_item') {
+        dispatch({ type: 'BANK_LINK_STATUS', itemId, status: 'gone', error: 'This connection no longer exists. Remove it and connect again.' });
+      } else {
+        dispatch({ type: 'BANK_LINK_STATUS', itemId, status: 'error', error: MESSAGES[data.error] || 'Sync failed. It’ll retry later.' });
+      }
+      return;
+    }
+    dispatch({ type: 'BANK_SYNC_APPLIED', itemId: link.itemId, result: data, at: Date.now() });
+  }, [api, dispatch]);
+
   /** Pull new transactions for one bank, page by page, applying each page as it arrives. */
   const syncOne = useCallback(async (itemId, { force = true } = {}) => {
     if (running.current.has(itemId)) return;
+    const tlLink = stateRef.current.bankLinks.find((l) => l.itemId === itemId && l.provider === 'teller');
+    if (tlLink) {
+      running.current.add(itemId);
+      mark(itemId, true);
+      try { await syncTeller(tlLink); } finally { running.current.delete(itemId); mark(itemId, false); }
+      return;
+    }
     const sfLink = stateRef.current.bankLinks.find((l) => l.itemId === itemId && l.provider === 'simplefin');
     if (sfLink) {
       running.current.add(itemId);
@@ -160,17 +205,82 @@ export function BankProvider({ children }) {
       running.current.delete(itemId);
       mark(itemId, false);
     }
-  }, [api, dispatch, syncSimplefin]);
+  }, [api, dispatch, syncSimplefin, syncTeller]);
 
   const syncAll = useCallback(async ({ force = false, manual = false } = {}) => {
     const links = stateRef.current.bankLinks.filter((l) =>
-      // Plaid only for accounts allowed to use it (the server would refuse); SimpleFIN for anyone.
-      (l.provider === 'simplefin' || canConnectBanks)
+      // Plaid only for accounts allowed to use it (the server would refuse); Teller and SimpleFIN for anyone.
+      (l.provider === 'simplefin' || (l.provider === 'teller' && tellerReady) || (!l.provider && canConnectBanks))
       // SimpleFIN is called on its own schedule even when the app opens (24 calls a day at most).
       && (force && (l.provider !== 'simplefin' || manual) ? l.status !== 'relink' : linkNeedsSync(l)));
     if (links.length) track('bank:sync');
     for (const l of links) await syncOne(l.itemId, { force: manual }); // one at a time: gentle on rate limits
-  }, [syncOne, canConnectBanks]);
+  }, [syncOne, canConnectBanks, tellerReady]);
+
+  /** How many free bank connections are left on Plaid and Teller (each counts every one ever made). */
+  const refreshLimits = useCallback(async () => {
+    const next = {};
+    if (tellerReady) {
+      const { ok, data } = await api('config', {}, '/api/teller');
+      if (ok) next.teller = data;
+    }
+    if (canConnectBanks) {
+      const { ok, data } = await api('config', {});
+      if (ok) next.plaid = data;
+    }
+    setLimits(next);
+    return next;
+  }, [api, tellerReady, canConnectBanks]);
+
+  useEffect(() => { if (synced) refreshLimits(); }, [synced, refreshLimits]);
+
+  /** Open Teller Connect: add a bank, or (with a link) log in to it again. */
+  const openTeller = useCallback(async (link = null) => {
+    const key = link?.itemId || 'teller';
+    setError(null);
+    mark(key, true);
+    try {
+      const cfg = limits.teller?.applicationId ? limits.teller : (await refreshLimits()).teller;
+      if (!cfg?.applicationId) { setError(MESSAGES.not_configured); return false; }
+      if (!link && cfg.remaining === 0) { setError(MESSAGES.teller_full); return false; }
+      const TellerConnect = await loadTeller();
+      return await new Promise((resolve) => {
+        const connect = TellerConnect.setup({
+          applicationId: cfg.applicationId,
+          environment: cfg.environment,
+          products: ['transactions', 'balance'],
+          ...(link?.enrollmentId ? { enrollmentId: link.enrollmentId } : {}),
+          onSuccess: async (enrollment) => {
+            if (link) {
+              dispatch({ type: 'BANK_LINK_STATUS', itemId: link.itemId, status: 'ok' });
+              await syncOne(link.itemId);
+              resolve(true);
+              return;
+            }
+            const { ok, data } = await api('save', {
+              accessToken: enrollment.accessToken,
+              enrollmentId: enrollment.enrollment?.id,
+              institution: enrollment.enrollment?.institution?.name,
+            }, '/api/teller');
+            refreshLimits();
+            if (!ok) { setError(MESSAGES[data.error] || 'Couldn’t finish connecting. Please try again.'); resolve(false); return; }
+            const itemId = `tl_${data.linkId}`;
+            dispatch({ type: 'BANK_LINK_ADDED', itemId, provider: 'teller', linkId: data.linkId, enrollmentId: data.enrollmentId, institution: data.institution || 'Bank' });
+            setTimeout(() => syncOne(itemId), 0);
+            track('bank:teller');
+            resolve(true);
+          },
+          onExit: () => resolve(false),
+        });
+        connect.open();
+      });
+    } catch {
+      setError(MESSAGES.offline.replace('Plaid', 'the bank service'));
+      return false;
+    } finally {
+      mark(key, false);
+    }
+  }, [api, dispatch, syncOne, limits.teller, refreshLimits]);
 
   /** Connect SimpleFIN Bridge with the one-time setup token the person copied from the Bridge. */
   const connectSimplefin = useCallback(async (setupToken) => {
@@ -240,14 +350,22 @@ export function BankProvider({ children }) {
     }
   }, [api, openLink]);
 
-  const connect = useCallback(() => startLink(null), [startLink]);
-  const reconnect = useCallback((itemId) => startLink(itemId), [startLink]);
+  const connect = useCallback(async () => {
+    const ok = await startLink(null);
+    refreshLimits();
+    return ok;
+  }, [startLink, refreshLimits]);
+  const connectTeller = useCallback(() => openTeller(null), [openTeller]);
+  const reconnect = useCallback((itemId) => {
+    const link = stateRef.current.bankLinks.find((l) => l.itemId === itemId);
+    return link?.provider === 'teller' ? openTeller(link) : startLink(itemId);
+  }, [startLink, openTeller]);
 
   const remove = useCallback(async (itemId) => {
     mark(itemId, true);
     const link = stateRef.current.bankLinks.find((l) => l.itemId === itemId);
-    const { ok, data } = link?.provider === 'simplefin'
-      ? await api('remove', { linkId: link.linkId }, '/api/simplefin')
+    const { ok, data } = link?.provider === 'simplefin' || link?.provider === 'teller'
+      ? await api('remove', { linkId: link.linkId }, `/api/${link.provider}`)
       : await api('remove', { itemId });
     mark(itemId, false);
     if (!ok && data.error !== 'unknown_item') { setError(MESSAGES[data.error] || 'Couldn’t disconnect. Try again.'); return false; }
@@ -278,7 +396,7 @@ export function BankProvider({ children }) {
   }, [synced, syncAll]);
 
   return (
-    <BankContext.Provider value={{ canConnect: canConnectBanks, connect, connectSimplefin, reconnect, remove, syncAll, syncOne, busy, error, clearError: () => setError(null) }}>
+    <BankContext.Provider value={{ canConnect: canConnectBanks, tellerReady, limits, connect, connectTeller, connectSimplefin, reconnect, remove, syncAll, syncOne, busy, error, clearError: () => setError(null) }}>
       {children}
     </BankContext.Provider>
   );

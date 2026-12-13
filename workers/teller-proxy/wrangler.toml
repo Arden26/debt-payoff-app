@@ -1,0 +1,9 @@
+name = "financeos-teller"
+main = "index.js"
+compatibility_date = "2024-09-23"
+workers_dev = false   # no public URL: only FinanceOS's service binding can call it
+
+# Teller's client certificate, uploaded with `wrangler mtls-certificate upload`.
+[[mtls_certificates]]
+binding = "TELLER_CERT"
+certificate_id = "REPLACE_WITH_CERTIFICATE_ID"
