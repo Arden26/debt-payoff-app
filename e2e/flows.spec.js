@@ -256,6 +256,29 @@ test('add sheet: "done" on the keyboard puts it away', async ({ page }) => {
   await expect(page.getByRole('dialog', { name: 'Add a transaction' })).toBeVisible();
 });
 
+test('add sheet: category chips only slide sideways, never up and down', async ({ page }) => {
+  await openApp(page);
+  await page.getByRole('button', { name: 'Add transaction' }).first().click();
+  const sheet = page.getByRole('dialog', { name: 'Add a transaction' });
+  for (const tab of ['Money out', 'Money in']) {
+    await sheet.getByRole('tab', { name: tab }).click();
+    const chips = sheet.getByRole('listbox', { name: 'Category' });
+    // Pick the last chip so the selected (slightly bigger) chip is in the row.
+    await chips.getByRole('option').last().click();
+    const m = await chips.evaluate((el) => {
+      el.scrollTop = 40;
+      const cs = getComputedStyle(el);
+      const row = el.getBoundingClientRect();
+      const on = el.querySelector('.is-on').getBoundingClientRect();
+      return { top: el.scrollTop, oy: cs.overflowY, sh: el.scrollHeight, ch: el.clientHeight, fits: on.top >= row.top && on.bottom <= row.bottom };
+    });
+    expect(m.top, `${tab}: row moved vertically`).toBe(0);
+    expect(m.sh, `${tab}: chips taller than the row`).toBeLessThanOrEqual(m.ch);
+    expect(m.fits, `${tab}: selected chip clipped`).toBe(true);
+    if (m.oy !== 'visible') expect(m.oy).toBe('hidden');
+  }
+});
+
 test('a change made on another device is merged, not lost', async ({ page, errors }) => {
   const { saves } = await openApp(page);
   // The phone in the other room added a transaction after this page loaded.

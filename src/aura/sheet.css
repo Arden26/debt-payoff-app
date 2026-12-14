@@ -72,7 +72,7 @@
 .ad-name:focus-within { box-shadow: 0 0 0 2px var(--ad-accent); }
 .au .ad-suggest { align-self: flex-start; padding: 6px 12px; border-radius: 999px; font-size: 13px; color: var(--ad-accent); background: color-mix(in srgb, var(--ad-accent) 13%, transparent); }
 
-.ad-chips { display: flex; gap: 6px; overflow-x: auto; margin: 0 -16px; padding: 2px 16px; scrollbar-width: none; scroll-snap-type: x proximity; }
+.ad-chips { display: flex; align-items: center; gap: 6px; overflow-x: auto; overflow-y: hidden; margin: -3px -16px; padding: 5px 16px; scrollbar-width: none; scroll-snap-type: x proximity; }
 .ad-chips::-webkit-scrollbar { display: none; }
 /* A fade at the edge says the chips scroll. */
 @media (max-width: 759px) { .ad-chips { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); } }
@@ -87,7 +87,7 @@
 
 .ad-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .ad-row-label { flex: none; width: 76px; font-size: 13px; color: var(--ad-muted); }
-.ad-pills { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; min-width: 0; padding: 2px; }
+.ad-pills { display: flex; align-items: center; gap: 6px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; min-width: 0; padding: 2px; }
 .ad-pills::-webkit-scrollbar { display: none; }
 .au .ad-pills button, .ad-date {
   flex: none; height: 32px; padding: 0 12px; border-radius: 999px;
