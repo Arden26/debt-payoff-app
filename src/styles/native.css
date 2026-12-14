@@ -53,6 +53,15 @@ html.touch .sheet-panel > .overflow-y-auto { touch-action: pan-y; }
 
 /* Scrolling areas inside the app (sheets, lists, chip rows) keep the scroll to themselves. */
 [role='dialog'], [role='dialog'] *, .ad-body, .ad-chips { overscroll-behavior: contain; }
+/* Sideways rows (category chips, pills, date strips, carousels) only ever move left and right.
+   overflow-y hidden stops iOS rubber-banding the row up and down inside its own box, and a
+   vertical drag that starts on a chip goes to the sheet/page instead of the row. */
+:is(.ad-chips, .ad-pills, .td-dates, .ps-carousel, .ux-jump) {
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  overscroll-behavior-y: auto;
+}
+html.touch :is(.ad-chips, .ad-pills, .td-dates, .ps-carousel, .ux-jump) { touch-action: pan-x pan-y; }
 
 /* ── Controls behave like controls, not text ─────────────────────────────────────────────── */
 html.touch :is(button, a, label, nav, header, [role='button'], [role='tab'], [role='switch'], [role='menuitem'], .eyebrow, .label, .seg-item, .tab, summary),
