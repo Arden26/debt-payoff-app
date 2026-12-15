@@ -16,7 +16,7 @@ import { debtPaidStats } from '../utils/debtLink.js';
 /** "min $150/mo", never more than what's left; pay-in-4 Klarna as its instalment. */
 function minLabel(debt, balance) {
   const k = parseKlarnaKey(debt.klarnaKey);
-  if (k && debt.klarnaCadence === 'biweekly') {
+  if (k && debt.klarnaCadence === 'biweekly' && !debt.scheduleSet) {
     const left = Math.round(balance / k.amount);
     return `${formatCurrencyExact(k.amount)} every 2 weeks${left > 0 ? ` · ${left} of 4 left` : ''}`;
   }

@@ -70,7 +70,8 @@ export function debtSchedule(debt, state, today = new Date()) {
     return { frequency: freqOf(rec.frequency), amount: num(rec.amount), next, late, dueDate: rec.nextDate, source: 'recurring', recurringId: rec.id };
   }
 
-  if (debt.klarnaKey && debt.klarnaCadence === 'biweekly') {
+  // A schedule you set on the debt yourself wins over the one worked out from Klarna charges.
+  if (debt.klarnaKey && debt.klarnaCadence === 'biweekly' && !debt.scheduleSet) {
     const k = parseKlarnaKey(debt.klarnaKey);
     if (k) {
       const paid = klarnaChargesFor(debt, state?.transactions).length;
