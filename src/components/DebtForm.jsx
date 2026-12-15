@@ -25,7 +25,7 @@ const DEBT_PRESETS = [
   { label: 'Medical Debt', apr: 0, kind: 'loan' },
 ];
 
-export function DebtForm({ initialValues, onSave, onCancel, isEditing = false }) {
+export function DebtForm({ initialValues, onSave, onCancel, isEditing = false, note = null }) {
   const [values, setValues] = useState({ ...DEFAULT_VALUES, ...(initialValues ?? {}), kind: initialValues?.kind ?? '', creditLimit: initialValues?.creditLimit ?? '', promoApr: initialValues?.promoApr ?? '', promoEnd: initialValues?.promoEnd ?? '', payFrequency: initialValues?.payFrequency || 'monthly', payAmount: initialValues?.payAmount ?? '', nextDue: initialValues?.nextDue ?? '' });
   const monthly = !values.payFrequency || values.payFrequency === 'monthly';
   const [promo, setPromo] = useState(Boolean(initialValues?.promoEnd));
@@ -99,9 +99,8 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false })
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3">
-      <div className="text-xs font-semibold text-slate-600 mb-2">
-        {isEditing ? 'Edit Debt' : 'Add New Debt'}
-      </div>
+      {/* The sheet's own title already says Add or Edit Debt. */}
+      {note && <p className="text-xs text-slate-500 -mt-1">{note}</p>}
 
       {/* Quick presets */}
       {!isEditing && (
@@ -174,10 +173,10 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false })
         <div>
           <label className="label" htmlFor="debt-kind">Type</label>
           <select id="debt-kind" className="input" value={values.kind || ''} onChange={set('kind')}>
-            <option value="">Guess from the name</option>
+            <option value="">Auto</option>
             <option value="card">Credit card</option>
             <option value="loan">Loan</option>
-            <option value="bnpl">Pay later (Klarna, Afterpay…)</option>
+            <option value="bnpl">Pay later</option>
           </select>
         </div>
         <div>
@@ -299,7 +298,7 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false })
               {errors.minPayment && (
                 <p className="text-xs text-red-500 mt-0.5">{errors.minPayment}</p>
               )}
-              {values.balance && values.apr && !values.minPayment && (
+              {values.balance !== '' && values.apr !== '' && !values.minPayment && (
                 <p className="text-xs text-slate-400 mt-0.5">
                   Tip: typical minimum is ~2% of balance
                 </p>

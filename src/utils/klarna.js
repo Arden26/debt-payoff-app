@@ -202,7 +202,7 @@ export function linkKlarnaPayments(state) {
     if (!d.klarnaKey) return d;
     const k = parseKlarnaKey(d.klarnaKey);
     const full = d.klarnaCadence === 'biweekly' && k
-      ? Math.round(k.amount * 4 * 100) / 100
+      ? Math.round(Math.max(k.amount * 4, d.klarnaBase ? (Number(d.klarnaBase.balance) || 0) + (Number(d.klarnaBase.paid) || 0) * k.amount : 0) * 100) / 100
       : Math.round(((parseFloat(d.balance) || 0) + (paid.get(d.id) || 0)) * 100) / 100;
     if ((parseFloat(d.originalBalance) || 0) + 0.005 >= full) return d;
     changed = true;
@@ -219,10 +219,66 @@ export function refreshKlarnaBalances(state, today) {
     const k = parseKlarnaKey(d.klarnaKey);
     if (!k) return d;
     const count = klarnaChargesFor(d, state.transactions).length;
-    const left = Math.round(Math.max(0, 4 - count) * k.amount * 100) / 100;
-    if (count === 0 || left === parseFloat(d.balance)) return d;
+    // A balance you set yourself wins; charges after it still come off it.
+    const base = d.klarnaBase;
+    const left = base
+      ? Math.round(Math.max(0, (Number(base.balance) || 0) - Math.max(0, count - (Number(base.paid) || 0)) * k.amount) * 100) / 100
+      : Math.round(Math.max(0, 4 - count) * k.amount * 100) / 100;
+    if ((count === 0 && !base) || left === parseFloat(d.balance)) return d;
     changed = true;
     return { ...d, balance: left };
   });
   return changed ? { ...state, debts } : state;
+}
+
+/** A pay-in-4 Klarna debt whose balance and dates follow its charges. */
+export function isTrackedKlarna(debt) {
+  return Boolean(debt?.klarnaKey) && debt.klarnaCadence === 'biweekly' && Boolean(parseKlarnaKey(debt.klarnaKey));
+}
+
+const SCHEDULE_FIELDS = ['payFrequency', 'payAmount', 'nextDue', 'dueDay', 'minPayment'];
+const same = (a, b) => {
+  const blank = (v) => v == null || v === '' || v === 'monthly';
+  if (blank(a) || blank(b)) return blank(a) && blank(b);
+  const na = Number(a);
+  const nb = Number(b);
+  return Number.isFinite(na) && Number.isFinite(nb) ? Math.abs(na - nb) < 0.005 : String(a) === String(b);
+};
+
+/**
+ * Keeps what you changed on a tracked Klarna debt. Without this the next refresh puts the
+ * balance and schedule back from the charges, so an edit looks like it did nothing.
+ *  - a new balance becomes `klarnaBase` (balance + charges seen then); later charges come off it;
+ *  - a new frequency, amount, date, due day or minimum sets `scheduleSet`, and the debt is paid
+ *    on the schedule you picked (utils/debtSchedule.js) instead of every two weeks.
+ */
+export function keepKlarnaEdits(prev, next, transactions) {
+  if (!isTrackedKlarna(prev) || !next) return next;
+  const out = { ...next };
+  if (!same(next.balance, prev.balance)) {
+    out.klarnaBase = { balance: Math.round((parseFloat(next.balance) || 0) * 100) / 100, paid: klarnaChargesFor(prev, transactions).length };
+  }
+  if (!prev.scheduleSet && SCHEDULE_FIELDS.some((f) => !same(next[f], prev[f]))) out.scheduleSet = true;
+  return out;
+}
+
+/**
+ * What the Edit Debt form starts with for a tracked Klarna debt: "Every 2 weeks", the
+ * instalment and the next charge date, matching how the app actually schedules it.
+ */
+export function klarnaFormValues(debt, transactions) {
+  if (!isTrackedKlarna(debt) || debt.scheduleSet) return debt;
+  const k = parseKlarnaKey(debt.klarnaKey);
+  const paid = klarnaChargesFor(debt, transactions).length;
+  return { ...debt, payFrequency: 'biweekly', payAmount: k.amount, nextDue: isoOf(toDay(k.start) + 14 * Math.min(paid, 3)) };
+}
+
+/** Undoes klarnaFormValues when the schedule wasn't touched, so saving keeps it automatic. */
+export function klarnaFormResult(debt, shown, saved) {
+  if (shown === debt || !shown) return saved;
+  const untouched = ['payFrequency', 'payAmount', 'nextDue'].every((f) => same(saved[f], shown[f]));
+  if (!untouched) return saved;
+  const out = { ...saved };
+  for (const f of SCHEDULE_FIELDS) out[f] = debt[f] ?? null;
+  return out;
 }

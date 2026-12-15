@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { DebtForm } from '../DebtForm.jsx';
 import { DebtList } from '../DebtList.jsx';
@@ -11,6 +11,7 @@ import { ExportButtons } from '../ExportButtons.jsx';
 import { simulatePayoff, formatCurrency } from '../../utils/debtCalc.js';
 import { Modal } from '../Shared/Modal.jsx';
 import { DebtSuggestions } from '../Bank/DebtSuggestions.jsx';
+import { isTrackedKlarna, klarnaFormValues, klarnaFormResult } from '../../utils/klarna.js';
 import { PageHeader, CardHead } from '../ui/layout.jsx';
 import { ProgressCard } from './ProgressCard.jsx';
 import { DebtTools } from '../Freedom/DebtTools.jsx';
@@ -57,8 +58,16 @@ export function DebtView({ header } = {}) {
     setShowForm(false);
   };
 
+  // A tracked Klarna debt opens showing its real schedule (every 2 weeks); saving without
+  // touching it keeps it automatic (utils/klarna.js).
+  const editShown = useMemo(() => (editingDebt ? klarnaFormValues(editingDebt, state.transactions) : null), [editingDebt, state.transactions]);
+  const editNote = editingDebt && isTrackedKlarna(editingDebt)
+    ? (editingDebt.scheduleSet || editingDebt.klarnaBase
+      ? 'Klarna charges still come off this balance. Your own balance and schedule are kept.'
+      : 'Worked out from your Klarna charges. Change anything here and your values are kept.')
+    : null;
   const handleUpdateDebt = (data) => {
-    dispatch({ type: 'UPDATE_DEBT', payload: data });
+    dispatch({ type: 'UPDATE_DEBT', payload: klarnaFormResult(editingDebt, editShown, data) });
     setEditingDebt(null);
   };
 
@@ -162,7 +171,7 @@ export function DebtView({ header } = {}) {
       )}
       {editingDebt && (
         <Modal title="Edit Debt" onClose={() => setEditingDebt(null)}>
-          <DebtForm initialValues={editingDebt} onSave={handleUpdateDebt} onCancel={() => setEditingDebt(null)} isEditing />
+          <DebtForm initialValues={editShown} onSave={handleUpdateDebt} onCancel={() => setEditingDebt(null)} isEditing note={editNote} />
         </Modal>
       )}
       {payingDebt && (

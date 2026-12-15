@@ -6,7 +6,7 @@ import { useAuth } from '../hooks/useAuth.jsx';
 import { useReminders } from '../hooks/useReminders.js';
 import { STRATEGIES } from '../utils/debtCalc.js';
 import { applyBankSync, applyBankDetails } from '../utils/bankSync.js';
-import { linkKlarnaPayments, refreshKlarnaBalances } from '../utils/klarna.js';
+import { linkKlarnaPayments, refreshKlarnaBalances, keepKlarnaEdits } from '../utils/klarna.js';
 import { mergeDuplicate, isReviewableIncome } from '../utils/cleanup.js';
 import { countedIncome } from '../utils/incomeSource.js';
 import { mergeStates } from '../utils/syncMerge.js';
@@ -244,7 +244,7 @@ export function reducer(state, action) {
       return { ...state, debts };
     }
     case 'UPDATE_DEBT':
-      return { ...state, debts: state.debts.map((d) => d.id === action.payload.id ? action.payload : d) };
+      return { ...state, debts: state.debts.map((d) => d.id === action.payload.id ? keepKlarnaEdits(d, action.payload, state.transactions) : d) };
     case 'DELETE_DEBT':
       // Its payments stay in Activity; they just stop pointing at a debt that's gone.
       return {
