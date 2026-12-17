@@ -3,8 +3,12 @@
 ## Before every push: `npm run verify`
 
 `npm run verify` runs, in order: `lint` (ESLint), `typecheck` (TypeScript over the JS, failing on
-missing modules, missing exports and undefined names), `test` (Vitest unit tests), `build` (Vite)
+missing modules, missing exports and undefined names), `test` (Vitest unit tests), `test:mcp` (the
+Claude connector's tests, including an end-to-end OAuth run of the Worker), `build` (Vite)
 and `e2e` (Playwright, against the build). Never push a commit that fails it.
+
+The Claude connector (`workers/mcp`, see its README) has its own packages: run
+`npm ci --prefix workers/mcp` once, or `npm run test:mcp` (part of verify) can't start.
 
 Playwright needs Chromium. Install it once with `npx playwright install chromium` if you don't
 have it.
