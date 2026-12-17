@@ -10,8 +10,8 @@
  */
 import {
   ensureAuthSchema, accountFromRequest, normalizeEmail, validEmail, validPassword,
-  normalizeUsername, validUsername, parseLogin,
-  hashPassword, verifyPassword, burnTime, isLockedOut, recordFailure, createSession, endSession,
+  normalizeUsername, validUsername,
+  hashPassword, checkLogin, isLockedOut, recordFailure, createSession, endSession,
   sessionCookie, clearCookie, canSignUp, isAdminEmail, newSpaceId, publicAccount,
   endOtherSessions, checkCurrentPassword, setPassword,
 } from '../../../server/auth.js';
@@ -111,19 +111,9 @@ export async function onRequest({ request, env, params }) {
 
   if (action === 'login') {
     // One box for "email or username".
-    const who = parseLogin(body?.login ?? body?.email);
-    if (!who) return json({ error: 'wrong' }, 401);
-    const keys = [`${who.field}:${who.value}`, `ip:${ip}`];
-    if (await isLockedOut(db, keys)) return json({ error: 'locked' }, 429);
-    const user = await db
-      .prepare(`SELECT id, pw, email, username, role, session_id FROM users WHERE ${who.field === 'email' ? 'email' : 'username'} = ?1`)
-      .bind(who.value)
-      .first();
-    const ok = user ? await verifyPassword(password, user.pw) : (await burnTime(password), false);
-    if (!ok) {
-      await recordFailure(db, keys);
-      return json({ error: 'wrong' }, 401);
-    }
+    const { user, error } = await checkLogin(db, body?.login ?? body?.email, password, ip);
+    if (error === 'locked') return json({ error: 'locked' }, 429);
+    if (error) return json({ error: 'wrong' }, 401);
     const token = await createSession(db, user.id);
     await recordAuthEvent(db, user.id, 'login');
     return json({

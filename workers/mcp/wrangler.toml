@@ -1,0 +1,31 @@
+# FinanceOS remote MCP server (Claude custom connector). See README.md.
+name = "financeos-mcp"
+main = "src/index.js"
+compatibility_date = "2026-06-11"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+routes = [{ pattern = "financeos-mcp.spotterlink.app", custom_domain = true }]
+
+[vars]
+# The URL Claude connects to. Every OAuth token is bound to it.
+MCP_RESOURCE = "https://financeos-mcp.spotterlink.app/mcp"
+
+# Grants, codes and tokens (stored hashed by workers-oauth-provider).
+[[kv_namespaces]]
+binding = "OAUTH_KV"
+id = "3ebf342e243a41eaa27adae399ad9542"
+
+# The app's accounts (users, sign-in lockout), backups and the mcp_audit log.
+[[d1_databases]]
+binding = "USAGE_DB"
+database_name = "financeos-db"
+database_id = "91df5ac9-1a79-4207-8551-4f53e9d6bec7"
+
+[observability]
+enabled = true
+
+# Secrets (wrangler secret put …), never in this file:
+#   MCP_ALLOWED_USER_IDS  user ids (D1 users.id) allowed to connect, comma separated
+#   SUPABASE_URL          same value as the Pages app
+#   SUPABASE_KEY          same value as the Pages app (or, for row-level security,
+#   SUPABASE_ANON_KEY + SUPABASE_JWT_SECRET instead; see README.md)

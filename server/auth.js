@@ -165,6 +165,29 @@ export async function recordFailure(db, keys, now = Date.now()) {
   if (Math.random() < 0.05) await db.prepare('DELETE FROM auth_attempts WHERE win < ?1').bind(win - 1).run();
 }
 
+/**
+ * Checks an email-or-username and password, with the per-email/username and per-IP lockout.
+ * Returns { user } (id, email, username, role, session_id) or { error: 'wrong' | 'locked' }.
+ * Used by the app's sign-in and by the Claude connector's sign-in page (workers/mcp).
+ */
+export async function checkLogin(db, identifier, password, ip = 'local') {
+  const who = parseLogin(identifier);
+  if (!who || typeof password !== 'string' || password.length > 200) return { error: 'wrong' };
+  const keys = [`${who.field}:${who.value}`, `ip:${ip}`];
+  if (await isLockedOut(db, keys)) return { error: 'locked' };
+  const user = await db
+    .prepare(`SELECT id, pw, email, username, role, session_id FROM users WHERE ${who.field === 'email' ? 'email' : 'username'} = ?1`)
+    .bind(who.value)
+    .first();
+  const ok = user ? await verifyPassword(password, user.pw) : (await burnTime(password), false);
+  if (!ok) {
+    await recordFailure(db, keys);
+    return { error: 'wrong' };
+  }
+  const { pw, ...rest } = user; // eslint-disable-line no-unused-vars
+  return { user: rest };
+}
+
 export async function createSession(db, userId, now = Date.now()) {
   const token = randomToken();
   await db

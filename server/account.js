@@ -58,6 +58,7 @@ export async function deleteAccount(env, account, { fetchImpl = fetch } = {}) {
   await del(db, 'DELETE FROM feature_usage WHERE user_id = ?1', userId);
   await del(db, 'DELETE FROM auth_events WHERE user_id = ?1', userId);
   await del(db, 'DELETE FROM feedback WHERE user_id = ?1', userId);
+  await del(db, 'DELETE FROM mcp_audit WHERE user_id = ?1', userId); // Claude connector history (workers/mcp)
   await del(db, 'DELETE FROM ai_access WHERE email = ?1', email);
   await db.prepare('DELETE FROM auth_sessions WHERE user_id = ?1').bind(userId).run();
   await db.prepare('DELETE FROM users WHERE id = ?1').bind(userId).run();

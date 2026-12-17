@@ -1,0 +1,357 @@
+/**
+ * The Claude connector's tools: their inputs (zod, strict) and what each one does to the data.
+ *
+ * Every function works on ONE account's state, which store.js loaded for the verified token. An
+ * id that isn't in that state (another account's, a guess, a typo) is simply "Not found". No
+ * input names an account: the schemas are strict, so an extra field like user_id is refused.
+ *
+ * Changes go through the app's reducer (src/context/financeState.js), so a debt payment comes off
+ * its debt, a deleted payment goes back on, and so on, exactly as in the app.
+ */
+import { z } from 'zod';
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../../../src/utils/categoryConfig.js';
+import { DIRECTIONS } from '../../../src/utils/friendDebts.js';
+import { generateId } from '../../../src/utils/formatters.js';
+import { apply } from './store.js';
+
+// ── Inputs ────────────────────────────────────────────────────────────────────
+
+const MAX_AMOUNT = 10_000_000;
+
+const isoDate = z.string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use an ISO date, YYYY-MM-DD')
+  .refine((s) => {
+    const d = new Date(`${s}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s && s >= '1990-01-01' && s <= '2100-12-31';
+  }, 'Not a real date');
+
+const amount = z.number()
+  .positive('Amount must be more than 0')
+  .max(MAX_AMOUNT, 'Amount is too large')
+  .refine((n) => Math.abs(Math.round(n * 100) - n * 100) < 1e-6, 'Use at most 2 decimal places');
+
+const text = (max) => z.string().trim().max(max);
+const id = z.string().trim().min(1).max(100);
+const idempotencyKey = z.string().trim().min(8).max(100).regex(/^[A-Za-z0-9._:-]+$/, 'Letters, numbers and . _ : - only')
+  .describe('Optional. Send the same key again to get the first result back instead of adding a duplicate.');
+
+export const PAYMENT_METHODS = ['cash', 'card', 'bank_transfer', 'other'];
+const txType = z.enum(['income', 'expense']);
+
+export const schemas = {
+  list_transactions: z.object({
+    start_date: isoDate.optional().describe('First day to include (YYYY-MM-DD).'),
+    end_date: isoDate.optional().describe('Last day to include (YYYY-MM-DD).'),
+    type: txType.optional(),
+    category: text(60).optional(),
+    query: text(100).optional().describe('Words to find in the description or notes.'),
+    limit: z.number().int().min(1).max(200).default(50),
+    offset: z.number().int().min(0).max(100000).default(0),
+    include_deleted: z.boolean().default(false).describe('Also list deleted transactions (they can be restored).'),
+  }).strict(),
+  get_summary: z.object({
+    start_date: isoDate,
+    end_date: isoDate,
+  }).strict(),
+  list_categories: z.object({}).strict(),
+  add_transaction: z.object({
+    date: isoDate,
+    amount,
+    type: txType,
+    category: text(60).min(1),
+    description: text(200).min(1),
+    notes: text(500).optional(),
+    payment_method: z.enum(PAYMENT_METHODS).default('cash'),
+    idempotency_key: idempotencyKey.optional(),
+  }).strict(),
+  update_transaction: z.object({
+    id,
+    date: isoDate.optional(),
+    amount: amount.optional(),
+    type: txType.optional(),
+    category: text(60).min(1).optional(),
+    description: text(200).min(1).optional(),
+    notes: text(500).optional(),
+    payment_method: z.enum(PAYMENT_METHODS).optional(),
+  }).strict(),
+  delete_transaction: z.object({ id }).strict(),
+  restore_transaction: z.object({ id }).strict(),
+  list_debts: z.object({
+    status: z.enum(['open', 'paid']).optional(),
+  }).strict(),
+  add_debt: z.object({
+    person: text(80).min(1),
+    direction: z.enum(DIRECTIONS).describe("'i_owe': you owe them. 'owed_to_me': they owe you."),
+    amount,
+    date: isoDate,
+    note: text(500).optional(),
+    idempotency_key: idempotencyKey.optional(),
+  }).strict(),
+  update_debt: z.object({
+    debt_id: id,
+    person: text(80).min(1).optional(),
+    direction: z.enum(DIRECTIONS).optional(),
+    amount: amount.optional().describe('The original amount. What was already paid still counts.'),
+    date: isoDate.optional(),
+    note: text(500).optional(),
+    status: z.enum(['open', 'paid']).optional(),
+  }).strict(),
+  record_debt_payment: z.object({
+    debt_id: id,
+    amount,
+    date: isoDate,
+    note: text(500).optional(),
+    idempotency_key: idempotencyKey.optional(),
+  }).strict(),
+};
+
+// ── Results ───────────────────────────────────────────────────────────────────
+
+export const NOT_FOUND = { error: 'Not found' };
+const fail = (message) => ({ error: message });
+const cents = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+const paymentMethodOf = (t) => t.paymentMethod || (t.source === 'bank' ? 'bank' : t.incomeSource === 'cash' ? 'cash' : null);
+
+/** A transaction as the tools show it. */
+export function txView(t) {
+  return {
+    id: t.id,
+    date: t.date,
+    amount: cents(t.amount),
+    type: t.type,
+    category: t.category,
+    description: t.name ?? '',
+    notes: t.notes || '',
+    payment_method: paymentMethodOf(t),
+    ...(t.debtId ? { debt_id: t.debtId } : {}),
+    ...(t.deletedAt ? { deleted_at: new Date(t.deletedAt).toISOString() } : {}),
+  };
+}
+
+export function debtView(d) {
+  return {
+    id: d.id,
+    person: d.person,
+    direction: d.direction,
+    direction_label: d.direction === 'i_owe' ? 'I owe' : 'Owed to me',
+    amount: cents(d.amount),
+    balance: cents(d.balance),
+    date: d.date,
+    note: d.note || '',
+    status: d.status,
+    history: (d.payments || []).map((p) => ({ id: p.id, amount: cents(p.amount), date: p.date, note: p.note || '' })),
+  };
+}
+
+// ── Categories ────────────────────────────────────────────────────────────────
+
+export function categories(state) {
+  const expense = [...new Set([
+    ...(state.budgetCategories || []).map((c) => c?.name).filter((n) => typeof n === 'string' && n),
+    ...EXPENSE_CATEGORIES.map((c) => c.name),
+  ])];
+  return { expense, income: INCOME_CATEGORIES.map((c) => c.name) };
+}
+
+/** The category's own spelling, or null when it isn't one of this account's categories. */
+export function knownCategory(state, type, name) {
+  const want = String(name || '').trim().toLowerCase();
+  return categories(state)[type].find((c) => c.toLowerCase() === want) ?? null;
+}
+
+const badCategory = (state, type) => fail(`Unknown ${type} category. Use one of: ${categories(state)[type].join(', ')}`);
+
+// ── Reads ─────────────────────────────────────────────────────────────────────
+
+const byNewest = (a, b) => String(b.date).localeCompare(String(a.date));
+
+export function listTransactions(state, args) {
+  const want = args.query?.toLowerCase();
+  const cat = args.category?.toLowerCase();
+  const rows = [
+    ...(state.transactions || []),
+    ...(args.include_deleted ? state.deletedTransactions || [] : []),
+  ].filter((t) => (t.type === 'income' || t.type === 'expense')
+    && (!args.start_date || t.date >= args.start_date)
+    && (!args.end_date || t.date <= args.end_date)
+    && (!args.type || t.type === args.type)
+    && (!cat || String(t.category).toLowerCase() === cat)
+    && (!want || `${t.name ?? ''} ${t.notes ?? ''}`.toLowerCase().includes(want)));
+  rows.sort(byNewest);
+  return {
+    total: rows.length,
+    offset: args.offset,
+    limit: args.limit,
+    transactions: rows.slice(args.offset, args.offset + args.limit).map(txView),
+  };
+}
+
+export function summary(state, { start_date, end_date }) {
+  if (start_date > end_date) return fail('start_date must be on or before end_date');
+  const totals = { income: 0, expense: 0 };
+  const groups = { income: new Map(), expense: new Map() };
+  let count = 0;
+  for (const t of state.transactions || []) {
+    if ((t.type !== 'income' && t.type !== 'expense') || t.date < start_date || t.date > end_date) continue;
+    const amt = Number(t.amount) || 0;
+    totals[t.type] += amt;
+    const g = groups[t.type].get(t.category) || { category: t.category, total: 0, count: 0 };
+    g.total += amt;
+    g.count += 1;
+    groups[t.type].set(t.category, g);
+    count += 1;
+  }
+  const list = (m) => [...m.values()].map((g) => ({ ...g, total: cents(g.total) })).sort((a, b) => b.total - a.total);
+  return {
+    start_date,
+    end_date,
+    transaction_count: count,
+    totals: { income: cents(totals.income), expense: cents(totals.expense) },
+    net_cash_flow: cents(totals.income - totals.expense),
+    by_category: { income: list(groups.income), expense: list(groups.expense) },
+  };
+}
+
+export function listDebts(state, { status }) {
+  const debts = (state.friendDebts || []).filter((d) => !status || d.status === status);
+  const open = (state.friendDebts || []).filter((d) => d.status === 'open');
+  const sum = (dir) => cents(open.filter((d) => d.direction === dir).reduce((s, d) => s + (Number(d.balance) || 0), 0));
+  return {
+    debts: debts.map(debtView),
+    open_totals: { i_owe: sum('i_owe'), owed_to_me: sum('owed_to_me') },
+  };
+}
+
+// ── Writes ────────────────────────────────────────────────────────────────────
+// Each returns { state, result, audit } or { error }.
+
+const keyed = (tool, key) => (key ? `${tool}:${key}` : undefined);
+
+export function addTransaction(state, args, now = Date.now()) {
+  const category = knownCategory(state, args.type, args.category);
+  if (!category) return badCategory(state, args.type);
+  const mcpKey = keyed('add_transaction', args.idempotency_key);
+  if (mcpKey) {
+    const seen = [...(state.transactions || []), ...(state.deletedTransactions || [])].find((t) => t.mcpKey === mcpKey);
+    if (seen) return { state, result: { duplicate: true, transaction: txView(seen) } };
+  }
+  const before = new Set((state.transactions || []).map((t) => t.id));
+  const next = apply(state, {
+    type: 'ADD_TRANSACTION',
+    payload: {
+      type: args.type,
+      name: args.description,
+      amount: cents(args.amount),
+      date: args.date,
+      category,
+      notes: args.notes || '',
+      paymentMethod: args.payment_method,
+      ...(args.type === 'income' ? { incomeSource: args.payment_method === 'cash' ? 'cash' : 'bank' } : {}),
+      addedBy: 'claude',
+      addedAt: now,
+      ...(mcpKey ? { mcpKey } : {}),
+    },
+  });
+  const added = next.transactions.find((t) => !before.has(t.id));
+  return { state: next, result: { transaction: txView(added) }, audit: [{ record_id: added.id, before: null, after: added }] };
+}
+
+export function updateTransaction(state, args) {
+  const old = (state.transactions || []).find((t) => t.id === args.id);
+  if (!old) return NOT_FOUND;
+  const { id: _id, ...changes } = args; // eslint-disable-line no-unused-vars
+  if (!Object.values(changes).some((v) => v !== undefined)) return fail('Nothing to change');
+  const type = changes.type ?? old.type;
+  if (type !== 'income' && type !== 'expense') return fail('Only income and expense transactions can be changed here');
+  let category = old.category;
+  if (changes.category !== undefined || changes.type !== undefined) {
+    category = knownCategory(state, type, changes.category ?? old.category);
+    if (!category) return badCategory(state, type);
+  }
+  const method = changes.payment_method ?? old.paymentMethod;
+  const payload = {
+    ...old,
+    type,
+    category,
+    ...(changes.date !== undefined ? { date: changes.date } : {}),
+    ...(changes.amount !== undefined ? { amount: cents(changes.amount) } : {}),
+    ...(changes.description !== undefined ? { name: changes.description } : {}),
+    ...(changes.notes !== undefined ? { notes: changes.notes } : {}),
+    ...(method ? { paymentMethod: method } : {}),
+  };
+  if (type === 'income' && changes.payment_method) payload.incomeSource = changes.payment_method === 'cash' ? 'cash' : 'bank';
+  if (type !== 'income') delete payload.incomeSource;
+  const next = apply(state, { type: 'UPDATE_TRANSACTION', payload });
+  const after = next.transactions.find((t) => t.id === old.id);
+  return { state: next, result: { transaction: txView(after) }, audit: [{ record_id: old.id, before: old, after }] };
+}
+
+export function deleteTransaction(state, { id: txId }, now = Date.now()) {
+  const old = (state.transactions || []).find((t) => t.id === txId);
+  if (!old) return NOT_FOUND;
+  const next = apply(state, { type: 'SOFT_DELETE_TRANSACTION', id: txId, at: now });
+  const after = next.deletedTransactions.find((t) => t.id === txId);
+  return {
+    state: next,
+    result: { deleted: true, recoverable: true, transaction: txView(after) },
+    audit: [{ record_id: txId, before: old, after }],
+  };
+}
+
+export function restoreTransaction(state, { id: txId }) {
+  const old = (state.deletedTransactions || []).find((t) => t.id === txId);
+  if (!old) return NOT_FOUND;
+  const next = apply(state, { type: 'RESTORE_TRANSACTION', id: txId });
+  const after = next.transactions.find((t) => t.id === txId);
+  return { state: next, result: { restored: true, transaction: txView(after) }, audit: [{ record_id: txId, before: old, after }] };
+}
+
+export function addDebt(state, args, now = Date.now()) {
+  const mcpKey = keyed('add_debt', args.idempotency_key);
+  if (mcpKey) {
+    const seen = (state.friendDebts || []).find((d) => d.mcpKey === mcpKey);
+    if (seen) return { state, result: { duplicate: true, debt: debtView(seen) } };
+  }
+  const debtId = generateId();
+  const next = apply(state, {
+    type: 'ADD_FRIEND_DEBT',
+    id: debtId,
+    at: now,
+    payload: { person: args.person, direction: args.direction, amount: args.amount, date: args.date, note: args.note, mcpKey },
+  });
+  const added = next.friendDebts.find((d) => d.id === debtId);
+  return { state: next, result: { debt: debtView(added) }, audit: [{ record_id: debtId, before: null, after: added }] };
+}
+
+export function updateDebt(state, args, now = Date.now()) {
+  const old = (state.friendDebts || []).find((d) => d.id === args.debt_id);
+  if (!old) return NOT_FOUND;
+  const { debt_id: _id, ...changes } = args; // eslint-disable-line no-unused-vars
+  if (!Object.values(changes).some((v) => v !== undefined)) return fail('Nothing to change');
+  const next = apply(state, { type: 'UPDATE_FRIEND_DEBT', id: old.id, changes, at: now });
+  const after = next.friendDebts.find((d) => d.id === old.id);
+  return { state: next, result: { debt: debtView(after) }, audit: [{ record_id: old.id, before: old, after }] };
+}
+
+export function recordDebtPayment(state, args, now = Date.now()) {
+  const old = (state.friendDebts || []).find((d) => d.id === args.debt_id);
+  if (!old) return NOT_FOUND;
+  const paymentKey = keyed('record_debt_payment', args.idempotency_key);
+  if (paymentKey) {
+    const seen = (state.friendDebts || []).flatMap((d) => d.payments || []).find((p) => p.mcpKey === paymentKey);
+    if (seen) return { state, result: { duplicate: true, debt: debtView(old) } };
+  }
+  if (old.status === 'paid') return fail('This debt is already paid off');
+  if (cents(args.amount) > cents(old.balance) + 0.005) return fail(`That's more than the ${cents(old.balance).toFixed(2)} still owed`);
+  const paymentId = generateId();
+  const next = apply(state, {
+    type: 'FRIEND_DEBT_PAYMENT',
+    id: old.id,
+    paymentId,
+    at: now,
+    payment: { amount: args.amount, date: args.date, note: args.note, mcpKey: paymentKey },
+  });
+  const after = next.friendDebts.find((d) => d.id === old.id);
+  return { state: next, result: { payment_id: paymentId, debt: debtView(after) }, audit: [{ record_id: old.id, before: old, after }] };
+}
