@@ -113,3 +113,56 @@ test('with the keyboard up, the chat sheet sits right on top of it', async ({ pa
   // The chat itself is still at the newest message.
   await expect(sheet.locator('.as-chips')).toBeHidden();
 });
+
+/*
+ * iOS 26 home-screen apps can leave the visual viewport shrunk after the keyboard closes, and a
+ * keyboard height taller than the screen once got remembered: the Edit Debt sheet became a strip
+ * at the top showing only Save Changes and Cancel. Sizes no keyboard has are now ignored.
+ */
+const fakeViewport = (page, height) => page.evaluate((h) => {
+  const vv = window.visualViewport;
+  Object.defineProperty(vv, 'height', { configurable: true, get: () => h });
+  Object.defineProperty(vv, 'offsetTop', { configurable: true, get: () => 0 });
+  vv.dispatchEvent(new Event('resize'));
+}, height);
+
+async function openEditDebt(page) {
+  await openApp(page, { route: 'debt', mode: 'dark' });
+  await page.getByTitle('Edit').filter({ visible: true }).first().click();
+  const sheet = page.getByRole('dialog', { name: 'Edit Debt' });
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+const sheetHeight = (sheet) => sheet.evaluate((el) => el.getBoundingClientRect().height);
+
+test('a remembered keyboard taller than the screen never squashes a sheet', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone keyboards only');
+  await page.addInitScript(() => localStorage.setItem('fos.kbHeight', '700'));
+  const sheet = await openEditDebt(page);
+  await sheet.getByLabel('Balance ($)').focus();
+  const vh = await page.evaluate(() => window.innerHeight);
+  await expect.poll(() => sheetHeight(sheet)).toBeGreaterThan(vh * 0.38);
+  await expect(sheet.getByRole('heading', { name: 'Edit Debt' })).toBeInViewport();
+  await expect(sheet.getByLabel('Debt Name')).toBeInViewport();
+  expect(await page.evaluate(() => localStorage.getItem('fos.kbHeight'))).toBeNull();
+});
+
+test('a viewport left shrunk after the keyboard closes gives the sheet its full height back', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone keyboards only');
+  const sheet = await openEditDebt(page);
+  const vh = await page.evaluate(() => window.innerHeight);
+  const before = await sheetHeight(sheet);
+  await sheet.getByLabel('Balance ($)').focus();
+  await fakeViewport(page, vh - 336); // the keyboard is up
+  await expect(page.locator('html')).toHaveClass(/kb-open/);
+  await page.evaluate(() => document.activeElement.blur());
+  await fakeViewport(page, vh - 336); // keyboard gone, viewport still reports it
+  await expect(page.locator('html')).not.toHaveClass(/kb-open/);
+  await expect.poll(() => sheetHeight(sheet)).toBeGreaterThanOrEqual(before - 1);
+  // And a "keyboard" taller than most of the screen is never believed while typing either.
+  await sheet.getByLabel('Balance ($)').focus();
+  await fakeViewport(page, 90);
+  await page.waitForTimeout(1000);
+  await expect(page.locator('html')).not.toHaveClass(/kb-open/);
+  await expect(sheet.getByRole('heading', { name: 'Edit Debt' })).toBeInViewport();
+});

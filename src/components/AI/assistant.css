@@ -7,7 +7,7 @@
   gap: 10px;
   padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
 }
-html.kb-open .as-sheet { height: calc(var(--vvh, 100dvh) - 12px); padding-bottom: 10px; }
+html.kb-open .as-sheet { height: calc(max(var(--vvh, 100dvh), 40dvh) - 12px); padding-bottom: 10px; }
 /* The sheet's height follows the keyboard in step with it (see native.css). */
 @media (pointer: coarse) { .as-sheet { transition: height .34s cubic-bezier(.32, .72, 0, 1); } }
 
