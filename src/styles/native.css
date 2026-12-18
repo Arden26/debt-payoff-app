@@ -117,10 +117,11 @@ html.kb-open :is(.ad-scrim, .mr-scrim, .au-more-scrim, .ev-limit-scrim, .sheet-s
    tall sheet gets pushed up and clipped at the top. */
 @media (pointer: coarse) {
   html.kb-open :is(.ad-scrim, .mr-scrim, .au-more-scrim, .ev-limit-scrim, .sheet-scrim) {
-    top: var(--vvt, 0px); bottom: auto; height: var(--vvh, 100dvh); inset-inline: 0;
+    /* Never a strip: whatever the viewport reports, a sheet keeps at least 40% of the screen. */
+    top: var(--vvt, 0px); bottom: auto; height: max(var(--vvh, 100dvh), 40dvh); inset-inline: 0;
   }
 }
-html.kb-open .ad-sheet { max-height: calc(var(--vvh, 100dvh) - 12px); }
+html.kb-open .ad-sheet { max-height: calc(max(var(--vvh, 100dvh), 40dvh) - 12px); }
 /*
  * Like Messages and WhatsApp, only the sheet moves when the keyboard comes up: the page behind it
  * is pinned (usePageLock in native.js) and the sheet glides up in step with the keys. native.js
@@ -138,8 +139,8 @@ html.page-locked { overflow: hidden; }
 html.page-locked, html.page-locked body { overscroll-behavior: none; }
 
 /* ── Shared bottom sheet (Shared/Modal) ───────────────────────────────────────────────────── */
-.sheet-panel { max-height: calc(92dvh - var(--kb, 0px)); }
-html.kb-open .sheet-panel { max-height: calc(var(--vvh, 100dvh) - 12px); }
+.sheet-panel { max-height: max(calc(92dvh - var(--kb, 0px)), 40dvh); }
+html.kb-open .sheet-panel { max-height: calc(max(var(--vvh, 100dvh), 40dvh) - 12px); }
 .sheet-grab { display: none; }
 @media (max-width: 639px) {
   .sheet-panel {

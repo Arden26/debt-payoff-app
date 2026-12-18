@@ -76,8 +76,16 @@ function stopContactAutofill() {
 // The keyboard's last real height, so the next one can be met halfway: sheets start rising the
 // moment a field is tapped instead of jumping once the keyboard has finished sliding up.
 const KB_KEY = 'fos.kbHeight';
+// A real iPhone keyboard (with its suggestion bar) is about 260-420pt, never most of the screen.
+// iOS 26 home-screen apps can report a viewport that never grows back after the keyboard closes,
+// which once produced "keyboards" taller than the screen: a sheet squashed into a strip at the
+// top with only its Save and Cancel buttons showing. Anything outside this range is ignored.
+const plausibleKb = (kb) => kb >= 150 && kb <= window.innerHeight * 0.6;
 let kbHeight = 0;
-try { kbHeight = Number(localStorage.getItem(KB_KEY)) || 0; } catch { /* private mode */ }
+try {
+  kbHeight = Number(localStorage.getItem(KB_KEY)) || 0;
+  if (kbHeight && typeof window !== 'undefined' && !plausibleKb(kbHeight)) { kbHeight = 0; localStorage.removeItem(KB_KEY); }
+} catch { /* private mode */ }
 
 // Fields that bring up the keyboard (date and time pickers don't).
 const opensKeyboard = (el) =>
@@ -100,13 +108,21 @@ function watchKeyboard() {
   if (vv) {
     const update = () => {
       const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
-      const typing = isTextField(document.activeElement);
+      const active = document.activeElement;
+      const typing = isTextField(active);
       if (kb <= 120 && typing && Date.now() < guessUntil) return; // still sliding up
-      setVars(kb, Math.round(vv.offsetTop), Math.round(vv.height));
-      root.classList.toggle('kb-open', kb > 120 && typing);
-      if (kb > 120 && typing && Math.abs(kb - kbHeight) > 2) {
-        kbHeight = kb;
-        try { localStorage.setItem(KB_KEY, String(kb)); } catch { /* fine */ }
+      if (!typing || kb <= 120 || !plausibleKb(kb)) {
+        // No field, no keyboard, or a size no keyboard has (iOS 26 can leave the viewport shrunk
+        // after the keyboard has gone): sheets get the whole screen back.
+        setVars(0, 0, window.innerHeight);
+        root.classList.remove('kb-open');
+      } else {
+        setVars(kb, Math.round(vv.offsetTop), Math.round(vv.height));
+        root.classList.add('kb-open');
+        if (opensKeyboard(active) && Math.abs(kb - kbHeight) > 2) {
+          kbHeight = kb;
+          try { localStorage.setItem(KB_KEY, String(kb)); } catch { /* fine */ }
+        }
       }
       // With the page locked behind a sheet there's nothing to scroll to: if iOS slid the page
       // up anyway to show the field, put it back. The sheet already sits on top of the keyboard.
@@ -125,7 +141,7 @@ function watchKeyboard() {
       const el = e.target;
       if (!isIOS() || !isTouch() || window.innerWidth > 700 || !opensKeyboard(el) || !inOverlay(el)) return;
       if (root.classList.contains('kb-open')) return;
-      const kb = kbHeight || Math.round(window.innerHeight * 0.4);
+      const kb = plausibleKb(kbHeight) ? kbHeight : Math.round(window.innerHeight * 0.4);
       guessUntil = Date.now() + 900;
       setVars(kb, 0, window.innerHeight - kb);
       root.classList.add('kb-open');
