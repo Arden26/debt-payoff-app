@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useFinance } from '../context/FinanceContext.jsx';
+import { FREQ_LABELS } from '../utils/formatters.js';
 import { perMonthFrom, FREQ_TEXT } from '../utils/debtSchedule.js';
 
 const DEFAULT_VALUES = {
@@ -30,6 +32,12 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false, n
   const monthly = !values.payFrequency || values.payFrequency === 'monthly';
   const [promo, setPromo] = useState(Boolean(initialValues?.promoEnd));
   const [errors, setErrors] = useState({});
+  // The recurring payment that pays this debt (stored on that item, utils/recurringLink.js).
+  const { state } = useFinance();
+  const bills = (state.recurringItems || []).filter((r) => r.isActive !== false && r.type !== 'income');
+  const linkedBill = initialValues?.id ? bills.find((r) => r.debtId === initialValues.id) : null;
+  const [paidBy, setPaidBy] = useState(linkedBill?.id ?? '');
+  const paidByBill = bills.find((r) => r.id === paidBy);
 
   const set = (field) => (e) =>
     setValues((v) => ({ ...v, [field]: e.target.value }));
@@ -89,6 +97,8 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false, n
       // Card, loan or pay-later: used by the lower-rate finder and card utilization. Blank = guess from the name.
       kind: values.kind || null,
       creditLimit: values.creditLimit !== '' && values.creditLimit != null ? parseFloat(values.creditLimit) : null,
+      // Only sent when it changed, so saving a debt never unlinks a bill you didn't touch.
+      ...(paidBy !== (linkedBill?.id ?? '') ? { paidByRecurringId: paidBy } : {}),
     });
   };
 
@@ -234,6 +244,24 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false, n
               The payoff plan uses the promo rate until this date, then the APR above.
             </p>
           </>
+        )}
+
+        {/* Paid by a recurring payment: one link, seen from both sides (also on Recurring). */}
+        {bills.length > 0 && (
+          <div className="col-span-2">
+            <label className="label" htmlFor="debt-paid-by">Paid by a recurring payment?</label>
+            <select id="debt-paid-by" className="input" value={paidBy} onChange={(e) => setPaidBy(e.target.value)}>
+              <option value="">No</option>
+              {bills.map((r) => (
+                <option key={r.id} value={r.id}>{r.name} · ${Number(r.amount).toLocaleString('en-US')} {(FREQ_LABELS[r.frequency] ?? 'Monthly').toLowerCase()}</option>
+              ))}
+            </select>
+            <p className="text-xs text-slate-400 mt-0.5">
+              {paidByBill
+                ? `When it’s due and how much comes from ${paidByBill.name} on Recurring. Marking it paid there comes off this balance.`
+                : 'Pick it if a bill on Recurring pays this debt, so it’s only counted once.'}
+            </p>
+          </div>
         )}
 
         {/* How often it's paid */}

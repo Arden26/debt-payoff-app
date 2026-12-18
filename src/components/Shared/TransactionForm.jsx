@@ -3,8 +3,9 @@ import { useFinance } from '../../context/FinanceContext.jsx';
 import { buildMerchantMemory, recallCategory } from '../../utils/insights.js';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, getCategoryConfig } from '../../utils/categoryConfig.js';
 import { buildCategoryHistory, suggestCategory } from '../../utils/categorySuggest.js';
-import { todayISO } from '../../utils/formatters.js';
+import { todayISO, FREQ_LABELS } from '../../utils/formatters.js';
 import { DEBT_CATEGORY, matchDebt } from '../../utils/debtLink.js';
+import { matchRecurring } from '../../utils/recurringLink.js';
 import { defaultIncomeSource, incomeMode, incomeSourceOf } from '../../utils/incomeSource.js';
 
 const defaults = () => ({ type: 'expense', name: '', amount: '', date: todayISO(), category: 'Food', notes: '' });
@@ -55,6 +56,17 @@ export function TransactionForm({ initialValues, onSave, onCancel }) {
   // Which debt this pays: the one picked, else the one its name points to.
   const guessed = useMemo(() => (isDebt && values.debtId === undefined ? matchDebt({ ...values, debtId: undefined }, debts) : null), [isDebt, values, debts]);
   const debtChoice = values.debtId ?? guessed?.id ?? '';
+  // Which recurring bill (or recurring pay) this was: the one picked, else the one it matches.
+  const recurringTouched = useRef(false);
+  const bills = useMemo(
+    () => (state.recurringItems || []).filter((r) => r.isActive !== false && (values.type === 'income' ? r.type === 'income' : r.type !== 'income')),
+    [state.recurringItems, values.type]
+  );
+  const recurringGuess = useMemo(
+    () => (values.recurringId === undefined ? matchRecurring({ ...values, amount: parseFloat(values.amount) || 0, debtId: isDebt ? debtChoice : undefined }, bills) : null),
+    [values, bills, isDebt, debtChoice]
+  );
+  const recurringChoice = values.recurringId ?? recurringGuess?.id ?? '';
 
   const validate = () => {
     const e = {};
@@ -71,6 +83,8 @@ export function TransactionForm({ initialValues, onSave, onCancel }) {
     const out = { ...values, amount: parseFloat(values.amount) };
     if (isDebt) out.debtId = debtChoice; // '' = not linked to a debt
     else delete out.debtId;
+    // Only a choice made here is saved; otherwise the app matches it (utils/recurringLink.js).
+    if (recurringTouched.current) out.recurringId = recurringChoice;
     if (out.type !== 'income') {
       delete out.incomeSource;
       delete out.sameAsIncomeId;
@@ -180,6 +194,28 @@ export function TransactionForm({ initialValues, onSave, onCancel }) {
                   ? 'Counts as paid on this debt. Its balance comes from your bank.'
                   : 'Counts as paid on this debt and comes off its balance.')
                 : 'Pick the debt so it counts towards its payoff.'}
+            </p>
+          </div>
+        )}
+
+        {bills.length > 0 && (
+          <div className="col-span-2">
+            <label className="label" htmlFor="txn-recurring">{values.type === 'income' ? 'Regular pay?' : 'Recurring payment?'}</label>
+            <select
+              id="txn-recurring"
+              className="input"
+              value={recurringChoice}
+              onChange={(e) => { recurringTouched.current = true; setValues((v) => ({ ...v, recurringId: e.target.value })); }}
+            >
+              <option value="">{values.type === 'income' ? 'No, a one-off' : 'No, a one-off payment'}</option>
+              {bills.map((r) => (
+                <option key={r.id} value={r.id}>{r.name} · {FREQ_LABELS[r.frequency] ?? 'Monthly'}</option>
+              ))}
+            </select>
+            <p className="text-xs text-slate-400 mt-0.5">
+              {recurringChoice
+                ? (values.type === 'income' ? 'Counts as this pay received on Recurring.' : 'Counts as this bill paid on Recurring, so it isn’t counted again.')
+                : 'Pick one if this paid something on Recurring.'}
             </p>
           </div>
         )}

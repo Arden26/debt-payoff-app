@@ -13,6 +13,7 @@ import { recordDebtHistory, syncDebtPlan, makeDebtPlan } from '../utils/debtProg
 import { recurringPaymentTxn, settleMissedBill } from '../utils/missedBills.js';
 import { newFriendDebt, editFriendDebt, addFriendPayment } from '../utils/friendDebts.js';
 import { applyPayment, reversePayment, linkExistingPayments, unlinkDebt, matchDebt, isDebtPayment } from '../utils/debtLink.js';
+import { linkRecurringToDebts, linkRecurringPayments, undoRecurringPayment, setBillDebt, linkToBill } from '../utils/recurringLink.js';
 
 // ─── Initial State ────────────────────────────────────────────────────────────
 
@@ -62,8 +63,12 @@ export function reducer(state, action) {
     // Transactions
     case 'ADD_TRANSACTION': {
       // A debt payment is linked to its debt and taken off the balance (see utils/debtLink.js).
-      const { debts, txn } = applyPayment(state.debts, { ...action.payload, id: generateId() });
-      return { ...state, debts, transactions: [txn, ...state.transactions] };
+      const { debts, txn: paid } = applyPayment(state.debts, { ...action.payload, id: generateId() });
+      // Picked as a recurring bill's payment: that bill's due date is paid. Not picked: the
+      // bill it matches is found in refreshDerived (utils/recurringLink.js).
+      if (!paid.recurringId) return { ...state, debts, transactions: [paid, ...state.transactions] };
+      const { recurringItems, txn } = linkToBill(state.recurringItems, paid, paid.recurringId);
+      return { ...state, debts, recurringItems, transactions: [txn, ...state.transactions] };
     }
     case 'UPDATE_TRANSACTION': {
       const old = state.transactions.find((t) => t.id === action.payload.id);
@@ -77,10 +82,20 @@ export function reducer(state, action) {
       // keeps it that way while it stays on the same debt. Linking it to a debt is a choice
       // the person makes now, so then it comes off the balance.
       const sameDebt = Boolean(old.debtId) && old.debtId === payload.debtId;
-      const { debts, txn } = applyPayment(reversePayment(state.debts, old), payload, {
+      const { debts, txn: paid } = applyPayment(reversePayment(state.debts, old), payload, {
         apply: !(sameDebt && !(old.debtApplied > 0)),
       });
-      return { ...state, debts, transactions: state.transactions.map((t) => (t.id === txn.id ? txn : t)) };
+      // Picked a different recurring bill (or none): the old one gets its due date back, and the
+      // new one counts this payment (utils/recurringLink.js).
+      let recurringItems = state.recurringItems;
+      let txn = paid;
+      if ('recurringId' in payload && (payload.recurringId || '') !== (old.recurringId || '')) {
+        recurringItems = undoRecurringPayment(recurringItems, old);
+        const res = linkToBill(recurringItems, paid, payload.recurringId);
+        recurringItems = res.recurringItems;
+        txn = res.txn;
+      }
+      return { ...state, debts, recurringItems, transactions: state.transactions.map((t) => (t.id === txn.id ? txn : t)) };
     }
     // Category suggestions (see utils/categorySuggest.js): accept for a group of transactions.
     // Marked as your own choice, so syncs and the suggestions learn from it. Moving history into
@@ -111,6 +126,8 @@ export function reducer(state, action) {
       return {
         ...state,
         debts: old ? reversePayment(state.debts, old) : state.debts,
+        // A payment that marked a recurring bill paid: the bill is due again.
+        recurringItems: old ? undoRecurringPayment(state.recurringItems, old) : state.recurringItems,
         transactions: state.transactions.filter((t) => t.id !== action.id),
         ...(aside ? {
           plannedExpenses: state.plannedExpenses.map((p) => (p.id === aside ? { ...p, saved: toCents(Math.max(0, (p.saved || 0) - (old.amount || 0))) } : p)),
@@ -231,9 +248,14 @@ export function reducer(state, action) {
       };
 
     // Debts
+    // `paidByRecurringId` (from the debt form): the recurring payment that pays this debt, or ''
+    // for none. Stored on the recurring item (debtId), not on the debt.
     case 'ADD_DEBT': {
-      const bal = parseFloat(action.payload.balance) || 0;
-      return { ...state, debts: [...state.debts, { ...action.payload, id: generateId(), originalBalance: bal }] };
+      const { paidByRecurringId, ...payload } = action.payload;
+      const bal = parseFloat(payload.balance) || 0;
+      const id = generateId();
+      const next = { ...state, debts: [...state.debts, { ...payload, id, originalBalance: bal }] };
+      return paidByRecurringId ? { ...next, recurringItems: setBillDebt(state.recurringItems, { recurringId: paidByRecurringId, debtId: id, onlyFor: id }) } : next;
     }
     // Move a debt up or down the list (the list order is the "Your order" strategy).
     case 'MOVE_DEBT': {
@@ -244,8 +266,15 @@ export function reducer(state, action) {
       [debts[from], debts[to]] = [debts[to], debts[from]];
       return { ...state, debts };
     }
-    case 'UPDATE_DEBT':
-      return { ...state, debts: state.debts.map((d) => d.id === action.payload.id ? keepKlarnaEdits(d, action.payload, state.transactions) : d) };
+    case 'UPDATE_DEBT': {
+      const { paidByRecurringId, ...payload } = action.payload;
+      const debts = state.debts.map((d) => d.id === payload.id ? keepKlarnaEdits(d, payload, state.transactions) : d);
+      if (paidByRecurringId === undefined) return { ...state, debts };
+      const recurringItems = paidByRecurringId
+        ? setBillDebt(state.recurringItems, { recurringId: paidByRecurringId, debtId: payload.id, onlyFor: payload.id })
+        : state.recurringItems.map((r) => (r.debtId === payload.id ? { ...r, debtId: '' } : r));
+      return { ...state, debts, recurringItems };
+    }
     case 'DELETE_DEBT':
       // Its payments stay in Activity; they just stop pointing at a debt that's gone.
       return {
@@ -255,7 +284,7 @@ export function reducer(state, action) {
         recurringItems: state.recurringItems.map((r) => {
           if (r.debtId !== action.id && r.catchUpDebtId !== action.id) return r;
           const next = { ...r };
-          if (r.debtId === action.id) next.debtId = undefined;
+          if (r.debtId === action.id) next.debtId = '';
           if (r.catchUpDebtId === action.id) delete next.catchUpDebtId;
           return next;
         }),
@@ -531,7 +560,8 @@ export function reducer(state, action) {
     case 'RESTORE_TRANSACTION': {
       const old = (state.deletedTransactions || []).find((t) => t.id === action.id);
       if (!old) return state;
-      const { deletedAt, ...txn } = old; // eslint-disable-line no-unused-vars
+      // Its recurring bill got its due date back when it was deleted, so it's matched again.
+      const { deletedAt, recurringId, recurringDue, ...txn } = old; // eslint-disable-line no-unused-vars
       // A payment that had moved its debt's balance moves it again.
       const { debts, txn: back } = applyPayment(state.debts, txn, { apply: old.debtApplied > 0 });
       return {
@@ -584,7 +614,9 @@ export function stampedReducer(state, action) {
  * payoff plan that covers the debts you have now. Returns the same state when nothing changes.
  */
 export function refreshDerived(state, today = new Date()) {
-  let next = linkKlarnaPayments(state);
+  // Recurring bills that pay a debt, and payments that paid a recurring bill (utils/recurringLink.js).
+  let next = linkRecurringPayments(linkRecurringToDebts(state));
+  next = linkKlarnaPayments(next);
   next = refreshKlarnaBalances(next, todayISO());
   next = recordDebtHistory(next, today);
   return syncDebtPlan(next, today);

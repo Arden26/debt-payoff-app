@@ -90,9 +90,11 @@ export function recurringPaymentTxn(item, date, id) {
     name: item.name,
     amount: item.amount,
     date,
-    category: item.category,
+    // A bill that pays a debt is a debt payment, so it comes off that debt (utils/debtLink.js).
+    category: item.debtId && item.type !== 'income' ? 'Debt Payment' : item.category,
     notes: '',
     recurringId: item.id, // so totals can tell it's this bill and not count it twice
+    recurringDue: date, // the due date it paid: deleting it makes that date due again
     ...(item.type === 'income' && item.incomeSource ? { incomeSource: item.incomeSource } : {}),
     ...(item.debtId ? { debtId: item.debtId } : {}),
   };

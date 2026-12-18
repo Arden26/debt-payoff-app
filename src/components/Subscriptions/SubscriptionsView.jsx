@@ -150,6 +150,10 @@ export function SubscriptionsView() {
                             {FREQ_LABELS[item.frequency]} ·{' '}
                             {type === 'income' ? `Next: ${fmt.dateShort(item.nextDate)}` : days < 0 ? 'Overdue' : days === 0 ? 'Due today' : `Due in ${days}d`}
                           </div>
+                          {type !== 'income' && item.debtId && (() => {
+                            const debt = state.debts.find((d) => d.id === item.debtId);
+                            return debt ? <div className="text-xs text-slate-500 truncate">Pays {debt.name}</div> : null;
+                          })()}
                           {behind && (
                             <div className="flex flex-wrap items-center gap-x-2 text-xs mt-0.5">
                               <span className="text-attention font-medium">{fmt.currency(behind.owed)} behind</span>
