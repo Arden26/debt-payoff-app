@@ -1,3 +1,4 @@
+import { billPays, billShareFor, billDebtIds } from './billDebts.js';
 import { addDays, addMonths, toISODate, nextOccurrence } from './formatters.js';
 import { parseKlarnaKey, klarnaChargesFor } from './klarna.js';
 import { debtPaidStats } from './debtLink.js';
@@ -62,12 +63,13 @@ export function debtSchedule(debt, state, today = new Date()) {
   const balance = num(debt?.balance);
   if (!debt || balance <= 0) return null;
 
-  const rec = (state?.recurringItems || []).find((r) => r.isActive && r.debtId === debt.id && r.type !== 'income' && isoOk(r.nextDate));
+  const rec = (state?.recurringItems || []).find((r) => r.isActive && billPays(r, debt.id) && isoOk(r.nextDate));
   if (rec) {
     let next = rec.nextDate;
     const late = next < todayIso;
     if (late) next = todayIso;
-    return { frequency: freqOf(rec.frequency), amount: num(rec.amount), next, late, dueDate: rec.nextDate, source: 'recurring', recurringId: rec.id };
+    // A bill that pays several debts (one Klarna payment for three plans): this debt's part of it.
+    return { frequency: freqOf(rec.frequency), amount: billShareFor(rec, state?.debts, debt.id), next, late, dueDate: rec.nextDate, source: 'recurring', recurringId: rec.id };
   }
 
   // A schedule you set on the debt yourself wins over the one worked out from Klarna charges.
@@ -162,7 +164,7 @@ export function usualMonthlyOut(state, today = new Date()) {
     if (!r.isActive || r.type === 'income') continue;
     total += perMonthFrom(r.amount, r.frequency);
   }
-  const billed = new Set((state?.recurringItems || []).filter((r) => r.isActive && r.debtId).map((r) => r.debtId));
+  const billed = new Set((state?.recurringItems || []).filter((r) => r.isActive).flatMap(billDebtIds));
   for (const d of state?.debts || []) {
     if (num(d.balance) <= 0 || billed.has(d.id)) continue;
     const s = debtSchedule(d, state, today);

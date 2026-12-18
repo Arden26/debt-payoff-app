@@ -11,6 +11,7 @@ import { findSameMoney, incomeModeCheck } from '../utils/incomeSource.js';
 import { findCategoryFixes } from '../utils/categorySuggest.js';
 import { buildFreedom } from '../utils/freedom.js';
 import { findMissedBills } from '../utils/missedBills.js';
+import { recurringChecks } from '../utils/recurringLink.js';
 
 /**
  * One set of numbers for the Aura pages. Everything here comes from the same helpers the
@@ -305,6 +306,16 @@ export function useAuraModel() {
       ...(fixes.length > 0 ? [{
         key: 'fixes', title: 'Categories to check', detail: `${fixes.length} recent merchant${fixes.length === 1 ? ' looks' : 's look'} like the wrong category`, tag: 'Review', tone: 'warn', go: 'transactions',
       }] : []),
+      // Bank payments for a bill at a different amount (utils/recurringLink.js).
+      ...(() => {
+        const checks = recurringChecks(state);
+        return checks.length ? [{
+          key: 'recurring-checks', icon: '📄',
+          title: checks.length === 1 ? `${checks[0].item.name} was ${money(checks[0].txn.amount)}` : `${checks.length} bill payments to check`,
+          detail: checks.length === 1 ? `The bill says ${money(checks[0].item.amount)}. Right, or update it?` : 'Their amounts don’t match the bills on Recurring',
+          tag: 'Check', tone: 'warn', go: 'subscriptions',
+        }] : [];
+      })(),
       ...missed.map((m) => ({
         key: `missed-${m.id}`, icon: '📄', title: `${m.name}: ${m.count} payment${m.count === 1 ? '' : 's'} missed`,
         detail: m.paysDebt ? `${money(m.owed)} behind. Paid them?` : `${money(m.owed)} owed. Add it as a debt to pay back?`,

@@ -5,7 +5,8 @@ import { useFinance } from '../../context/FinanceContext.jsx';
 import { defaultIncomeSource, incomeMode } from '../../utils/incomeSource.js';
 import { IncomeSourcePicker } from './TransactionForm.jsx';
 import { DEBT_CATEGORY, matchDebt } from '../../utils/debtLink.js';
-import { perMonthFrom } from '../../utils/debtSchedule.js';
+import { perPaymentFrom } from '../../utils/debtSchedule.js';
+import { billDebtIds, debtLinkFields, monthlyMin } from '../../utils/billDebts.js';
 
 const defaults = () => ({
   name: '', amount: '', frequency: 'monthly',
@@ -25,22 +26,31 @@ export function RecurringForm({ initialValues, onSave, onCancel }) {
   const set = (field) => (e) => setValues((v) => ({ ...v, [field]: e.target.value }));
 
   const cats = values.type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
-  // The debt this bill pays (utils/recurringLink.js): picked, else the one its name points to
-  // when it's a Debt Payment. Then its payments come off that debt and Today counts it once.
-  const debts = (state.debts || []).filter((d) => parseFloat(d.balance) > 0 || d.id === values.debtId);
+  // The debts this bill pays (utils/billDebts.js): picked, else the one its name points to when
+  // it's a Debt Payment. One bill can pay several (one Klarna payment for three plans). Each
+  // payment comes off those debts and Today counts the bill once.
+  const debts = (state.debts || []).filter((d) => parseFloat(d.balance) > 0 || billDebtIds(values).includes(d.id));
   const guessedDebt = values.type !== 'income' && values.debtId === undefined && values.category === DEBT_CATEGORY
     ? matchDebt({ type: 'expense', category: DEBT_CATEGORY, name: values.name }, debts)
     : null;
-  const debtChoice = values.type === 'income' ? '' : (values.debtId ?? guessedDebt?.id ?? '');
-  const pickDebt = (id) => setValues((v) => ({
-    ...v,
-    debtId: id,
-    // A bill that pays a debt is a debt payment; un-picking leaves the category to you.
-    ...(id ? { category: DEBT_CATEGORY } : {}),
-  }));
-  const paidDebt = debts.find((d) => d.id === debtChoice);
-  const monthlyBill = perMonthFrom(parseFloat(values.amount) || 0, values.frequency);
-  const minDiffers = paidDebt && monthlyBill > 0 && Math.abs(monthlyBill - (parseFloat(paidDebt.minPayment) || 0)) >= 1;
+  const picked = values.type === 'income' ? [] : (values.debtId === undefined && guessedDebt ? [guessedDebt.id] : billDebtIds(values));
+  const paidDebts = debts.filter((d) => picked.includes(d.id));
+  // What those debts' payments add up to, a month and for each payment of this bill.
+  const debtsMonthly = Math.round(paidDebts.reduce((s, d) => s + monthlyMin(d), 0) * 100) / 100;
+  const debtsEach = perPaymentFrom(debtsMonthly, values.frequency);
+  const amountDiffers = paidDebts.length > 0 && debtsEach > 0 && Math.abs((parseFloat(values.amount) || 0) - debtsEach) >= 0.01;
+  const toggleDebt = (id) => setValues((v) => {
+    const now = v.debtId === undefined && guessedDebt ? [guessedDebt.id] : billDebtIds(v);
+    const next = now.includes(id) ? now.filter((x) => x !== id) : [...now, id];
+    const sum = debts.filter((d) => next.includes(d.id)).reduce((s, d) => s + monthlyMin(d), 0);
+    return {
+      ...v,
+      ...debtLinkFields(next),
+      // A bill that pays debts is a debt payment, and its amount is what those debts' payments
+      // add up to (change it after if you pay more). Un-picking leaves the rest to you.
+      ...(next.length ? { category: DEBT_CATEGORY, ...(sum > 0 ? { amount: String(perPaymentFrom(sum, v.frequency)) } : {}) } : {}),
+    };
+  });
 
   const validate = () => {
     const e = {};
@@ -57,8 +67,12 @@ export function RecurringForm({ initialValues, onSave, onCancel }) {
     const rt = RECURRING_TYPES.find((r) => r.value === values.type);
     const out = { ...values, amount: parseFloat(values.amount), color: rt?.color ?? values.color };
     if (out.type !== 'income') delete out.incomeSource;
-    if (out.type === 'income') delete out.debtId;
-    else if (debtChoice || out.debtId !== undefined) out.debtId = debtChoice;
+    if (out.type === 'income') { delete out.debtId; delete out.debtIds; }
+    else if (picked.length || out.debtId !== undefined) Object.assign(out, debtLinkFields(picked));
+    // Its amount is the debts' payments: it keeps following them (a debt's minimum changes, or one
+    // is paid off). A different amount you typed stays yours.
+    if (out.type !== 'income') out.syncAmount = picked.length > 0 && debtsEach > 0 && Math.abs(out.amount - debtsEach) < 0.01;
+    if (out.debtIds === undefined) delete out.debtIds;
     onSave(out);
   };
 
@@ -118,18 +132,33 @@ export function RecurringForm({ initialValues, onSave, onCancel }) {
 
         {values.type !== 'income' && debts.length > 0 && (
           <div className="col-span-2">
-            <label className="label" htmlFor="rec-pays-debt">Pays a debt?</label>
-            <select id="rec-pays-debt" className="input" value={debtChoice} onChange={(e) => pickDebt(e.target.value)}>
-              <option value="">No, a regular bill</option>
-              {debts.map((d) => (
-                <option key={d.id} value={d.id}>{d.name}</option>
-              ))}
-            </select>
-            <p className="text-xs text-slate-400 mt-0.5">
-              {paidDebt
-                ? `Each payment comes off ${paidDebt.name}, and Today counts this bill instead of the debt’s minimum.${minDiffers ? ` The debt’s minimum is $${(parseFloat(paidDebt.minPayment) || 0).toLocaleString('en-US')} a month; this is about $${monthlyBill.toLocaleString('en-US')}.` : ''}`
-                : 'Pick the debt if this is a loan, card or plan payment, so it isn’t counted twice.'}
+            <span className="label" id="rec-pays-debts">Pays which debts?</span>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="rec-pays-debts">
+              {debts.map((d) => {
+                const on = picked.includes(d.id);
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => toggleDebt(d.id)}
+                    className={`px-2.5 py-1.5 rounded-xl text-xs font-medium border transition-all ${on ? 'border-transparent bg-primary text-primary-foreground' : 'border-slate-200 text-slate-600 bg-card'}`}
+                  >
+                    {on ? '✓ ' : ''}{d.name}{monthlyMin(d) > 0 ? ` · $${monthlyMin(d).toLocaleString('en-US')}/mo` : ''}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-slate-400 mt-1">
+              {paidDebts.length
+                ? `${paidDebts.length > 1 ? `These ${paidDebts.length} debts’ payments add up to` : `${paidDebts[0].name}’s payment is`} $${debtsMonthly.toLocaleString('en-US')} a month. Each payment of this bill comes off ${paidDebts.length > 1 ? 'them, split by their payments' : 'it'}, and Today counts it once.${amountDiffers ? '' : ' The amount follows their payments.'}`
+                : 'Pick the debt (or debts) this pays, like a loan, card or Klarna payment, so it isn’t counted twice.'}
             </p>
+            {amountDiffers && (
+              <button type="button" className="text-xs text-primary font-medium mt-1" onClick={() => setValues((v) => ({ ...v, amount: String(debtsEach) }))}>
+                Use ${debtsEach.toLocaleString('en-US')} as the amount
+              </button>
+            )}
           </div>
         )}
 

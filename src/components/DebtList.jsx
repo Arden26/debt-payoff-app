@@ -13,6 +13,7 @@ function aprLabel(debt) {
 import { useFinance } from '../context/FinanceContext.jsx';
 import { debtPaidStats } from '../utils/debtLink.js';
 import { FREQ_LABELS, fmt } from '../utils/formatters.js';
+import { billPays, billDebtIds, billShareFor } from '../utils/billDebts.js';
 
 /** "min $150/mo", never more than what's left; pay-in-4 Klarna as its instalment. */
 function minLabel(debt, balance) {
@@ -73,7 +74,8 @@ export function DebtList({ debts, onEdit, onDelete, onPay }) {
         // Payments linked to this debt (Pay button, Activity, bank, recurring).
         const stats = debtPaidStats(debt, state.transactions);
         // Paid by a recurring payment: its schedule and amount are this debt's (utils/recurringLink.js).
-        const bill = state.recurringItems.find((r) => r.isActive && r.type !== 'income' && r.debtId === debt.id);
+        const bill = state.recurringItems.find((r) => r.isActive && billPays(r, debt.id));
+        const share = bill && billDebtIds(bill).length > 1 ? billShareFor(bill, state.debts, debt.id) : null;
 
         return (
           <div key={debt.id} className="debt-item group !items-start">
@@ -91,7 +93,7 @@ export function DebtList({ debts, onEdit, onDelete, onPay }) {
               </div>
               {bill && !isFullyPaid && (
                 <div className="text-xs text-slate-400">
-                  Paid by {bill.name} · {formatCurrency(bill.amount)} {(FREQ_LABELS[bill.frequency] ?? 'Monthly').toLowerCase()}, next {fmt.dateShort(bill.nextDate)}
+                  Paid by {bill.name} · {share != null ? `${formatCurrency(share)} of ${formatCurrency(bill.amount)}` : formatCurrency(bill.amount)} {(FREQ_LABELS[bill.frequency] ?? 'Monthly').toLowerCase()}, next {fmt.dateShort(bill.nextDate)}
                 </div>
               )}
               {debt.fromRecurringId && (

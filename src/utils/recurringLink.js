@@ -17,6 +17,9 @@
 import { normalizeMerchant } from './insights.js';
 import { addDays, nextOccurrence } from './formatters.js';
 import { matchDebt, DEBT_CATEGORY } from './debtLink.js';
+import { billDebtIds, billPays, billShares, debtLinkFields, monthlyMin } from './billDebts.js';
+
+const PER_YEAR = { weekly: 52, biweekly: 26, monthly: 12, quarterly: 4, yearly: 1 };
 
 const num = (v) => parseFloat(v) || 0;
 const GAP_DAYS = { weekly: 7, biweekly: 14, monthly: 30, quarterly: 91, yearly: 365 };
@@ -35,7 +38,8 @@ function amountFits(t, r) {
   const bill = num(r.amount);
   const paid = num(t.amount);
   if (!(bill > 0) || !(paid > 0)) return false;
-  if (r.debtId && t.debtId === r.debtId) return paid + 0.005 >= bill * 0.85;
+  // A payment to one of the bill's debts counts when it covers the whole bill.
+  if (billPays(r, t.debtId)) return paid + 0.005 >= bill * 0.85;
   return Math.abs(paid - bill) <= Math.max(2, bill * 0.15);
 }
 
@@ -61,7 +65,7 @@ export function matchRecurring(t, items) {
   if (t.recurringId) return items.find((r) => r.id === t.recurringId) ?? null;
   if (t.recurringId === '') return null;
   const hits = items.filter((r) => r && r.isActive !== false && sameDirection(t, r)
-    && ((r.debtId && t.debtId === r.debtId) || sameName(t, r))
+    && (billPays(r, t.debtId) || sameName(t, r))
     && amountFits(t, r));
   if (hits.length === 1) return hits[0];
   // Two bills with the same name (rent split in two): the one whose amount is closest.
@@ -116,25 +120,199 @@ export function linkRecurringPayments(state) {
   if (!fresh.length) return state;
 
   const next = new Map(items.map((r) => [r.id, r.nextDate]));
-  const linked = new Map(); // txn id -> { recurringId, recurringDue? }
+  const linked = new Map(); // txn id -> fields to set
+  const newAmounts = new Map(); // bill id -> { amount, from, at }: its price changed
+  // A bill paying several debts (Klarna x3) is often charged in parts, one per debt: parts add up
+  // toward its due date, which is paid once they cover the bill.
+  const parts = new Map();
+  for (const r of items) {
+    if (billDebtIds(r).length < 2) continue;
+    const from = addDays(r.nextDate, -earlyDays(r));
+    parts.set(r.id, state.transactions.filter((o) => o.recurringId === r.id && o.recurringPart && !o.recurringDue && o.date >= from).reduce((sum, o) => sum + num(o.amount), 0));
+  }
   for (const t of fresh) {
+    if (t.recurringCheck) continue; // waiting on you (Recurring → Check these payments)
     const r = matchRecurring(t, items);
-    if (!r) continue;
-    // Ticked as paid already, and this is the bank's copy of it.
-    const twin = state.transactions.some((o) => o.id !== t.id && o.recurringId === r.id && o.recurringDue
-      && Math.abs(daysApart(o.date, t.date)) <= SAME_PAYMENT_DAYS && Math.abs(num(o.amount) - num(t.amount)) <= Math.max(2, num(r.amount) * 0.15));
-    if (twin) { linked.set(t.id, { recurringId: r.id }); continue; }
-    const due = next.get(r.id);
-    if (t.date < addDays(due, -earlyDays(r))) continue;
-    linked.set(t.id, { recurringId: r.id, recurringDue: due });
-    next.set(r.id, nextOccurrence({ ...r, nextDate: due }));
+    if (r) {
+      // Ticked as paid already, and this is the bank's copy of it.
+      const twin = state.transactions.some((o) => o.id !== t.id && o.recurringId === r.id && o.recurringDue
+        && Math.abs(daysApart(o.date, t.date)) <= SAME_PAYMENT_DAYS && Math.abs(num(o.amount) - num(t.amount)) <= Math.max(2, num(r.amount) * 0.15));
+      if (twin) { linked.set(t.id, { recurringId: r.id }); continue; }
+      const due = next.get(r.id);
+      if (t.date < addDays(due, -earlyDays(r))) continue;
+      // From the bank and not the bill's amount: counted as paid. Past payments explain it (a bill
+      // that varies, a new price), or you're asked to check it.
+      const off = t.source === 'bank' && Math.abs(num(t.amount) - num(r.amount)) >= 1;
+      const why = off ? explainAmount(t, r, state) : null;
+      if (why?.kind === 'price') newAmounts.set(r.id, { amount: num(t.amount), from: num(r.amount), at: t.date });
+      linked.set(t.id, { recurringId: r.id, recurringDue: due, ...(off && !why ? { recurringCheck: r.id } : {}) });
+      next.set(r.id, nextOccurrence({ ...r, nextDate: due }));
+      continue;
+    }
+    // Its name is a bill's, but the amount isn't.
+    const named = items.filter((x) => sameDirection(t, x) && sameName(t, x));
+    if (named.length !== 1) continue;
+    const bill = named[0];
+    const due = next.get(bill.id);
+    if (t.date < addDays(due, -earlyDays(bill))) continue;
+    // Past payments explain the amount: it's this bill (a bill that varies, or a new price).
+    const why = t.source === 'bank' ? explainAmount(t, bill, state) : null;
+    if (why && !parts.has(bill.id)) {
+      if (why.kind === 'price') newAmounts.set(bill.id, { amount: num(t.amount), from: num(bill.amount), at: t.date });
+      linked.set(t.id, { recurringId: bill.id, recurringDue: due });
+      next.set(bill.id, nextOccurrence({ ...bill, nextDate: due }));
+      continue;
+    }
+    if (parts.has(bill.id) && fitsShares(t, bill, state.debts)) {
+      const sum = parts.get(bill.id) + num(t.amount);
+      if (sum + 0.005 >= num(bill.amount) * 0.85) {
+        linked.set(t.id, { recurringId: bill.id, recurringDue: due, recurringPart: true });
+        next.set(bill.id, nextOccurrence({ ...bill, nextDate: due }));
+        parts.set(bill.id, 0);
+      } else {
+        linked.set(t.id, { recurringId: bill.id, recurringPart: true });
+        parts.set(bill.id, sum);
+      }
+      continue;
+    }
+    // A bank charge for the bill at a different amount: not counted until you say.
+    if (t.source === 'bank') linked.set(t.id, { recurringCheck: bill.id });
   }
   if (!linked.size) return state;
   return {
     ...state,
-    recurringItems: state.recurringItems.map((r) => (next.has(r.id) && next.get(r.id) !== r.nextDate ? { ...r, nextDate: next.get(r.id) } : r)),
+    recurringItems: state.recurringItems.map((r) => {
+      let out = r;
+      if (next.has(r.id) && next.get(r.id) !== r.nextDate) out = { ...out, nextDate: next.get(r.id) };
+      // A new price: the bill takes it, and remembers the old one so the row can say so.
+      const p = newAmounts.get(r.id);
+      if (p) out = { ...out, amount: p.amount, priceChange: { from: p.from, to: p.amount, at: p.at } };
+      return out;
+    }),
     transactions: state.transactions.map((t) => (linked.has(t.id) ? { ...t, ...linked.get(t.id) } : t)),
   };
+}
+
+/**
+ * True when `t` is some of bill `r`'s debts' parts (one Klarna plan's charge, or two of them
+ * charged together), and no more than the bill.
+ */
+function fitsShares(t, r, debts) {
+  const paid = num(t.amount);
+  const shares = billShares(r, debts).map((p) => p.amount);
+  if (paid > num(r.amount) * 1.02) return false;
+  const close = (sum) => Math.abs(paid - sum) <= Math.max(2, sum * 0.05);
+  // Every combination of parts (a bill pays a handful of debts at most).
+  const n = Math.min(shares.length, 10);
+  for (let mask = 1; mask < (1 << n); mask++) {
+    let sum = 0;
+    for (let i = 0; i < n; i++) if (mask & (1 << i)) sum += shares[i];
+    if (close(sum)) return true;
+  }
+  return false;
+}
+
+/**
+ * Why a bank payment for bill `r` isn't the bill's amount, worked out from your past payments
+ * before asking you. null when they don't say, otherwise:
+ *   { kind: 'varies' }  the bill's amount moves around (utilities): this one is within what it's been
+ *   { kind: 'price' }   the payment before this one was the same new amount: the price changed
+ * A bill whose amount follows its debts is never re-priced from the bank.
+ */
+export function explainAmount(t, r, state) {
+  const paid = num(t.amount);
+  const past = (state?.transactions || [])
+    .filter((o) => o && o.id !== t.id && o.type === t.type && o.date && o.date < t.date && !o.recurringCheck
+      && o.recurringId !== '' && (o.recurringId === r.id || sameName(o, r)) && num(o.amount) > 0)
+    .sort((a, b) => (a.date < b.date ? 1 : -1))
+    .slice(0, 6)
+    .map((o) => num(o.amount));
+  if (!past.length) return null;
+  const lo = Math.min(...past);
+  const hi = Math.max(...past);
+  // Varies: past payments differ by more than a dollar, and this one is within that range (10% give).
+  if (past.length >= 2 && hi - lo >= 1 && paid >= lo * 0.9 && paid <= hi * 1.1) return { kind: 'varies' };
+  // A new price: the last payment was this same amount, and it isn't a bill that follows its debts.
+  if (!r.syncAmount && Math.abs(past[0] - paid) < 0.5 && Math.abs(paid - num(r.amount)) >= 0.5) return { kind: 'price' };
+  return null;
+}
+
+/**
+ * Bank payments to check (Recurring, and "Needs a look" on Today): a bill's payment at a different
+ * amount than the bill. Each: { txn, item, linked (already counted as paid), diff (paid − bill) }.
+ * Newest first.
+ */
+export function recurringChecks(state) {
+  const items = new Map((state?.recurringItems || []).map((r) => [r.id, r]));
+  return (state?.transactions || [])
+    .filter((t) => t?.recurringCheck && items.has(t.recurringCheck))
+    .map((t) => {
+      const item = items.get(t.recurringCheck);
+      return { txn: t, item, linked: t.recurringId === item.id, diff: Math.round((num(t.amount) - num(item.amount)) * 100) / 100 };
+    })
+    .sort((a, b) => (a.txn.date < b.txn.date ? 1 : -1));
+}
+
+/**
+ * Your answer on a payment to check. `as`:
+ *   'right'  it is this bill: counted as paid (if it wasn't already), the bill keeps its amount
+ *   'fix'    it is this bill and the bill's amount is wrong: the bill becomes this amount too
+ *   'not'    it isn't this bill: unlinked (the bill is due again if this had paid it)
+ * Returns { recurringItems, transactions } or null.
+ */
+export function resolveRecurringCheck(state, txnId, as) {
+  const t = (state?.transactions || []).find((x) => x.id === txnId);
+  const item = t && (state.recurringItems || []).find((r) => r.id === t.recurringCheck);
+  if (!t || !item || !['right', 'fix', 'not'].includes(as)) return null;
+  const { recurringCheck, ...base } = t; // eslint-disable-line no-unused-vars
+  let recurringItems = state.recurringItems;
+  let txn = base;
+  if (as === 'not') {
+    recurringItems = undoRecurringPayment(recurringItems, base);
+    const { recurringDue, recurringPart, ...rest } = base; // eslint-disable-line no-unused-vars
+    txn = { ...rest, recurringId: '' };
+  } else {
+    if (base.recurringId !== item.id) {
+      const res = linkToBill(recurringItems, base, item.id);
+      recurringItems = res.recurringItems;
+      txn = res.txn;
+    }
+    if (as === 'fix') {
+      // Your amount now: it stops following the debts' payments.
+      recurringItems = recurringItems.map((r) => (r.id === item.id ? { ...r, amount: num(t.amount), syncAmount: false } : r));
+    }
+  }
+  return { recurringItems, transactions: state.transactions.map((x) => (x.id === t.id ? txn : x)) };
+}
+
+/**
+ * A bill that pays debts follows their payments (`syncAmount`, set when you link them from either
+ * side): its amount is what those debts' monthly payments add up to, per payment of the bill, so
+ * it changes when a debt's minimum does or a debt is paid off. Returns the same state when nothing
+ * changes.
+ */
+export function syncBillAmounts(state) {
+  const debts = state?.debts || [];
+  let changed = false;
+  const recurringItems = (state?.recurringItems || []).map((r) => {
+    if (!r?.syncAmount || r.type === 'income') return r;
+    const ids = billDebtIds(r);
+    if (!ids.length) return r;
+    const monthly = debts.filter((d) => ids.includes(d.id)).reduce((sum, d) => sum + monthlyMin(d), 0);
+    const each = Math.round(((monthly * 12) / (PER_YEAR[r.frequency] || 12)) * 100) / 100;
+    if (!(each > 0) || Math.abs(each - num(r.amount)) < 0.005) return r;
+    changed = true;
+    return { ...r, amount: each };
+  });
+  return changed ? { ...state, recurringItems } : state;
+}
+
+/** What the debts a bill pays still owe in total, or null when it pays none. */
+export function billDebtTotal(state, r) {
+  const ids = billDebtIds(r);
+  if (!ids.length) return null;
+  const list = (state?.debts || []).filter((d) => ids.includes(d.id));
+  return { count: list.length, owed: Math.round(list.reduce((sum, d) => sum + Math.max(0, num(d.balance)), 0) * 100) / 100 };
 }
 
 function daysApart(a, b) {
@@ -156,21 +334,40 @@ export function undoRecurringPayment(recurringItems, t) {
 /** The recurring items that pay `debtId`. */
 export function billsPaying(state, debtId) {
   if (!debtId) return [];
-  return (state?.recurringItems || []).filter((r) => r.type !== 'income' && r.debtId === debtId);
+  return (state?.recurringItems || []).filter((r) => billPays(r, debtId));
 }
 
 /**
- * Point recurring item `recurringId` at debt `debtId` ('' or null: it pays no debt). Picking a
- * debt makes the bill a Debt Payment. When `onlyOne`, other bills that paid this debt stop
- * (picking "paid by" on a debt). Returns recurringItems.
+ * "Paid by" picked on a debt: debt `debtId` is added to the debts recurring item `recurringId`
+ * pays (a bill can pay several), and the bill becomes a Debt Payment. With `onlyFor`, other bills
+ * stop paying that debt, so one bill pays it. Returns recurringItems.
  */
 export function setBillDebt(recurringItems, { recurringId, debtId, onlyFor }) {
   return recurringItems.map((r) => {
     if (r.id === recurringId && r.type !== 'income') {
-      return debtId ? { ...r, debtId, category: DEBT_CATEGORY } : { ...r, debtId: '' };
+      return debtId ? { ...r, ...debtLinkFields([...billDebtIds(r), debtId]), category: DEBT_CATEGORY, syncAmount: true } : { ...r, ...debtLinkFields([]) };
     }
-    if (onlyFor && r.debtId === onlyFor && r.id !== recurringId) return { ...r, debtId: '' };
+    if (onlyFor && r.id !== recurringId && billPays(r, onlyFor)) return { ...r, ...debtLinkFields(billDebtIds(r).filter((id) => id !== onlyFor)) };
     return r;
+  });
+}
+
+/**
+ * A payment picked as bill `item`'s, when the bill pays several debts: split into one payment per
+ * debt, each its part (scaled to what was paid), so every debt's balance and paid-this-month stay
+ * right. Anything else comes back as it was. Returns an array of transactions.
+ */
+export function splitForBill(item, txn, debts, newId) {
+  const shares = billShares(item, debts);
+  if (shares.length < 2 || txn.type !== 'expense') return [txn];
+  const bill = num(item.amount);
+  const paid = num(txn.amount);
+  const cents = (n) => Math.round(n * 100) / 100;
+  let given = 0;
+  return shares.map((p, i) => {
+    const amount = i === shares.length - 1 ? cents(paid - given) : cents(bill > 0 ? (paid * p.amount) / bill : paid / shares.length);
+    given = cents(given + amount);
+    return { ...txn, id: i === 0 ? txn.id : newId(), amount, category: DEBT_CATEGORY, debtId: p.debtId, notes: txn.notes || `Part of ${item.name} (${paid})` };
   });
 }
 
@@ -219,20 +416,21 @@ export function autofillMatches(state, { type = 'expense', name = '', amount = 0
     const byName = q.length >= 2 ? score(r.name) : 0;
     const byAmount = q.length < 2 && value > 0 && Math.abs(num(r.amount) - value) < 0.005 ? 1 : 0;
     if (!byName && !byAmount) continue;
-    const debt = r.debtId ? (state?.debts || []).find((d) => d.id === r.debtId) : null;
+    const paidDebts = billDebtIds(r).map((id) => (state?.debts || []).find((d) => d.id === id)).filter(Boolean);
+    const debt = paidDebts[0] ?? null;
     out.push({
       key: `r:${r.id}`, kind: income ? 'income' : 'bill', score: byName || byAmount, name: r.name,
-      detail: `${debt ? `Pays ${debt.name}` : income ? 'Recurring pay' : 'Recurring'} · $${num(r.amount).toLocaleString('en-US')}`,
+      detail: `${paidDebts.length > 1 ? `Pays ${paidDebts.length} debts` : debt ? `Pays ${debt.name}` : income ? 'Recurring pay' : 'Recurring'} · $${num(r.amount).toLocaleString('en-US')}`,
       fill: {
         name: r.name, amount: num(r.amount),
         category: debt ? DEBT_CATEGORY : r.category,
         recurringId: r.id,
-        ...(debt ? { debtId: debt.id } : {}),
+        ...(paidDebts.length === 1 ? { debtId: debt.id } : {}),
       },
     });
   }
   if (!income && q.length >= 2) {
-    const billed = new Set(items.map((r) => r.debtId).filter(Boolean));
+    const billed = new Set(items.flatMap(billDebtIds));
     for (const d of state?.debts || []) {
       if (!(num(d.balance) > 0) || billed.has(d.id)) continue;
       const s = score(d.name);

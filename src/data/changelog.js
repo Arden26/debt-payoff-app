@@ -7,6 +7,16 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-18-bill-many-debts',
+    date: '2026-12-18',
+    title: 'One bill can pay several debts, and bank payments get checked',
+    items: [
+      'A bill on Recurring can now pay more than one debt, like one Klarna payment for three plans. Pick them under “Pays which debts?” and the amount becomes what their payments add up to. It stays in sync when a debt’s minimum changes or one is paid off, whichever side you linked it from.',
+      'Each payment is split across those debts, the bill shows what they still owe in total, and each debt shows its part.',
+      'When your bank shows a bill at a different amount, the app checks your past payments first: a bill that always varies, a new price, or plans charged separately. Only when it can’t tell does it ask you: it’s right, update the bill, or not this bill.',
+    ],
+  },
+  {
     id: '2026-12-18-autofill',
     date: '2026-12-18',
     title: 'Adding a transaction fills itself in',
