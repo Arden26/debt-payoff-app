@@ -10,6 +10,7 @@
  *   - debts with an optional payment due-day-of-month
  *   - savings goals with a deadline
  */
+import { billDebtIds } from './billDebts.js';
 import { daysUntil, todayISO } from './formatters.js';
 import { debtSchedule } from './debtSchedule.js';
 import { hasPromo } from './debtCalc.js';
@@ -73,7 +74,7 @@ export function getUpcomingReminders(state, { withinDays = 14 } = {}) {
 
   // Debts with a due day set — only active (unpaid) ones. A debt paid by a recurring payment
   // already has its reminder above (with its own date and amount), so it isn't listed twice.
-  const billedDebts = new Set((state.recurringItems || []).filter((r) => r.isActive && r.debtId).map((r) => r.debtId));
+  const billedDebts = new Set((state.recurringItems || []).filter((r) => r.isActive).flatMap(billDebtIds));
   // Weekly, yearly and Klarna pay-in-4 debts follow their own schedule (debtSchedule.js).
   (state.debts || [])
     .filter((d) => parseFloat(d.balance) > 0 && !billedDebts.has(d.id))

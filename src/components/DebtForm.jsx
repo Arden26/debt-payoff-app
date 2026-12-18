@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useFinance } from '../context/FinanceContext.jsx';
 import { FREQ_LABELS } from '../utils/formatters.js';
+import { billPays, billDebtIds } from '../utils/billDebts.js';
 import { perMonthFrom, FREQ_TEXT } from '../utils/debtSchedule.js';
 
 const DEFAULT_VALUES = {
@@ -35,7 +36,7 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false, n
   // The recurring payment that pays this debt (stored on that item, utils/recurringLink.js).
   const { state } = useFinance();
   const bills = (state.recurringItems || []).filter((r) => r.isActive !== false && r.type !== 'income');
-  const linkedBill = initialValues?.id ? bills.find((r) => r.debtId === initialValues.id) : null;
+  const linkedBill = initialValues?.id ? bills.find((r) => billPays(r, initialValues.id)) : null;
   const [paidBy, setPaidBy] = useState(linkedBill?.id ?? '');
   const paidByBill = bills.find((r) => r.id === paidBy);
 
@@ -258,7 +259,7 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false, n
             </select>
             <p className="text-xs text-slate-400 mt-0.5">
               {paidByBill
-                ? `When it’s due and how much comes from ${paidByBill.name} on Recurring. Marking it paid there comes off this balance.`
+                ? `When it’s due and how much comes from ${paidByBill.name} on Recurring${billDebtIds(paidByBill).filter((id) => id !== initialValues?.id).length ? ', split with the other debts it pays' : ''}. Marking it paid there comes off this balance.`
                 : 'Pick it if a bill on Recurring pays this debt, so it’s only counted once.'}
             </p>
           </div>

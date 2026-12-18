@@ -16,6 +16,7 @@
  *   debt:           fromRecurringId the bill it came from; missedDates the due dates it covers
  */
 import { addDays, nextOccurrence, toISODate, monthlyEquivalent } from './formatters.js';
+import { billDebtIds, billShares } from './billDebts.js';
 
 /** Days after a due date before a bill counts as missed (it may be paid and not ticked yet). */
 export const MISSED_GRACE_DAYS = 3;
@@ -63,7 +64,7 @@ export function findMissedBills(state, { today = new Date(), grace = MISSED_GRAC
     const { dates, next } = missedDates(item, todayIso);
     if (!dates.length) continue;
     const amount = num(item.amount);
-    const paysDebt = Boolean(item.debtId) && (state?.debts || []).some((d) => d.id === item.debtId);
+    const paysDebt = billDebtIds(item).some((id) => (state?.debts || []).some((d) => d.id === id));
     out.push({
       id: item.id,
       item,
@@ -83,7 +84,7 @@ export function findMissedBills(state, { today = new Date(), grace = MISSED_GRAC
 }
 
 /** The transaction for paying a recurring item on `date` (Mark paid, or "I paid these"). */
-export function recurringPaymentTxn(item, date, id) {
+export function recurringPaymentTxn(item, date, id, debtId = billDebtIds(item)[0]) {
   return {
     id,
     type: item.type === 'income' ? 'income' : 'expense',
@@ -91,13 +92,28 @@ export function recurringPaymentTxn(item, date, id) {
     amount: item.amount,
     date,
     // A bill that pays a debt is a debt payment, so it comes off that debt (utils/debtLink.js).
-    category: item.debtId && item.type !== 'income' ? 'Debt Payment' : item.category,
+    category: debtId && item.type !== 'income' ? 'Debt Payment' : item.category,
     notes: '',
     recurringId: item.id, // so totals can tell it's this bill and not count it twice
     recurringDue: date, // the due date it paid: deleting it makes that date due again
     ...(item.type === 'income' && item.incomeSource ? { incomeSource: item.incomeSource } : {}),
-    ...(item.debtId ? { debtId: item.debtId } : {}),
+    ...(debtId ? { debtId } : {}),
   };
+}
+
+/**
+ * The transactions for paying a recurring item on `date`: one, or for a bill that pays several
+ * debts (one Klarna payment for three plans) one per debt, each its part of the bill, so each
+ * debt's payment and balance stay right. `newId` makes each id.
+ */
+export function recurringPaymentTxns(item, date, newId, debts) {
+  const shares = billShares(item, debts);
+  if (shares.length < 2) return [recurringPaymentTxn(item, date, newId(), shares[0]?.debtId)];
+  return shares.map((p) => ({
+    ...recurringPaymentTxn(item, date, newId(), p.debtId),
+    amount: p.amount,
+    notes: `Part of ${item.name} (${toCents(num(item.amount))})`,
+  }));
 }
 
 /**
@@ -154,7 +170,7 @@ export function settleMissedBill(state, id, as, { today = new Date(), newId, app
   if (!item || item.type === 'income') return null;
   const { dates, next } = missedDates(item, today);
   if (!dates.length) return null;
-  const paysDebt = Boolean(item.debtId) && (state.debts || []).some((d) => d.id === item.debtId);
+  const paysDebt = billDebtIds(item).some((id) => (state.debts || []).some((d) => d.id === id));
   let debts = state.debts || [];
   let transactions = state.transactions || [];
   let nextItem = { ...item, nextDate: next };
@@ -173,9 +189,11 @@ export function settleMissedBill(state, id, as, { today = new Date(), newId, app
   } else if (as === 'paid') {
     const logged = [];
     for (const date of dates) {
-      const res = applyPayment(debts, recurringPaymentTxn(item, date, newId()));
-      debts = res.debts;
-      logged.unshift(res.txn);
+      for (const t of recurringPaymentTxns(item, date, newId, debts)) {
+        const res = applyPayment(debts, t);
+        debts = res.debts;
+        logged.unshift(res.txn);
+      }
     }
     transactions = [...logged, ...transactions];
   } else if (as !== 'skip') {

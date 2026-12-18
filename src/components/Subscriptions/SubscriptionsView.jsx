@@ -10,6 +10,9 @@ import { RowActions, SwipeRow } from '../ux/RowActions.jsx';
 import { useUndo } from '../../hooks/useUndo.js';
 import { MissedBills, PayBackSheet } from './MissedBills.jsx';
 import { behindOn } from '../../utils/missedBills.js';
+import { billDebtIds } from '../../utils/billDebts.js';
+import { billDebtTotal } from '../../utils/recurringLink.js';
+import { RecurringChecks } from './RecurringChecks.jsx';
 
 export function SubscriptionsView() {
   const { state, dispatch } = useFinance();
@@ -72,6 +75,8 @@ export function SubscriptionsView() {
         <StatTile label="Coming in" value={fmt.currency(monthlyIn)} sub={`a month · ${fmt.currency(monthlyIn * 12)} a year`} tone="income" colorValue />
         <StatTile label="Difference" value={fmt.currency(monthlyIn - monthlyOut)} sub="a month" tone={monthlyIn - monthlyOut >= 0 ? 'income' : 'destructive'} colorValue />
       </div>
+
+      <RecurringChecks />
 
       <MissedBills />
 
@@ -150,10 +155,22 @@ export function SubscriptionsView() {
                             {FREQ_LABELS[item.frequency]} ·{' '}
                             {type === 'income' ? `Next: ${fmt.dateShort(item.nextDate)}` : days < 0 ? 'Overdue' : days === 0 ? 'Due today' : `Due in ${days}d`}
                           </div>
-                          {type !== 'income' && item.debtId && (() => {
-                            const debt = state.debts.find((d) => d.id === item.debtId);
-                            return debt ? <div className="text-xs text-slate-500 truncate">Pays {debt.name}</div> : null;
+                          {type !== 'income' && (() => {
+                            const paid = billDebtIds(item).map((id) => state.debts.find((d) => d.id === id)).filter(Boolean);
+                            if (!paid.length) return null;
+                            const total = billDebtTotal(state, item);
+                            return (
+                              <div className="text-xs text-slate-500">
+                                <div className="truncate">Pays {paid.length > 1 ? `${paid.length} debts: ${paid.map((d) => d.name).join(', ')}` : paid[0].name}</div>
+                                {total && total.owed > 0 && <div>{fmt.currency(total.owed)} left to pay{paid.length > 1 ? ' in total' : ''}</div>}
+                              </div>
+                            );
                           })()}
+                          {item.priceChange && Math.abs(item.priceChange.to - item.amount) < 0.005 && (
+                            <div className="text-xs text-slate-500">
+                              {item.priceChange.to > item.priceChange.from ? 'Went up' : 'Went down'} from {fmt.currencyExact(item.priceChange.from)} on {fmt.dateShort(item.priceChange.at)}, from your bank
+                            </div>
+                          )}
                           {behind && (
                             <div className="flex flex-wrap items-center gap-x-2 text-xs mt-0.5">
                               <span className="text-attention font-medium">{fmt.currency(behind.owed)} behind</span>

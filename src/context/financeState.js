@@ -10,10 +10,11 @@ import { applyBankSync, applyBankDetails } from '../utils/bankSync.js';
 import { linkKlarnaPayments, refreshKlarnaBalances, keepKlarnaEdits } from '../utils/klarna.js';
 import { mergeDuplicate, isReviewableIncome } from '../utils/cleanup.js';
 import { recordDebtHistory, syncDebtPlan, makeDebtPlan } from '../utils/debtProgress.js';
-import { recurringPaymentTxn, settleMissedBill } from '../utils/missedBills.js';
+import { recurringPaymentTxns, settleMissedBill } from '../utils/missedBills.js';
+import { billDebtIds, debtLinkFields } from '../utils/billDebts.js';
 import { newFriendDebt, editFriendDebt, addFriendPayment } from '../utils/friendDebts.js';
 import { applyPayment, reversePayment, linkExistingPayments, unlinkDebt, matchDebt, isDebtPayment } from '../utils/debtLink.js';
-import { linkRecurringToDebts, linkRecurringPayments, undoRecurringPayment, setBillDebt, linkToBill } from '../utils/recurringLink.js';
+import { linkRecurringToDebts, linkRecurringPayments, undoRecurringPayment, setBillDebt, linkToBill, splitForBill, syncBillAmounts, resolveRecurringCheck } from '../utils/recurringLink.js';
 
 // ─── Initial State ────────────────────────────────────────────────────────────
 
@@ -58,6 +59,12 @@ export function sanitize(payload) {
   return out;
 }
 
+/** A transaction without what it did to a debt's balance, so it can be applied again. */
+function withoutApplied(t) {
+  const { debtApplied, ...rest } = t; // eslint-disable-line no-unused-vars
+  return rest;
+}
+
 export function reducer(state, action) {
   switch (action.type) {
     // Transactions
@@ -68,7 +75,17 @@ export function reducer(state, action) {
       // bill it matches is found in refreshDerived (utils/recurringLink.js).
       if (!paid.recurringId) return { ...state, debts, transactions: [paid, ...state.transactions] };
       const { recurringItems, txn } = linkToBill(state.recurringItems, paid, paid.recurringId);
-      return { ...state, debts, recurringItems, transactions: [txn, ...state.transactions] };
+      // A bill paying several debts: one payment for each debt, each its part.
+      const item = state.recurringItems.find((r) => r.id === txn.recurringId);
+      const parts = item && billDebtIds(item).length > 1 ? splitForBill(item, withoutApplied(txn), state.debts, generateId) : null;
+      if (!parts || parts.length < 2) return { ...state, debts, recurringItems, transactions: [txn, ...state.transactions] };
+      let split = reversePayment(debts, paid);
+      const logged = parts.map((t) => {
+        const r = applyPayment(split, t);
+        split = r.debts;
+        return r.txn;
+      });
+      return { ...state, debts: split, recurringItems, transactions: [...logged, ...state.transactions] };
     }
     case 'UPDATE_TRANSACTION': {
       const old = state.transactions.find((t) => t.id === action.payload.id);
@@ -148,14 +165,21 @@ export function reducer(state, action) {
     case 'MARK_RECURRING_PAID': {
       const item = state.recurringItems.find((r) => r.id === action.id);
       if (!item) return state;
-      const { debts, txn } = applyPayment(state.debts, recurringPaymentTxn(item, item.nextDate, generateId()));
+      // A bill paying several debts logs its part for each (utils/billDebts.js).
+      let debts = state.debts;
+      const logged = [];
+      for (const t of recurringPaymentTxns(item, item.nextDate, generateId, state.debts)) {
+        const res = applyPayment(debts, t);
+        debts = res.debts;
+        logged.push(res.txn);
+      }
       return {
         ...state,
         debts,
         recurringItems: state.recurringItems.map((r) =>
           r.id === action.id ? { ...r, nextDate: nextOccurrence(r) } : r
         ),
-        transactions: [txn, ...state.transactions],
+        transactions: [...logged, ...state.transactions],
       };
     }
     // A bill behind on payments (utils/missedBills.js): as: 'debt' puts what's owed on its
@@ -167,6 +191,13 @@ export function reducer(state, action) {
       const { debtChanged, ...rest } = res;
       // A paid-off catch-up debt that's owed again: the payoff plan starts over from today.
       return { ...state, ...rest, ...(debtChanged ? { debtPlan: null } : {}) };
+    }
+
+    // A bank payment that didn't match its bill's amount: you said it's right, fix the bill, or not
+    // this bill (utils/recurringLink.js).
+    case 'RESOLVE_RECURRING_CHECK': {
+      const res = resolveRecurringCheck(state, action.id, action.as);
+      return res ? { ...state, ...res } : state;
     }
 
     // Savings Goals
@@ -272,7 +303,7 @@ export function reducer(state, action) {
       if (paidByRecurringId === undefined) return { ...state, debts };
       const recurringItems = paidByRecurringId
         ? setBillDebt(state.recurringItems, { recurringId: paidByRecurringId, debtId: payload.id, onlyFor: payload.id })
-        : state.recurringItems.map((r) => (r.debtId === payload.id ? { ...r, debtId: '' } : r));
+        : state.recurringItems.map((r) => (billDebtIds(r).includes(payload.id) ? { ...r, ...debtLinkFields(billDebtIds(r).filter((id) => id !== payload.id)) } : r));
       return { ...state, debts, recurringItems };
     }
     case 'DELETE_DEBT':
@@ -282,9 +313,9 @@ export function reducer(state, action) {
         debts: state.debts.filter((d) => d.id !== action.id),
         transactions: unlinkDebt(state.transactions, action.id),
         recurringItems: state.recurringItems.map((r) => {
-          if (r.debtId !== action.id && r.catchUpDebtId !== action.id) return r;
+          if (!billDebtIds(r).includes(action.id) && r.catchUpDebtId !== action.id) return r;
           const next = { ...r };
-          if (r.debtId === action.id) next.debtId = '';
+          if (billDebtIds(r).includes(action.id)) Object.assign(next, debtLinkFields(billDebtIds(r).filter((id) => id !== action.id)));
           if (r.catchUpDebtId === action.id) delete next.catchUpDebtId;
           return next;
         }),
@@ -615,7 +646,7 @@ export function stampedReducer(state, action) {
  */
 export function refreshDerived(state, today = new Date()) {
   // Recurring bills that pay a debt, and payments that paid a recurring bill (utils/recurringLink.js).
-  let next = linkRecurringPayments(linkRecurringToDebts(state));
+  let next = linkRecurringPayments(syncBillAmounts(linkRecurringToDebts(state)));
   next = linkKlarnaPayments(next);
   next = refreshKlarnaBalances(next, todayISO());
   next = recordDebtHistory(next, today);

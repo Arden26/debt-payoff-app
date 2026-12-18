@@ -4,6 +4,7 @@ import { buildIncomePlan, SPEND_GROUP } from './incomePlan.js';
 import { debtBudget } from './insights.js';
 import { simulatePayoff, getPriorityOrder, aprOn, hasPromo, STRATEGIES } from './debtCalc.js';
 import { isDebtPayment } from './debtLink.js';
+import { billDebtIds, billShares, monthlyMin } from './billDebts.js';
 import { debtDueDates, debtSchedule, usualMonthlyOut, FREQ_TEXT } from './debtSchedule.js';
 import { findCategoryFixes } from './categorySuggest.js';
 
@@ -112,6 +113,12 @@ export function nextPayday(state, { today = new Date(), income } = {}) {
 
 // ── Bills due ───────────────────────────────────────────────────────────────────
 
+/** The minimums of every debt a bill pays (a bill paying three Klarna plans: all three). */
+function billMinimum(state, b) {
+  const ids = b.debtIds || (b.debtId ? [b.debtId] : []);
+  return (state?.debts || []).filter((d) => ids.includes(d.id)).reduce((s, d) => s + monthlyMin(d), 0);
+}
+
 /**
  * Every bill, subscription and debt minimum due from `from` to `to` (inclusive), soonest first.
  * A recurring bill that's past due and not marked paid counts as due today. A debt minimum
@@ -122,15 +129,17 @@ export function billsBetween(state, from, to) {
   const out = [];
   for (const r of state?.recurringItems || []) {
     if (!r.isActive || r.type === 'income' || !r.nextDate) continue;
-    const kind = r.debtId ? 'debt' : r.type === 'subscription' ? 'subscription' : 'bill';
+    const paid = billDebtIds(r);
+    const kind = paid.length ? 'debt' : r.type === 'subscription' ? 'subscription' : 'bill';
+    const link = paid.length ? { debtId: paid[0], ...(paid.length > 1 ? { debtIds: paid } : {}) } : { debtId: r.debtId };
     let d = r.nextDate;
     // Not marked paid and already past: due now (once, however many periods it's behind).
     if (d < from) {
-      out.push({ id: `${r.id}-${d}`, date: from, dueDate: d, name: r.name, amount: num(r.amount), kind, late: true, recurringId: r.id, debtId: r.debtId, frequency: r.frequency || 'monthly' });
+      out.push({ id: `${r.id}-${d}`, date: from, dueDate: d, name: r.name, amount: num(r.amount), kind, late: true, recurringId: r.id, ...link, frequency: r.frequency || 'monthly' });
       for (let i = 0; i < 400 && d < from; i++) d = nextOccurrence({ ...r, nextDate: d });
     }
     for (let i = 0; i < 120 && d <= to; i++) {
-      out.push({ id: `${r.id}-${d}`, date: d, name: r.name, amount: num(r.amount), kind, recurringId: r.id, debtId: r.debtId, frequency: r.frequency || 'monthly' });
+      out.push({ id: `${r.id}-${d}`, date: d, name: r.name, amount: num(r.amount), kind, recurringId: r.id, ...link, frequency: r.frequency || 'monthly' });
       d = nextOccurrence({ ...r, nextDate: d });
     }
   }
@@ -375,8 +384,7 @@ function shortfallOptions({ state, bills, parts, fund, pay, applied, planned }) 
   }
   for (const b of bills) {
     if (b.kind !== 'debt' || !b.recurringId || !b.debtId) continue;
-    const debt = (state.debts || []).find((d) => d.id === b.debtId);
-    const min = debt ? Math.min(num(debt.minPayment), num(debt.balance)) : 0;
+    const min = billMinimum(state, b);
     const key = `min:${b.recurringId}`;
     if (min > 0 && b.amount - min > 0.5 && !applied.has(key) && !applied.has(`defer:${b.id}`)) {
       out.push({ key, amount: b.amount - min, title: `Pay the ${usdText(min)} minimum on ${b.name}`, detail: `It’s set to pay ${usdText(b.amount)} on ${niceDay(b.date)}. The minimum keeps it in good standing; pay the rest next payday.` });
@@ -450,8 +458,7 @@ export function safeToSpend(state, { today = new Date(), income, payday, onHand,
     if (applied.has(`defer:${b.id}`)) { deferred.push(b); continue; }
     const minKey = `min:${b.recurringId}`;
     if (b.recurringId && b.debtId && applied.has(minKey)) {
-      const debt = (state.debts || []).find((d) => d.id === b.debtId);
-      const min = debt ? Math.min(num(debt.minPayment), num(debt.balance)) : b.amount;
+      const min = billMinimum(state, b) || b.amount;
       if (min < b.amount) {
         chosen.push({ key: minKey, amount: b.amount - min, title: `Paying the ${usdText(min)} minimum on ${b.name}` });
         bills.push({ ...b, amount: min, full: b.amount });
@@ -1182,12 +1189,16 @@ export function debtPayments(state, { today = new Date(), income, payday, safe, 
       const early = buffer > 0 && w < 2 && b.date >= [p1, p2][w];
       return {
         id: b.id, name: b.name, amount: b.amount, date: b.date, dueDate: b.dueDate ?? b.date, kind: b.kind,
-        debtId: b.debtId ?? null, recurringId: b.recurringId ?? null, late: Boolean(b.late), early,
+        debtId: b.debtId ?? null, ...(b.debtIds ? { debtIds: b.debtIds } : {}), recurringId: b.recurringId ?? null, late: Boolean(b.late), early,
         frequency: b.frequency || 'monthly', often: FREQ_TEXT[b.frequency || 'monthly'] ?? 'monthly',
         isDebt: Boolean(debt),
       };
     });
-    for (const d of due) if (d.debtId && owed.has(d.debtId)) owed.set(d.debtId, Math.max(0, owed.get(d.debtId) - d.amount));
+    for (const d of due) {
+      // A bill paying several debts comes off each by its part (utils/billDebts.js).
+      const parts = d.debtIds ? billShares({ ...d, type: 'bill' }, active) : d.debtId ? [{ debtId: d.debtId, amount: d.amount }] : [];
+      for (const p of parts) if (owed.has(p.debtId)) owed.set(p.debtId, Math.max(0, owed.get(p.debtId) - p.amount));
+    }
     const dueTotal = due.reduce((s2, d) => s2 + d.amount, 0);
     const debtDue = due.filter((d) => d.isDebt);
 
