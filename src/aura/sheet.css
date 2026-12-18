@@ -70,6 +70,15 @@
 .au .ad-name input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 16px; font-weight: 550; color: inherit; }
 .au .ad-name input::placeholder { color: var(--ad-muted); font-weight: 450; }
 .ad-name:focus-within { box-shadow: 0 0 0 2px var(--ad-accent); }
+/* Autofill from a recurring bill or a debt: tap to fill in name, amount, category and link. */
+.ad-fill { display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; margin: -2px -16px; padding: 2px 16px; scrollbar-width: none; }
+.ad-fill::-webkit-scrollbar { display: none; }
+.au .ad-fill-btn { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; max-width: 220px; padding: 7px 12px; border-radius: 14px; text-align: left; color: inherit; background: color-mix(in srgb, var(--ad-accent) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ad-accent) 30%, transparent); }
+.ad-fill-btn strong { font-size: 13px; font-weight: 650; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ad-fill-btn span { font-size: 12px; color: var(--ad-muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ad-filled { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--ad-muted); }
+.ad-filled strong { color: inherit; font-weight: 650; }
+.au .ad-filled button { flex: none; padding: 4px 10px; border-radius: 999px; font-size: 12px; color: var(--ad-accent); background: color-mix(in srgb, var(--ad-accent) 12%, transparent); }
 .au .ad-suggest { align-self: flex-start; padding: 6px 12px; border-radius: 999px; font-size: 13px; color: var(--ad-accent); background: color-mix(in srgb, var(--ad-accent) 13%, transparent); }
 
 .ad-chips { display: flex; align-items: center; gap: 6px; overflow-x: auto; overflow-y: hidden; margin: -3px -16px; padding: 5px 16px; scrollbar-width: none; scroll-snap-type: x proximity; }

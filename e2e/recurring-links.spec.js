@@ -31,3 +31,24 @@ test('a debt can pick the recurring payment that pays it', async ({ page, errors
   await expect(page.getByText(/Paid by Phone · \$55 monthly/)).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+for (const style of ['aura', 'pulse']) {
+  test(`${style}: adding a transaction autofills from a recurring bill or a debt`, async ({ page, errors }) => {
+    const { saves } = await openApp(page, { style });
+    await page.getByRole('button', { name: 'Add transaction' }).first().click();
+    const sheet = page.getByRole('dialog', { name: 'Add a transaction' });
+    await sheet.getByLabel('Description').fill('spot');
+    await sheet.getByRole('button', { name: /^Fill in Spotify/ }).click();
+    await expect(sheet.getByText('Filled in from')).toBeVisible();
+    await expect(sheet.getByRole('group', { name: 'Amount' })).toHaveText(/11\.99/);
+    await sheet.getByRole('button', { name: 'Add money out' }).click();
+    await waitForSave(saves, (s) => s.transactions.some((t) => t.name === 'Spotify' && t.amount === 11.99 && t.recurringId === 'rec-spotify' && t.category === 'Subscriptions'));
+
+    await page.getByRole('button', { name: 'Add transaction' }).first().click();
+    await sheet.getByLabel('Description').fill('chase');
+    await sheet.getByRole('button', { name: /^Fill in Chase Visa/ }).click();
+    await sheet.getByRole('button', { name: 'Add payment' }).click();
+    await waitForSave(saves, (s) => s.transactions.some((t) => t.debtId === 'debt-visa' && t.amount === 95 && t.category === 'Debt Payment'));
+    expect(errors).toEqual([]);
+  });
+}

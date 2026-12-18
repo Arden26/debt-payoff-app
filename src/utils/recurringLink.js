@@ -191,3 +191,63 @@ export function linkToBill(recurringItems, txn, recurringId) {
     txn: { ...base, recurringId: item.id, recurringDue: item.nextDate },
   };
 }
+
+/**
+ * Autofill while adding a transaction: the recurring bills (or recurring pay) and debts that the
+ * name being typed points to, or, with no name yet, the bills whose amount it is. Up to `limit`,
+ * best first. Each: { key, kind: 'bill'|'income'|'debt', name, detail, fill } where `fill` is what
+ * to put in the form: { name, amount, category, recurringId?, debtId? }. A debt paid by a bill
+ * is offered as that bill, so there's one link.
+ */
+export function autofillMatches(state, { type = 'expense', name = '', amount = 0 } = {}, { limit = 3 } = {}) {
+  const q = String(name || '').trim().toLowerCase();
+  const value = num(amount);
+  if (q.length < 2 && !(value > 0)) return [];
+  const income = type === 'income';
+  const score = (label) => {
+    const n = String(label || '').trim().toLowerCase();
+    if (!n || !q) return 0;
+    if (n === q) return 4;
+    if (n.startsWith(q)) return 3;
+    if (n.split(/\s+/).some((w) => w.startsWith(q))) return 2;
+    if (q.length >= 4 && sameName({ name: q }, { name: n })) return 1;
+    return 0;
+  };
+  const out = [];
+  const items = (state?.recurringItems || []).filter((r) => r && r.isActive !== false && (income ? r.type === 'income' : r.type !== 'income'));
+  for (const r of items) {
+    const byName = q.length >= 2 ? score(r.name) : 0;
+    const byAmount = q.length < 2 && value > 0 && Math.abs(num(r.amount) - value) < 0.005 ? 1 : 0;
+    if (!byName && !byAmount) continue;
+    const debt = r.debtId ? (state?.debts || []).find((d) => d.id === r.debtId) : null;
+    out.push({
+      key: `r:${r.id}`, kind: income ? 'income' : 'bill', score: byName || byAmount, name: r.name,
+      detail: `${debt ? `Pays ${debt.name}` : income ? 'Recurring pay' : 'Recurring'} · $${num(r.amount).toLocaleString('en-US')}`,
+      fill: {
+        name: r.name, amount: num(r.amount),
+        category: debt ? DEBT_CATEGORY : r.category,
+        recurringId: r.id,
+        ...(debt ? { debtId: debt.id } : {}),
+      },
+    });
+  }
+  if (!income && q.length >= 2) {
+    const billed = new Set(items.map((r) => r.debtId).filter(Boolean));
+    for (const d of state?.debts || []) {
+      if (!(num(d.balance) > 0) || billed.has(d.id)) continue;
+      const s = score(d.name);
+      if (!s) continue;
+      const each = num(d.payFrequency && d.payFrequency !== 'monthly' ? d.payAmount : d.minPayment);
+      const pay = Math.round(Math.min(each, num(d.balance)) * 100) / 100;
+      out.push({
+        key: `d:${d.id}`, kind: 'debt', score: s, name: d.name,
+        detail: `Debt payment${pay > 0 ? ` · $${pay.toLocaleString('en-US')}` : ''}`,
+        fill: { name: `Debt Payment: ${d.name}`, amount: pay > 0 ? pay : 0, category: DEBT_CATEGORY, debtId: d.id },
+      });
+    }
+  }
+  return out
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((m) => ({ key: m.key, kind: m.kind, name: m.name, detail: m.detail, fill: m.fill }));
+}

@@ -9,6 +9,7 @@ import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../utils/categoryConfig.j
 import { buildCategoryHistory, suggestCategory } from '../utils/categorySuggest.js';
 import { buildMerchantMemory, recallCategory } from '../utils/insights.js';
 import { DEBT_CATEGORY, matchDebt } from '../utils/debtLink.js';
+import { autofillMatches } from '../utils/recurringLink.js';
 import { defaultIncomeSource, incomeMode } from '../utils/incomeSource.js';
 import { todayISO, addDays } from '../utils/formatters.js';
 import { useCountUp } from '../lib/motion.js';
@@ -58,6 +59,9 @@ export function useAddFlow({ preset, onSaved }) {
   const [name, setName] = useState(preset?.name ?? '');
   const [category, setCategoryRaw] = useState(preset?.category ?? 'Food');
   const [debtId, setDebtId] = useState(preset?.debtId);
+  // Autofill from a recurring bill or a debt (utils/recurringLink.js): the one picked, and its link.
+  const [recurringId, setRecurringId] = useState(preset?.recurringId);
+  const [picked, setPicked] = useState(null); // { key, name } of the suggestion used
   const [date, setDate] = useState(todayISO());
   const [incomeSource, setIncomeSource] = useState(() => defaultIncomeSource(state.settings, state.transactions));
   const [saved, setSaved] = useState(false);
@@ -73,11 +77,15 @@ export function useAddFlow({ preset, onSaved }) {
   const setType = (t) => {
     setTypeRaw(t);
     touched.current = false;
+    setPicked(null);
+    setRecurringId(undefined);
     setCategoryRaw(recallCategory(memory, name, t) || (t === 'income' ? 'Salary' : 'Food'));
   };
   const setCategory = (c) => { touched.current = true; setCategoryRaw(c); };
   const changeName = (v) => {
     setName(v);
+    // Typed over an autofilled name: it's not that bill any more.
+    if (picked && v !== picked.name) { setPicked(null); setRecurringId(undefined); }
     if (!touched.current) {
       const remembered = recallCategory(memory, v, type);
       if (remembered) setCategoryRaw(remembered);
@@ -108,6 +116,24 @@ export function useAddFlow({ preset, onSaved }) {
 
   const value = parseFloat(amount) || 0;
   const ready = value > 0;
+
+  // Bills and debts this looks like, as you type (or by amount before a name). Tap one to fill in
+  // the name, amount, category and which bill or debt it paid.
+  const matches = useMemo(
+    () => (picked ? [] : autofillMatches(state, { type, name, amount: value })),
+    [picked, state, type, name, value]
+  );
+  const applyMatch = (m) => {
+    const f = m.fill;
+    setName(f.name);
+    if (!(value > 0) && f.amount > 0) setAmount(String(f.amount));
+    touched.current = true;
+    setCategoryRaw(f.category);
+    setDebtId(f.debtId);
+    setRecurringId(f.recurringId);
+    setPicked({ key: m.key, name: f.name, label: m.name });
+    track('add:autofill');
+  };
   // Shown big while typing: "$1,234.5"
   const display = (() => {
     if (!amount) return '0';
@@ -120,6 +146,7 @@ export function useAddFlow({ preset, onSaved }) {
     if (!ready) { setShake((n) => n + 1); return false; }
     const out = { type, name: name.trim() || category, amount: value, date, category, notes: '' };
     if (isDebt) out.debtId = debtChoice;
+    if (recurringId) out.recurringId = recurringId;
     if (type === 'income') out.incomeSource = incomeSource;
     dispatch({ type: 'ADD_TRANSACTION', payload: out });
     track('add:quick');
@@ -137,6 +164,7 @@ export function useAddFlow({ preset, onSaved }) {
     type, setType, amount, display, value, press, keys: KEYS, setAmount,
     name, changeName, category, setCategory, cats, suggestion,
     isDebt, debts, debtChoice, setDebtId,
+    matches, applyMatch, picked, clearMatch: () => { setPicked(null); setRecurringId(undefined); },
     incomeSource, setIncomeSource, askSource: type === 'income' && incomeMode(state.settings) !== undefined,
     date, setDate, dates, ready, save, saved, shake,
   };
@@ -278,7 +306,23 @@ export function AddSheet({ preset, onClose, onSaved, savedText = 'Saved' }) {
                 data-lpignore="true"
               />
             </label>
-            {flow.suggestion && (
+            {flow.matches.length > 0 && (
+              <div className="ad-fill" role="group" aria-label="Fill in from">
+                {flow.matches.map((m) => (
+                  <button key={m.key} className="ad-fill-btn" onClick={() => flow.applyMatch(m)} aria-label={`Fill in ${m.name}, ${m.detail}`}>
+                    <strong>{m.name}</strong>
+                    <span>{m.detail}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {flow.picked && (
+              <div className="ad-filled">
+                <span>Filled in from <strong>{flow.picked.label}</strong></span>
+                <button onClick={flow.clearMatch} aria-label="Don’t link this to a bill or debt">Undo link</button>
+              </div>
+            )}
+            {flow.suggestion && !flow.picked && (
               <button className="ad-suggest" onClick={() => flow.setCategory(flow.suggestion.category)}>
                 Looks like <strong>{flow.suggestion.category}</strong>. Use it
               </button>

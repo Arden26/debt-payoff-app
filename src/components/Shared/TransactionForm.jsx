@@ -5,7 +5,7 @@ import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, getCategoryConfig } from '../../
 import { buildCategoryHistory, suggestCategory } from '../../utils/categorySuggest.js';
 import { todayISO, FREQ_LABELS } from '../../utils/formatters.js';
 import { DEBT_CATEGORY, matchDebt } from '../../utils/debtLink.js';
-import { matchRecurring } from '../../utils/recurringLink.js';
+import { matchRecurring, autofillMatches } from '../../utils/recurringLink.js';
 import { defaultIncomeSource, incomeMode, incomeSourceOf } from '../../utils/incomeSource.js';
 
 const defaults = () => ({ type: 'expense', name: '', amount: '', date: todayISO(), category: 'Food', notes: '' });
@@ -68,6 +68,27 @@ export function TransactionForm({ initialValues, onSave, onCancel }) {
   );
   const recurringChoice = values.recurringId ?? recurringGuess?.id ?? '';
 
+  // Autofill (new transactions): bills and debts the name points to; tap one to fill it all in.
+  const [filled, setFilled] = useState(null);
+  const fills = useMemo(
+    () => (initialValues?.id || filled ? [] : autofillMatches(state, { type: values.type, name: values.name, amount: parseFloat(values.amount) || 0 })),
+    [initialValues?.id, filled, state, values.type, values.name, values.amount]
+  );
+  const applyFill = (m) => {
+    const f = m.fill;
+    categoryTouched.current = true;
+    recurringTouched.current = Boolean(f.recurringId);
+    setValues((v) => ({
+      ...v,
+      name: f.name,
+      amount: parseFloat(v.amount) > 0 || !(f.amount > 0) ? v.amount : String(f.amount),
+      category: f.category,
+      debtId: f.debtId,
+      ...(f.recurringId ? { recurringId: f.recurringId } : {}),
+    }));
+    setFilled(m.name);
+  };
+
   const validate = () => {
     const e = {};
     if (!values.name.trim()) e.name = 'Required';
@@ -118,6 +139,23 @@ export function TransactionForm({ initialValues, onSave, onCancel }) {
           <label className="label" htmlFor="txn-description">Description</label>
           <input id="txn-description" className={`input ${errors.name ? 'border-red-400' : ''}`} placeholder="Coffee, Rent, Paycheck…" value={values.name} onChange={set('name')} autoFocus={!initialValues?.id} />
           {errors.name && <p className="text-xs text-red-500 mt-0.5">{errors.name}</p>}
+          {fills.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 mt-1.5" role="group" aria-label="Fill in from">
+              {fills.map((m) => (
+                <button
+                  key={m.key}
+                  type="button"
+                  onClick={() => applyFill(m)}
+                  className="text-left px-2.5 py-1 rounded-xl border border-slate-200 bg-card hover:border-primary text-xs"
+                  aria-label={`Fill in ${m.name}, ${m.detail}`}
+                >
+                  <span className="font-semibold text-foreground">{m.name}</span>
+                  <span className="text-muted-foreground"> · {m.detail}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {filled && <p className="text-xs text-muted-foreground mt-1">Filled in from {filled}. Change anything below.</p>}
         </div>
 
         <div>
