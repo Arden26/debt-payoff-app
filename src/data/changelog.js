@@ -7,6 +7,16 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-18-recurring-links',
+    date: '2026-12-18',
+    title: 'Recurring, Debt and Activity now agree',
+    items: [
+      'A bill on Recurring can now pay a debt: pick it under “Pays a debt?”, or pick the bill under “Paid by a recurring payment?” on the debt. Ticking it paid comes off the debt, and Today counts it once instead of twice.',
+      'A payment that shows up in Activity, from your bank or typed in, now marks its bill paid on Recurring, so bills you already paid stop showing as due or missed.',
+      'Ticking a bill and then seeing the same payment from your bank counts once. Edit a payment to say which bill it was, or that it was a one-off.',
+    ],
+  },
+  {
     id: '2026-12-12-bank-sync',
     date: '2026-12-12',
     title: 'Bank syncing tells you when it stops',
