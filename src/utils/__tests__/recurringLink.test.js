@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { reducer, refreshDerived } from '../../context/FinanceContext.jsx';
-import { matchRecurring, linkRecurringPayments, linkRecurringToDebts } from '../recurringLink.js';
+import { matchRecurring, linkRecurringPayments, linkRecurringToDebts, autofillMatches } from '../recurringLink.js';
 import { billsBetween } from '../freedom.js';
 import { findMissedBills } from '../missedBills.js';
 
@@ -119,5 +119,42 @@ describe('a recurring bill that pays a debt', () => {
   it('a new debt can be paid by an existing bill', () => {
     const s = reducer(state({ recurringItems: [carBill] }), { type: 'ADD_DEBT', payload: { ...carLoan, id: undefined, paidByRecurringId: 'c' } });
     expect(s.recurringItems[0].debtId).toBe(s.debts[0].id);
+  });
+});
+
+describe('autofill while adding a transaction', () => {
+  const visa = { id: 'visa', name: 'Chase Visa', balance: 3200, apr: 25, minPayment: 95 };
+  const s = { recurringItems: [netflix, { ...carBill, debtId: 'loan' }, { id: 'pay', name: 'Paycheck', amount: 820, frequency: 'weekly', type: 'income', category: 'Salary', isActive: true, nextDate: '2026-12-11' }], debts: [carLoan, visa] };
+
+  it('offers the bill whose name you start typing, with everything to fill in', () => {
+    const [m] = autofillMatches(s, { name: 'netf' });
+    expect(m).toMatchObject({ key: 'r:n', kind: 'bill', name: 'Netflix' });
+    expect(m.fill).toEqual({ name: 'Netflix', amount: 15.49, category: 'Subscriptions', recurringId: 'n' });
+  });
+
+  it('offers a debt as a debt payment with its minimum', () => {
+    const [m] = autofillMatches(s, { name: 'chase' });
+    expect(m.fill).toEqual({ name: 'Debt Payment: Chase Visa', amount: 95, category: 'Debt Payment', debtId: 'visa' });
+  });
+
+  it('a debt paid by a bill is offered once, as that bill, linked to both', () => {
+    const ms = autofillMatches(s, { name: 'car' });
+    expect(ms.map((m) => m.key)).toEqual(['r:c']);
+    expect(ms[0].fill).toMatchObject({ category: 'Debt Payment', debtId: 'loan', recurringId: 'c', amount: 300 });
+  });
+
+  it('with no name yet, matches a bill by its exact amount; income only matches income', () => {
+    expect(autofillMatches(s, { amount: 15.49 }).map((m) => m.key)).toEqual(['r:n']);
+    expect(autofillMatches(s, { type: 'income', name: 'pay' }).map((m) => m.key)).toEqual(['r:pay']);
+    expect(autofillMatches(s, { type: 'income', name: 'netf' })).toEqual([]);
+    expect(autofillMatches(s, { name: 'x' })).toEqual([]);
+  });
+
+  it('saving an autofilled bill payment marks the bill paid and pays its debt', () => {
+    const [m] = autofillMatches(s, { name: 'car' });
+    let st = state({ recurringItems: s.recurringItems, debts: [carLoan, visa] });
+    st = reducer(st, { type: 'ADD_TRANSACTION', payload: { type: 'expense', notes: '', date: '2026-12-14', ...m.fill } });
+    expect(st.recurringItems.find((r) => r.id === 'c').nextDate).toBe('2027-01-15');
+    expect(st.debts.find((d) => d.id === 'loan').balance).toBe(8700);
   });
 });

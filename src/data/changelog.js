@@ -7,6 +7,15 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-18-autofill',
+    date: '2026-12-18',
+    title: 'Adding a transaction fills itself in',
+    items: [
+      'Start typing a bill or a debt, like “spot” or “chase”, and tap the suggestion: the name, amount, category and the bill or debt it paid are filled in for you.',
+      'No name yet? Type the amount and a bill with that exact amount is suggested. Change anything after, or tap Undo link.',
+    ],
+  },
+  {
     id: '2026-12-18-recurring-links',
     date: '2026-12-18',
     title: 'Recurring, Debt and Activity now agree',
