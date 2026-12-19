@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { disablePush } from '../lib/push.js';
 
 /**
  * Sign-in state. The session itself is an HttpOnly cookie the page can't read; this only keeps
@@ -16,6 +17,8 @@ export const LS_CLEAR_ON_SIGNOUT = [
   'financeos_plaid_pending',
   'financeos_split_amount',
   'financeos_notified_reminders',
+  'financeos_push_endpoint', // this device's reminder address (src/lib/push.js)
+  'financeos_push_refreshed',
   LS_ACCOUNT,
 ];
 /** Fired on sign-out so in-memory things (the assistant chat) forget too. */
@@ -34,7 +37,10 @@ const ERRORS = {
   owner_cannot_delete: 'The owner’s account can’t be deleted from the app.',
   delete_failed: 'Couldn’t delete everything just now. Nothing was removed from your account; try again.',
   offline: 'Can’t reach the server. Check your connection.',
+  bad_link: 'This reset link has expired or was already used. Ask for a new one.',
 };
+/** Where a password reset link puts its one-time token: /#reset=<64 hex>. */
+export const resetTokenFromHash = (hash = window.location.hash) => (/^#reset=([0-9a-f]{64})$/.exec(hash) || [])[1] || null;
 
 function readCached() {
   try { return JSON.parse(localStorage.getItem(LS_ACCOUNT) || 'null'); } catch { return null; }
@@ -56,6 +62,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const signedOut = useCallback(() => {
+    // Signed out elsewhere or expired: drop this device's push address so no reminders follow.
+    disablePush({ server: false }).catch(() => {});
     try { LS_CLEAR_ON_SIGNOUT.forEach((k) => localStorage.removeItem(k)); } catch { /* ignore */ }
     try { window.dispatchEvent(new Event(SIGNED_OUT_EVENT)); } catch { /* ignore */ }
     setAccount(null);
@@ -100,6 +108,25 @@ export function AuthProvider({ children }) {
   /** `login` is an email or a username. */
   const login = useCallback((login, password) => submit('login', { login, password }), [submit]);
   const signup = useCallback((email, username, password) => submit('signup', { email, username, password }), [submit]);
+  /** Set a new password from a reset link; signs in here. Resolves to an error message, or null. */
+  const resetPassword = useCallback((token, password) => submit('reset', { token, password }), [submit]);
+
+  /** Ask for a reset link by email. Returns { error } or { email } (false: email isn't set up). */
+  const forgotPassword = useCallback(async (login) => {
+    let res;
+    try {
+      res = await fetch('/api/auth/forgot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ login }),
+      });
+    } catch {
+      return { error: ERRORS.offline };
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return { error: ERRORS[data.error] || 'Something went wrong. Please try again.' };
+    return { email: Boolean(data.email) };
+  }, []);
 
   /** Choose or change the username. Resolves to an error message, or null when saved. */
   const setUsername = useCallback(async (username) => {
@@ -151,6 +178,8 @@ export function AuthProvider({ children }) {
   }, [accountAction, signedOut]);
 
   const logout = useCallback(async () => {
+    // Stop this account's reminders on this device while the server still knows who we are.
+    await Promise.race([disablePush().catch(() => {}), new Promise((r) => { setTimeout(r, 2500); })]);
     try { await fetch('/api/auth/logout', { method: 'POST' }); } catch { /* signed out locally anyway */ }
     signedOut();
   }, [signedOut]);
@@ -165,7 +194,7 @@ export function AuthProvider({ children }) {
   const tellerReady = Boolean(account?.teller);
 
   return (
-    <AuthContext.Provider value={{ status, account, offline, canConnectBanks, tellerReady, login, signup, logout, expired, setUsername, changePassword, signOutOthers, deleteAccount }}>
+    <AuthContext.Provider value={{ status, account, offline, canConnectBanks, tellerReady, login, signup, forgotPassword, resetPassword, logout, expired, setUsername, changePassword, signOutOthers, deleteAccount }}>
       {children}
     </AuthContext.Provider>
   );

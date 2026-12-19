@@ -6,8 +6,14 @@
  * POST /api/admin { action: 'feedback_status', id, status: 'new' | 'read' | 'done' }
  * POST /api/admin { action: 'feedback_delete', id }
  * POST /api/admin { action: 'ai_grant' | 'ai_revoke', email }  (who may use the AI assistant)
+ * POST /api/admin { action: 'reset_link', email } → { url }: a one-time password reset link for
+ *      that account, valid 24 hours, for the owner to send them (server/passwordReset.js)
+ * The GET also carries `safety`: which kind of database key the server holds and whether reset
+ * emails are set up (never the key itself).
  */
 import { normalizeEmail, validEmail } from '../../server/auth.js';
+import { OWNER_LINK_HOURS, createResetToken, resetUrl, emailConfigured } from '../../server/passwordReset.js';
+import { supabaseKeyKind } from '../../server/dataSafety.js';
 import { isOwner, adminOverview, setFeedbackStatus, deleteFeedback, grantAi, revokeAi } from '../../server/usage.js';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
@@ -19,7 +25,10 @@ export async function onRequest({ request, env, data }) {
   if (!isOwner(env, data.account)) return json({ error: 'forbidden' }, 403);
   const db = env.USAGE_DB;
 
-  if (request.method === 'GET') return json(await adminOverview(db));
+  if (request.method === 'GET') {
+    const safety = { dbKey: supabaseKeyKind(env.SUPABASE_KEY), resetEmail: emailConfigured(env) };
+    return json({ ...(await adminOverview(db)), safety });
+  }
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
   let body;
@@ -38,6 +47,12 @@ export async function onRequest({ request, env, data }) {
   if (body.action === 'ai_grant') { await grantAi(db, email); return json({ ok: true }); }
   if (body.action === 'ai_revoke') { await revokeAi(db, email); return json({ ok: true }); }
 
+  if (body.action === 'reset_link') {
+    const user = await db.prepare('SELECT id FROM users WHERE email = ?1').bind(email).first();
+    if (!user) return json({ error: 'no_account' }, 404);
+    const token = await createResetToken(db, user.id, OWNER_LINK_HOURS * 3600000);
+    return json({ ok: true, url: resetUrl(new URL(request.url).origin, token) });
+  }
   if (body.action === 'invite') {
     const exists = await db.prepare('SELECT 1 AS x FROM users WHERE email = ?1').bind(email).first();
     if (exists) return json({ error: 'exists' }, 409);

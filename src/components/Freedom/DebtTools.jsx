@@ -8,7 +8,7 @@ import { useFreedom, usd, monthsText } from './useFreedom.js';
 /**
  * Debt page tools: a windfall what-if, the lower-rate finder with a call script, and card
  * utilization with which card to pay first for your score. Shared components, so they take on
- * Aura, Tide and Envelope.
+ * Aura and Pulse.
  */
 
 const monthYear = (d) => (d ? new Date(d).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : null);

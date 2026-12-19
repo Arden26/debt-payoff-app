@@ -134,7 +134,7 @@ test('switch style and colour mode in Settings, and it sticks after reload', asy
   await openApp(page, { route: 'settings' });
   const html = page.locator('html');
   await expect(html).toHaveAttribute('data-theme', 'aura');
-  for (const style of ['Tide', 'Envelope', 'Pulse', 'Aura']) {
+  for (const style of ['Pulse', 'Aura']) {
     await page.goto('/#/settings');
     await page.getByRole('radio', { name: new RegExp(`Add ${style} `) }).click();
     await expect(html).toHaveAttribute('data-theme', style.toLowerCase());
@@ -167,7 +167,7 @@ test('Plan: update what you have now, and the page keeps working', async ({ page
   await input.press('Enter');
   await waitForSave(saves, (s) => Number(s.settings.onHand?.amount) === 725);
   await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
-  await expect(page.getByText(/For essentials today|Safe to spend/).first()).toBeVisible();
+  await expect(page.getByText(/Essentials only today|Safe to spend/).first()).toBeVisible();
   expect(errors).toEqual([]);
 });
 

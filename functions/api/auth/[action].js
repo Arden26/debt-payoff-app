@@ -7,6 +7,10 @@
  * /api/auth/password       POST { current, password }  (signed in: change it; other devices are signed out)
  * /api/auth/signout_others POST                       (signed in: end every other session)
  * /api/auth/delete         POST { password }          (signed in: delete the account and all its data)
+ * /api/auth/forgot   POST { login }                  → { ok, email }: emails a reset link if the account
+ *                    exists (never says whether it does); email = false when sending isn't set up
+ * /api/auth/reset    POST { token, password }        → { account }: new password, signed out
+ *                    everywhere else, signed in here (server/passwordReset.js)
  */
 import {
   ensureAuthSchema, accountFromRequest, normalizeEmail, validEmail, validPassword,
@@ -17,6 +21,10 @@ import {
 } from '../../../server/auth.js';
 import { deleteAccount } from '../../../server/account.js';
 import { recordAuthEvent, aiAllowed } from '../../../server/usage.js';
+import {
+  EMAIL_LINK_MINUTES, allowForgot, findAccount, createResetToken, resetUrl, resetEmail, sendEmail,
+  emailConfigured, redeemResetToken, validResetToken,
+} from '../../../server/passwordReset.js';
 
 /** The account the browser sees, plus `ai`: may use the AI assistant (the server checks again). */
 const withAi = async (db, env, a) => ({ ...publicAccount(a, env), ai: await aiAllowed(db, env, a) });
@@ -104,10 +112,41 @@ export async function onRequest({ request, env, params }) {
     return json({ ok: true }, 200, clearCookie());
   }
 
+  // Forgot password: same answer whether or not the account exists.
+  if (action === 'forgot') {
+    const body = await readBody(request);
+    const login = typeof body?.login === 'string' ? body.login.slice(0, 254) : '';
+    if (!login.trim()) return json({ error: 'bad_email' }, 400);
+    const ip = request.headers.get('CF-Connecting-IP') || 'local';
+    const email = emailConfigured(env);
+    if (!(await allowForgot(db, login, ip))) return json({ error: 'locked' }, 429);
+    const user = email ? await findAccount(db, login) : null;
+    if (user) {
+      const token = await createResetToken(db, user.id, EMAIL_LINK_MINUTES * 60000);
+      await sendEmail(env, { to: user.email, ...resetEmail(resetUrl(new URL(request.url).origin, token)) });
+    }
+    return json({ ok: true, email });
+  }
+
   const body = await readBody(request);
   const password = body?.password;
   if (typeof password !== 'string' || password.length > 200) return json({ error: 'bad_password' }, 400);
   const ip = request.headers.get('CF-Connecting-IP') || 'local';
+
+  // Set a new password from a reset link.
+  if (action === 'reset') {
+    const keys = [`ip:${ip}`];
+    if (await isLockedOut(db, keys)) return json({ error: 'locked' }, 429);
+    if (!validResetToken(body?.token)) { await recordFailure(db, keys); return json({ error: 'bad_link' }, 400); }
+    if (!validPassword(password)) return json({ error: 'weak_password' }, 400);
+    const user = await redeemResetToken(db, body.token, password);
+    if (!user) { await recordFailure(db, keys); return json({ error: 'bad_link' }, 400); }
+    const token = await createSession(db, user.id);
+    await recordAuthEvent(db, user.id, 'login');
+    return json({
+      account: await withAi(db, env, { email: user.email, username: user.username, role: user.role, sessionId: user.session_id }),
+    }, 200, sessionCookie(token));
+  }
 
   if (action === 'login') {
     // One box for "email or username".

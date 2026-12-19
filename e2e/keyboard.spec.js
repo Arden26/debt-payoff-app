@@ -333,8 +333,10 @@ test('iOS: with the keyboard up, the last field of a sheet can scroll clear of t
   await expect(page.locator('html')).toHaveClass(/kb-open/);
   await page.waitForTimeout(450);
   const scroller = sheet.locator('.overflow-y-auto');
-  await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight; });
-  const last = await box(sheet.getByRole('button', { name: /Save|Add|Update/ }).last());
-  expect(last.bottom).toBeLessThanOrEqual(vh - 336 - 60);
+  // Polled: on a busy machine Safari's engine can still be gliding the sheet up after 450ms.
+  await expect.poll(async () => {
+    await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    return (await box(sheet.getByRole('button', { name: /Save|Add|Update/ }).last())).bottom;
+  }).toBeLessThanOrEqual(vh - 336 - 60);
   expect((await box(sheet)).top).toBeGreaterThanOrEqual(0);
 });

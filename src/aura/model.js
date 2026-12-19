@@ -13,6 +13,7 @@ import { buildFreedom } from '../utils/freedom.js';
 import { findMissedBills } from '../utils/missedBills.js';
 import { recurringChecks } from '../utils/recurringLink.js';
 import { upcomingPaydays, expectedToCheck } from '../utils/comingIn.js';
+import { balanceCheckDue, recapDue, monthLabel } from '../utils/monthEnd.js';
 
 /**
  * One set of numbers for the Aura pages. Everything here comes from the same helpers the
@@ -24,7 +25,7 @@ import { buildIncomePlan, SPEND_GROUP } from '../utils/incomePlan.js';
 
 const num = (v) => parseFloat(v) || 0;
 
-/** The five envelopes a paycheck is split into (used by the Envelope style). */
+/** The five groups a paycheck is split into. */
 export const GROUPS = [
   { id: 'bills', label: 'Bills' },
   { id: 'everyday', label: 'Day-to-day' },
@@ -291,6 +292,24 @@ export function useAuraModel() {
           : `Even with every change, ${money(freedom.safe.short.after)} short. See which bills to pay first.`,
         tag: 'Plan it', tone: freedom.safe.short.fixable ? 'warn' : 'bad', go: 'plan',
       }] : []),
+      // Once a month (utils/monthEnd.js): last month's recap in the first 10 days, and balances
+      // that don't match the bank (or have no bank and haven't been confirmed this month).
+      ...(() => {
+        const month = recapDue(state, { today: todayIso });
+        return month ? [{
+          key: 'recap', icon: '🗓️', title: `Your ${monthLabel(month, todayIso)} recap`,
+          detail: 'What you paid off, interest, where spending went over, and next month’s plan.',
+          tag: 'See it', tone: 'warn', go: 'recap',
+        }] : [];
+      })(),
+      ...(() => {
+        const check = balanceCheckDue(state, { today: todayIso });
+        return check ? [{
+          key: 'balances', icon: '🏦', title: check.asks === 1 ? 'A balance to check' : `${check.asks} balances to check`,
+          detail: 'Compare with your bank so your payoff date stays honest.',
+          tag: 'Check', tone: 'warn', go: 'recap',
+        }] : [];
+      })(),
       ...(freedom.checkIn.due && hasAnything ? [{
         key: 'checkin', title: 'Weekly check-in',
         detail: freedom.checkIn.last ? 'Five minutes: categories, payments, how the week went.' : 'Five minutes a week: check categories, confirm payments, see progress.',

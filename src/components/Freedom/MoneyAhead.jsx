@@ -8,7 +8,7 @@ import { useFreedom, usd, dayName, monthsText } from './useFreedom.js';
 
 /**
  * Money between now and payday: Safe to spend today, the cash-flow forecast and the starter
- * emergency fund. Built from the shared components so it takes on Aura, Tide and Envelope.
+ * emergency fund. Built from the shared components so it takes on Aura and Pulse.
  */
 
 const TONE = { ok: 'text-income', tight: 'text-attention', over: 'text-expense', none: 'text-muted-foreground' };
@@ -209,7 +209,7 @@ export function SafeToSpendCard({ className }) {
         : `Money is tight${untilPay}, so this keeps to essentials: food, gas and health.`
       : safe.status === 'tight'
         ? 'Money is tight until payday. Essentials first.'
-        : `A day, for ${safe.days} day${safe.days === 1 ? '' : 's'}${untilPay}.`;
+        : `That’s what you can spend each day for the next ${safe.days} day${safe.days === 1 ? '' : 's'}${untilPay}.`;
 
   return (
     <section className={cn('card p-4 md:p-5 min-w-0 space-y-3', className)} aria-live="polite">

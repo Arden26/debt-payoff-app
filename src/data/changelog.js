@@ -25,13 +25,62 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
-    version: '1.12.1',
+    version: '1.16.1',
     date: '2026-12-19',
     title: 'Smoother on iPhone',
     items: [
       { icon: 'phone', title: 'Sheets sit where they should', text: 'Open a sheet right as a page slides in and it now sits where it should, full size.' },
       { icon: 'bank', title: 'New banks sync right away', text: 'Connecting a bank through SimpleFIN or Teller now brings in your transactions straight away.' },
       { icon: 'zap', title: 'Typing on the amount pad', text: 'With a keyboard attached, typing numbers into the amount works after tapping the keypad too.' },
+    ],
+  },
+  {
+    version: '1.16.0',
+    date: '2026-12-19',
+    title: 'Back in, even if you forget',
+    items: [
+      { icon: 'shield', title: 'Forgot password', text: 'Locked out? Tap Forgot password on the sign-in screen to get a link and pick a new one.' },
+      { icon: 'heart', title: 'Signed out everywhere else', text: 'A new password signs out every other device, so only you stay in.' },
+    ],
+  },
+  {
+    version: '1.15.0',
+    date: '2026-12-19',
+    title: 'Reminders that find you',
+    items: [
+      { icon: 'bell', title: 'Reminders when it’s closed', text: 'Bills, debt payments and paydays now pop up on your phone even when FinanceOS isn’t open.' },
+      { icon: 'calendar', title: 'Pick your time', text: 'Choose when reminders arrive in Settings, and get one more nudge on the day something is due.' },
+      { icon: 'phone', title: 'Tap to jump right in', text: 'Tapping a reminder opens the right page, so paying or logging takes seconds.' },
+    ],
+  },
+  {
+    version: '1.14.0',
+    date: '2026-12-19',
+    title: 'Your month, in review',
+    items: [
+      { icon: 'bank', title: 'Balances vs your bank', text: 'Once a month your debts are checked against the bank, so your payoff date stays honest.' },
+      { icon: 'calendar', title: 'Monthly recap', text: 'See what you paid off, the interest it cost, and where spending went over.' },
+      { icon: 'chart', title: 'Next month’s plan', text: 'The recap shows how your debt-free date moved and where the extra money goes next.' },
+    ],
+  },
+  {
+    version: '1.13.0',
+    date: '2026-12-19',
+    title: 'Smoother, clearer, sturdier',
+    items: [
+      { icon: 'shield', title: 'Problems report themselves', text: 'If a screen ever hits a problem, a short report is sent so it gets fixed fast.' },
+      { icon: 'wallet', title: 'Clearer daily number', text: 'Today now reads "$25 a day until payday", so you know exactly what the number means.' },
+      { icon: 'phone', title: 'Nothing hides under tabs', text: 'The page fades out gently behind the tab bar on your phone, so nothing looks cut off.' },
+      { icon: 'zap', title: 'Tidy Split buttons', text: 'The Split buttons now sit neatly on one line, even on small phones.' },
+    ],
+  },
+  {
+    version: '1.12.1',
+    date: '2026-12-19',
+    title: 'Two styles, done really well',
+    items: [
+      { icon: 'palette', title: 'Aura and Pulse', text: 'We’re focusing on our two favourite styles, so every screen gets more polish, faster.' },
+      { icon: 'sparkles', title: 'Moved to Aura for you', text: 'Were you on Tide or Envelope? You’re now in Aura. Try Pulse anytime in Settings → Appearance.' },
     ],
   },
   {

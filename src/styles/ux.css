@@ -1,4 +1,4 @@
-/* Shared UX pieces that sit on top of every style (Aura, Tide, Envelope, Pulse). They take their
+/* Shared UX pieces that sit on top of every style (Aura and Pulse). They take their
    colours from the surrounding text, so each style's own palette shows through. */
 
 /* Safe to spend strip under the Today headline */
@@ -7,12 +7,12 @@
 .au .ux-safe-l { display: flex; flex-direction: column; min-width: 0; }
 .au .ux-safe small { font-size: 13px; opacity: .7; }
 .au .ux-safe b { font-size: 28px; font-weight: 650; letter-spacing: -0.03em; line-height: 1.1; white-space: nowrap; }
+.au .ux-safe b em { font-style: normal; font-size: 15px; font-weight: 500; letter-spacing: 0; opacity: .75; }
 .au .ux-safe-r { margin-left: auto; font-size: 13.5px; opacity: .75; text-align: right; }
 .au .ux-safe > svg { flex: none; opacity: .6; }
 .au .ux-safe.is-over b { color: #E5604F; }
 .au .ux-safe.is-tight b { color: #D9A21B; }
 .au .ux-safe:active { transform: scale(.985); }
-.au .td-grid > .ux-safe { grid-column: 1 / -1; max-width: none; margin: 0; }
 .au .ps-col > .ux-safe { max-width: none; margin: 0; }
 .au .ux-safe-aura { margin-top: -6px; margin-bottom: 18px; }
 @media (min-width: 1040px) { .au .ux-safe-aura { margin-top: -24px; margin-bottom: 26px; } }
@@ -24,8 +24,8 @@
 .ux-jump button { flex: none; min-height: 36px; padding: 0 14px; border-radius: 999px; font-size: 13.5px; font-weight: 550; color: inherit; opacity: .78;
   background: color-mix(in srgb, currentColor 8%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 12%, transparent) inset; white-space: nowrap; }
 .ux-jump button[aria-current='true'] { opacity: 1; background: color-mix(in srgb, currentColor 18%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent) inset; }
-html[data-layout='tide'] .ux-jump, html[data-layout='pulse'] .ux-jump { --ux-sticky: 58px; }
-@media (min-width: 1040px) { html[data-layout='aura'] .ux-jump { --ux-sticky: 78px; } html[data-layout='tide'] .ux-jump, html[data-layout='pulse'] .ux-jump { --ux-sticky: 8px; } }
+html[data-layout='pulse'] .ux-jump { --ux-sticky: 58px; }
+@media (min-width: 1040px) { html[data-layout='aura'] .ux-jump { --ux-sticky: 78px; } html[data-layout='pulse'] .ux-jump { --ux-sticky: 8px; } }
 [data-jump] { scroll-margin-top: 110px; }
 
 /* Folded cards */
@@ -107,5 +107,13 @@ html[data-layout='tide'] .ux-jump, html[data-layout='pulse'] .ux-jump { --ux-sti
 .au .ux-pay-later li + li { margin-top: 4px; }
 .au .ux-pay-aura { max-width: 560px; margin: 0 auto 18px; }
 @media (min-width: 1040px) { .au .ux-pay-aura { margin-bottom: 26px; } }
-.au .td-grid > .ux-pay { grid-column: 1 / -1; }
-.au .ev-col > .ux-pay { margin: 14px 0; }
+
+/* Phones: the page fades out behind the floating tab bar (Aura, Pulse), so rows under it read as
+   "more below" instead of text showing through the bar. Desktop has no bottom bar. */
+@media (max-width: 1039px) {
+  :is(.au-top, .ps-dock)::before {
+    content: ''; position: absolute; z-index: -1; pointer-events: none;
+    left: 0; right: 0; top: -36px; bottom: calc(-14px - env(safe-area-inset-bottom, 0px));
+    background: linear-gradient(to top, var(--st-bg) 45%, color-mix(in srgb, var(--st-bg) 0%, transparent));
+  }
+}

@@ -1,5 +1,5 @@
 /*
- * Motion and depth for the shared pages in every style (Aura, Tide, Envelope).
+ * Motion and depth for the shared pages in every style (Aura and Pulse).
  *
  * Only transform, opacity, clip-path and filter are animated, so it stays smooth on phones.
  * Everything here switches off under prefers-reduced-motion (bottom of the file).
