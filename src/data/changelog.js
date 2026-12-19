@@ -25,13 +25,23 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
-    version: '1.14.0',
+    version: '1.15.0',
     date: '2026-12-19',
     title: 'A steadier, handier assistant',
     items: [
       { icon: 'zap', title: 'Answers when it’s busy', text: 'If the AI is busy, the assistant quietly asks another one, so you get an answer instead of an error.' },
       { icon: 'sparkles', title: 'Change or remove things', text: 'Ask the assistant to change a bill or fix or remove a spending entry. Nothing changes until you tap.' },
       { icon: 'refresh', title: 'Try again', text: 'If an answer still doesn’t come, one tap asks your question again.' },
+    ],
+  },
+  {
+    version: '1.14.0',
+    date: '2026-12-19',
+    title: 'Your month, in review',
+    items: [
+      { icon: 'bank', title: 'Balances vs your bank', text: 'Once a month your debts are checked against the bank, so your payoff date stays honest.' },
+      { icon: 'calendar', title: 'Monthly recap', text: 'See what you paid off, the interest it cost, and where spending went over.' },
+      { icon: 'chart', title: 'Next month’s plan', text: 'The recap shows how your debt-free date moved and where the extra money goes next.' },
     ],
   },
   {
