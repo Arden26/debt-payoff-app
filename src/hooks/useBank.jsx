@@ -136,16 +136,21 @@ export function BankProvider({ children }) {
   }, [api, dispatch]);
 
   /** Pull new transactions for one bank, page by page, applying each page as it arrives. */
-  const syncOne = useCallback(async (itemId, { force = true } = {}) => {
+  const syncOne = useCallback(async (itemId, { force = true, link: added = null } = {}) => {
     if (running.current.has(itemId)) return;
-    const tlLink = stateRef.current.bankLinks.find((l) => l.itemId === itemId && l.provider === 'teller');
+    // A bank connected a moment ago may not have reached stateRef yet (Safari can run the sync
+    // before React re-renders), so the caller hands over the new link: without it a SimpleFIN or
+    // Teller bank's first sync went to Plaid and brought nothing in.
+    const known = (provider) => stateRef.current.bankLinks.find((l) => l.itemId === itemId && l.provider === provider)
+      || (added?.itemId === itemId && added.provider === provider ? added : null);
+    const tlLink = known('teller');
     if (tlLink) {
       running.current.add(itemId);
       mark(itemId, true);
       try { await syncTeller(tlLink); } finally { running.current.delete(itemId); mark(itemId, false); }
       return;
     }
-    const sfLink = stateRef.current.bankLinks.find((l) => l.itemId === itemId && l.provider === 'simplefin');
+    const sfLink = known('simplefin');
     if (sfLink) {
       running.current.add(itemId);
       mark(itemId, true);
@@ -265,8 +270,9 @@ export function BankProvider({ children }) {
             refreshLimits();
             if (!ok) { setError(MESSAGES[data.error] || 'Couldn’t finish connecting. Please try again.'); resolve(false); return; }
             const itemId = `tl_${data.linkId}`;
-            dispatch({ type: 'BANK_LINK_ADDED', itemId, provider: 'teller', linkId: data.linkId, enrollmentId: data.enrollmentId, institution: data.institution || 'Bank' });
-            setTimeout(() => syncOne(itemId), 0);
+            const added = { itemId, provider: 'teller', linkId: data.linkId, enrollmentId: data.enrollmentId, institution: data.institution || 'Bank' };
+            dispatch({ type: 'BANK_LINK_ADDED', ...added });
+            setTimeout(() => syncOne(itemId, { link: added }), 0);
             track('bank:teller');
             resolve(true);
           },
@@ -291,8 +297,9 @@ export function BankProvider({ children }) {
       if (!ok) { setError(MESSAGES[data.error] || 'Couldn’t connect SimpleFIN. Please try again.'); return false; }
       const itemId = `sf_${data.linkId}`;
       const names = data.institutions?.length ? data.institutions.join(', ') : 'your banks';
-      dispatch({ type: 'BANK_LINK_ADDED', itemId, provider: 'simplefin', linkId: data.linkId, institution: `SimpleFIN · ${names}`, accounts: data.accounts || [] });
-      setTimeout(() => syncOne(itemId, { force: false }), 0);
+      const added = { itemId, provider: 'simplefin', linkId: data.linkId, institution: `SimpleFIN · ${names}`, accounts: data.accounts || [] };
+      dispatch({ type: 'BANK_LINK_ADDED', ...added });
+      setTimeout(() => syncOne(itemId, { force: false, link: added }), 0);
       track('bank:simplefin');
       return true;
     } finally {

@@ -2,6 +2,20 @@
 
 - Before every push: `npm run verify` (see CONTRIBUTING.md for the CI cost rules).
 
+## iPhone checks (free, no real device needed)
+
+`npm run e2e` (part of verify) runs every test three ways: iPhone in Chromium, desktop, and
+`iphone-safari` = iPhone 13 in WebKit, Safari's own engine. The first run installs WebKit
+(`scripts/ensure-webkit.mjs`). Every iPhone fix (sheets, keyboard, scrolling, focus, layout) must
+pass `iphone-safari` before shipping; run just that with `npm run e2e:safari` while working.
+
+- Simulate the iOS keyboard and stuck viewport like `e2e/keyboard.spec.js` does (fakeViewport,
+  asHomeScreenApp, setViewportSize). WebKit has no on-screen keyboard and no home-screen mode, so
+  say "checked in Safari's engine", never "checked on an iPhone".
+- WebKit quirks: Safari doesn't focus a button you tap; no mouse wheel on a phone; a request cut
+  off by `page.reload()` shows as a page error (wait for `networkidle` first).
+- Cloud CI (`CI` set) skips WebKit to save Actions minutes.
+
 ## Releases (see docs/RELEASES.md)
 
 For every change a person could notice (feature, improvement, fix, visual change):

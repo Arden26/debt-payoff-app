@@ -22,6 +22,9 @@ export default defineConfig({
   },
   projects: [
     { name: 'iphone', use: { ...devices['iPhone 13'], browserName: 'chromium' } },
+    // The same iPhone in Safari's own engine (WebKit), the closest free stand-in for a real iPhone.
+    // Local only (npm run verify); the cloud E2E run sticks to Chromium to save Actions minutes.
+    ...(process.env.CI ? [] : [{ name: 'iphone-safari', use: { ...devices['iPhone 13'] } }]),
     { name: 'desktop', use: { viewport: { width: 1440, height: 900 } } },
   ],
   webServer: {

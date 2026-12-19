@@ -81,7 +81,7 @@ test('Return makes a new line on a phone; on a computer Enter sends and Shift+En
   }
 });
 
-test('the page behind a sheet stays where it was', async ({ page, isMobile }) => {
+test('the page behind a sheet stays where it was', async ({ page, isMobile, browserName }) => {
   await openApp(page, { route: 'transactions' });
   await page.evaluate(() => window.scrollTo({ top: 400, behavior: 'instant' }));
   const y = await page.evaluate(() => window.scrollY);
@@ -92,11 +92,16 @@ test('the page behind a sheet stays where it was', async ({ page, isMobile }) =>
   await expect(sheet).toBeVisible();
   // Pinned: the page can't be scrolled (or pushed up by the keyboard) behind the sheet.
   if (isMobile) expect(await page.evaluate(() => getComputedStyle(document.body).position)).toBe('fixed');
+  // Where the page was as the sheet opened (in WebKit, Playwright's tap itself scrolls a few pt).
+  const at = isMobile ? await page.evaluate(() => -parseFloat(document.body.style.top)) : y;
+  expect(Math.abs(at - y)).toBeLessThan(20);
   await sheet.getByLabel('Description').click();
-  await page.mouse.wheel(0, 600);
+  // (Playwright has no mouse wheel on a WebKit phone; a script scroll tries the same.)
+  if (browserName === 'webkit' && isMobile) await page.evaluate(() => window.scrollBy(0, 600));
+  else await page.mouse.wheel(0, 600);
   await sheet.getByRole('button', { name: 'Close' }).click();
   await expect(sheet).toBeHidden();
-  expect(await page.evaluate(() => Math.round(window.scrollY))).toBe(Math.round(y));
+  expect(await page.evaluate(() => Math.round(window.scrollY))).toBe(Math.round(at));
   expect(await page.evaluate(() => document.body.style.position)).toBe('');
 });
 

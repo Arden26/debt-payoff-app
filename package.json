@@ -1,6 +1,6 @@
 {
   "name": "debt-payoff-app",
-  "version": "1.12.0",
+  "version": "1.12.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -15,7 +15,9 @@
     "typecheck": "node scripts/typecheck.mjs",
     "themes": "node scripts/build-themes.mjs",
     "icons": "node scripts/build-icons.mjs",
+    "pree2e": "node scripts/ensure-webkit.mjs",
     "e2e": "playwright test",
+    "e2e:safari": "playwright test --project=iphone-safari",
     "verify": "npm run lint && npm run typecheck && npm test && npm run test:mcp && npm run build && npm run e2e",
     "test:mcp": "vitest run --config workers/mcp/vitest.config.js"
   },
