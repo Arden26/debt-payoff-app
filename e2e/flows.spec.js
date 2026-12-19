@@ -134,7 +134,7 @@ test('switch style and colour mode in Settings, and it sticks after reload', asy
   await openApp(page, { route: 'settings' });
   const html = page.locator('html');
   await expect(html).toHaveAttribute('data-theme', 'aura');
-  for (const style of ['Tide', 'Envelope', 'Pulse', 'Aura']) {
+  for (const style of ['Pulse', 'Aura']) {
     await page.goto('/#/settings');
     await page.getByRole('radio', { name: new RegExp(`Add ${style} `) }).click();
     await expect(html).toHaveAttribute('data-theme', style.toLowerCase());

@@ -1,6 +1,6 @@
 /*
  * The assistant sheet. Structure only: colours come from each style's --ad-* variables (the same
- * ones the Add sheet uses), so it looks at home in Aura, Tide, Envelope and Pulse.
+ * ones the Add sheet uses), so it looks at home in Aura and Pulse.
  */
 .as-sheet {
   height: min(760px, calc(100dvh - 24px - env(safe-area-inset-top, 0px)));

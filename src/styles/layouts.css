@@ -1,6 +1,6 @@
 /*
  * Shared page hooks for the shared pages (Activity, Debt payoff, Plan, Savings…) inside the
- * Aura, Tide and Envelope frames: page padding, ring colours and a little depth in dark mode.
+ * Aura and Pulse frames: page padding, ring colours and a little depth in dark mode.
  */
 
 /* Page padding as variables, so a full-bleed header can reach the edges of <main>. */

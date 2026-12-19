@@ -56,12 +56,12 @@ html.touch .sheet-panel > .overflow-y-auto { touch-action: pan-y; }
 /* Sideways rows (category chips, pills, date strips, carousels) only ever move left and right.
    overflow-y hidden stops iOS rubber-banding the row up and down inside its own box, and a
    vertical drag that starts on a chip goes to the sheet/page instead of the row. */
-:is(.ad-chips, .ad-pills, .td-dates, .ps-carousel, .ux-jump) {
+:is(.ad-chips, .ad-pills, .ps-carousel, .ux-jump) {
   overflow-y: hidden;
   overscroll-behavior-x: contain;
   overscroll-behavior-y: auto;
 }
-html.touch :is(.ad-chips, .ad-pills, .td-dates, .ps-carousel, .ux-jump) { touch-action: pan-x pan-y; }
+html.touch :is(.ad-chips, .ad-pills, .ps-carousel, .ux-jump) { touch-action: pan-x pan-y; }
 
 /* ── Controls behave like controls, not text ─────────────────────────────────────────────── */
 html.touch :is(button, a, label, nav, header, [role='button'], [role='tab'], [role='switch'], [role='menuitem'], .eyebrow, .label, .seg-item, .tab, summary),
@@ -105,13 +105,13 @@ html.standalone :is(input, textarea, [contenteditable='true'], .selectable, .sel
 
 /* ── The keyboard ─────────────────────────────────────────────────────────────────────────── */
 /* Tab bars and docks step aside while you type, like a native app's toolbar. */
-html.kb-open :is(.app-bottomnav, .au-top, .td-dock, .ps-dock, .ev-rail-wrap) {
+html.kb-open :is(.app-bottomnav, .au-top, .ps-dock) {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
 }
 /* Bottom sheets ride on top of the keyboard instead of hiding behind it. */
-html.kb-open :is(.ad-scrim, .mr-scrim, .au-more-scrim, .ev-limit-scrim, .sheet-scrim) { padding-bottom: 0; }
+html.kb-open :is(.ad-scrim, .mr-scrim, .au-more-scrim, .sheet-scrim) { padding-bottom: 0; }
 /*
  * Where a sheet's backdrop sits on a touch screen. With no keyboard it is plain CSS: the whole
  * page, top to bottom, and the sheet inside is sized as a share of it (never from dvh or a
@@ -122,13 +122,13 @@ html.kb-open :is(.ad-scrim, .mr-scrim, .au-more-scrim, .ev-limit-scrim, .sheet-s
  * margin 0: a sheet opened from inside a spaced-out list must not be pushed down by its gap.
  */
 @media (pointer: coarse) {
-  :is(.ad-scrim, .mr-scrim, .au-more-scrim, .ev-limit-scrim, .sheet-scrim) {
+  :is(.ad-scrim, .mr-scrim, .au-more-scrim, .sheet-scrim) {
     top: var(--vvt, 0px); bottom: auto; height: var(--vvh, 100%); inset-inline: 0; margin: 0;
     transition: top .34s cubic-bezier(.32, .72, 0, 1), height .34s cubic-bezier(.32, .72, 0, 1);
   }
   :is(.ad-sheet, .sheet-panel) { transition: max-height .34s cubic-bezier(.32, .72, 0, 1); }
 }
-:is(.ad-scrim, .mr-scrim, .au-more-scrim, .ev-limit-scrim, .sheet-scrim) { margin: 0 !important; }
+:is(.ad-scrim, .mr-scrim, .au-more-scrim, .sheet-scrim) { margin: 0 !important; }
 /*
  * iOS 26 floats its form bar (previous, next, done) over the page just above the keys. Leave
  * room under a sheet's last field so it can be scrolled clear of the bar, and keep the field

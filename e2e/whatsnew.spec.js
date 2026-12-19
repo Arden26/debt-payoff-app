@@ -71,7 +71,8 @@ test('someone from before release notes (old synced id) sees what came after it'
   await expect(notice(page)).toBeVisible();
   await notice(page).click(); // tapping the notice opens it too
   const sheet = page.getByRole('dialog', { name: 'What’s New in FinanceOS' });
-  await expect(sheet.locator('.wn-item')).toHaveCount(LATEST.items.length);
+  const since = CHANGELOG.slice(0, CHANGELOG.findIndex((r) => r.version === '1.11.1')).flatMap((r) => r.items);
+  await expect(sheet.locator('.wn-item')).toHaveCount(Math.min(6, since.length));
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
   expect(errors).toEqual([]);
