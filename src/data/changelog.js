@@ -25,6 +25,15 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.16.0',
+    date: '2026-12-19',
+    title: 'Back in, even if you forget',
+    items: [
+      { icon: 'shield', title: 'Forgot password', text: 'Locked out? Tap Forgot password on the sign-in screen to get a link and pick a new one.' },
+      { icon: 'heart', title: 'Signed out everywhere else', text: 'A new password signs out every other device, so only you stay in.' },
+    ],
+  },
+  {
     version: '1.15.0',
     date: '2026-12-19',
     title: 'Reminders that find you',
