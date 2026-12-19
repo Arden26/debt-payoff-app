@@ -148,6 +148,11 @@
 
 @media (min-width: 760px) {
   .ad-scrim { align-items: center; padding: 24px; }
+  /* A dialog on a wide screen: never shorter than its own content. Some desktop browsers report
+     a tiny 100dvh, which squeezed the whole sheet into an empty strip; if the window really is
+     too short, the scrim scrolls instead. */
+  .ad-scrim { overflow-y: auto; align-items: safe center; }
+  .ad-sheet, html.kb-open .ad-sheet { flex: none; max-height: none; }
   .ad-sheet { max-width: 760px; padding: 18px 22px 22px; border-radius: var(--ad-radius, 28px); animation-name: ad-zoom; }
   .ad-scrim.is-closing .ad-sheet { animation-name: ad-zoom; }
   .ad-grab { display: none; }
