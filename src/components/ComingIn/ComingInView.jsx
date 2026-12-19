@@ -365,7 +365,7 @@ export function ExpectedForm({ initial, onSave, onCancel }) {
     <form onSubmit={submit} className="space-y-4">
       <div>
         <label className="label" htmlFor="exp-name">What is it?</label>
-        <input id="exp-name" className={cn('input', err.name && 'border-red-400')} placeholder="Tax refund, deposit back, money Sam owes me…" value={name} onChange={(e) => setName(e.target.value)} autoFocus={!initial?.id} />
+        <input id="exp-name" className={cn('input', err.name && 'border-red-400')} placeholder="Tax refund, deposit back, money Sam owes me…" value={name} onChange={(e) => setName(e.target.value)} />
         {err.name && <p className="text-xs text-red-500 mt-0.5">{err.name}</p>}
       </div>
       <div>
@@ -433,7 +433,7 @@ export function LogPaySheet({ payday, onClose }) {
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="label" htmlFor="pay-amount">You got ($)</label>
-            <input id="pay-amount" className={cn('input', err && 'border-red-400')} type="number" inputMode="decimal" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={payday.amount ? `About ${payday.amount}` : ''} autoFocus />
+            <input id="pay-amount" className={cn('input', err && 'border-red-400')} type="number" inputMode="decimal" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={payday.amount ? `About ${payday.amount}` : ''} />
             {err && <p className="text-xs text-red-500 mt-0.5">{err}</p>}
           </div>
           <div>
@@ -471,7 +471,7 @@ function ReceiveSheet({ e, onClose }) {
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="label" htmlFor="rcv-amount">Amount ($)</label>
-            <input id="rcv-amount" className={cn('input', err && 'border-red-400')} type="number" inputMode="decimal" min="0" step="0.01" value={amount} onChange={(ev) => setAmount(ev.target.value)} autoFocus />
+            <input id="rcv-amount" className={cn('input', err && 'border-red-400')} type="number" inputMode="decimal" min="0" step="0.01" value={amount} onChange={(ev) => setAmount(ev.target.value)} />
             {err && <p className="text-xs text-red-500 mt-0.5">{err}</p>}
           </div>
           <div>
