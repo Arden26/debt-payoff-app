@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useSwipeToClose } from '../lib/native.js';
 import {
-  Sun, List, PieChart, Flag, PiggyBank, CalendarClock, Banknote, RefreshCw, Scale, Divide, Settings2, CalendarCheck, ChevronRight, X,
+  Sun, List, PieChart, Flag, PiggyBank, CalendarClock, Banknote, RefreshCw, Scale, Divide, Settings2, CalendarCheck, CalendarRange, ChevronRight, X,
 } from 'lucide-react';
 
 /** The pages, shared by the styles that bring their own frame (Tide, Envelope). */
@@ -19,6 +19,7 @@ export const MORE = [
   { id: 'plan', label: 'Your plan', short: 'Plan', desc: 'What you can afford, healthy debt, AI coach', Icon: Scale },
   { id: 'split', label: 'Split calculator', short: 'Split', desc: 'Divide a paycheck', Icon: Divide },
   { id: 'checkin', label: 'Weekly check-in', short: 'Check-in', desc: 'Five minutes: review, confirm, progress', Icon: CalendarCheck },
+  { id: 'recap', label: 'Monthly recap', short: 'Recap', desc: 'Balances vs your bank, and how the month went', Icon: CalendarRange },
   { id: 'settings', label: 'Settings', short: 'Settings', desc: 'Look, reminders, bank, backup', Icon: Settings2 },
 ];
 export const SYNC = { connected: 'Synced', connecting: 'Syncing', too_large: 'Not saved', server_error: 'Server unavailable' };

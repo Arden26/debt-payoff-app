@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  Plus, MoreHorizontal, PiggyBank, CalendarClock, Banknote, RefreshCw, Scale, Divide, Settings2, CalendarCheck, Sun, Moon, ChevronRight, X,
+  Plus, MoreHorizontal, PiggyBank, CalendarClock, Banknote, RefreshCw, Scale, Divide, Settings2, CalendarCheck, CalendarRange, Sun, Moon, ChevronRight, X,
 } from 'lucide-react';
 import { BrandMark } from '../components/Layout/Brand.jsx';
 import { useTheme } from '../hooks/useTheme.js';
@@ -30,6 +30,7 @@ const MORE = [
   { id: 'plan', label: 'Your plan', desc: 'What you can afford, healthy debt, AI coach', Icon: Scale },
   { id: 'split', label: 'Split calculator', desc: 'Divide a paycheck', Icon: Divide },
   { id: 'checkin', label: 'Weekly check-in', short: 'Check-in', desc: 'Five minutes: review, confirm, progress', Icon: CalendarCheck },
+  { id: 'recap', label: 'Monthly recap', short: 'Recap', desc: 'Balances vs your bank, and how the month went', Icon: CalendarRange },
   { id: 'settings', label: 'Settings', desc: 'Look, reminders, bank, backup', Icon: Settings2 },
 ];
 const SYNC = { connected: 'Synced', connecting: 'Syncing', too_large: 'Not saved', server_error: 'Server unavailable' };
@@ -86,7 +87,7 @@ export function AuraShell({ page, onNavigate, onAdd, tone = 'ok', children }) {
             <button key={id} aria-current={page === id ? 'page' : undefined} onClick={() => go(id)}>{label}</button>
           ))}
           <button className="au-more-desk" aria-label="More pages" aria-current={inMore ? 'page' : undefined} aria-expanded={more} onClick={() => setMore((v) => !v)}>
-            <span className="au-more-lbl">{inMore ? MORE.find((m) => m.id === page).label.replace(' goals', '').replace('Your plan', 'Plan').replace(' calculator', '').replace('Weekly check-in', 'Check-in') : 'More'}</span>
+            <span className="au-more-lbl">{inMore ? MORE.find((m) => m.id === page).label.replace(' goals', '').replace('Your plan', 'Plan').replace(' calculator', '').replace('Weekly check-in', 'Check-in').replace('Monthly recap', 'Recap') : 'More'}</span>
             <MoreHorizontal className="au-more-dots" size={20} />
           </button>
         </nav>
