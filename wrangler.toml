@@ -26,6 +26,9 @@ service = "financeos-teller"
 ENVIRONMENT = "development"
 # SUPABASE_URL and SUPABASE_KEY are set as Pages Secrets in Cloudflare
 # For local dev, put them in .dev.vars (gitignored)
+# Forgot password emails (server/passwordReset.js), optional Pages Secrets: EMAIL_API_TOKEN
+# (Cloudflare API token with Email Sending permission), EMAIL_FROM (an address on an onboarded
+# sending domain) and CF_ACCOUNT_ID. Without them the owner makes reset links in the admin panel.
 
 # ── Production (main → debt-payoff-app.pages.dev) ─────────────────────────────
 [env.production.ai]

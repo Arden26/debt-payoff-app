@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ChevronLeft, Loader2, RefreshCw, UserPlus, X, Check, Trash2, Eye, ShieldCheck, Inbox, Sparkles,
+  KeyRound, Copy, ShieldAlert,
 } from 'lucide-react';
+import { notify } from '../../lib/notify.js';
 import { PageHeader, StatTile } from '../ui/layout.jsx';
 import { FEEDBACK_KINDS } from '../Feedback/FeedbackSheet.jsx';
 import { haptic } from '../../lib/native.js';
@@ -163,7 +165,40 @@ function Overview({ data, onGo }) {
           <span className="text-xs text-primary font-semibold">Read</span>
         </button>
       )}
+
+      {data.safety && <DataSafety safety={data.safety} />}
     </div>
+  );
+}
+
+/**
+ * Where money data is kept, and whether it's locked down. The server says which kind of database
+ * key it holds (never the key): a server key keeps working once row-level security is on.
+ */
+export function DataSafety({ safety }) {
+  const keyOk = safety.dbKey === 'server';
+  const KEY_TEXT = {
+    server: 'The server uses Supabase’s server key, which keeps working when the money table is locked to everyone else.',
+    public: 'The server uses Supabase’s public key. Swap SUPABASE_KEY for the server (service_role / secret) key before locking the table.',
+    unknown: 'Couldn’t tell which kind of Supabase key the server has. Check that SUPABASE_KEY is the service_role / secret key.',
+    missing: 'The server has no Supabase key, so money data is only on devices.',
+  };
+  return (
+    <section className="card p-4 sm:p-5 space-y-3">
+      <h2 className="eyebrow !font-mono">Data safety</h2>
+      <div className="flex items-start gap-3">
+        {keyOk ? <ShieldCheck className="w-5 h-5 text-income shrink-0" /> : <ShieldAlert className="w-5 h-5 text-attention shrink-0" />}
+        <p className="text-sm text-foreground">{KEY_TEXT[safety.dbKey] ?? KEY_TEXT.unknown}</p>
+      </div>
+      <div className="flex items-start gap-3">
+        <KeyRound className={cn('w-5 h-5 shrink-0', safety.resetEmail ? 'text-income' : 'text-muted-foreground')} />
+        <p className="text-sm text-foreground">
+          {safety.resetEmail
+            ? 'Forgot password sends reset links by email.'
+            : 'Reset emails are off, so Forgot password tells people to ask you. Make them a link under People.'}
+        </p>
+      </div>
+    </section>
   );
 }
 
@@ -317,6 +352,7 @@ function People({ data, post }) {
                   <Fact k="Last sign-in" v={a.logins ? `${ago(a.last_login)} · ${a.logins} total` : ago(a.last_login)} />
                   <Fact k="Active days" v={`${a.days_30d} of last 30`} />
                 </dl>
+                <ResetLink email={a.email} />
               </div>
             </li>
           ))}
@@ -379,6 +415,63 @@ function AiAccess({ data, post }) {
         </ul>
       )}
     </section>
+  );
+}
+
+/** Makes a one-time password reset link for this account (24 hours) for you to send them. */
+function ResetLink({ email }) {
+  const [busy, setBusy] = useState(false);
+  const [url, setUrl] = useState('');
+  const [error, setError] = useState('');
+
+  async function make() {
+    setBusy(true);
+    setError('');
+    try {
+      const res = await fetch('/api/admin', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'reset_link', email }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || !out.url) throw new Error();
+      setUrl(out.url);
+    } catch {
+      setError('Couldn’t make a link. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      notify({ id: 'reset-link', title: 'Reset link copied.', text: 'It works once, for 24 hours.' });
+      haptic();
+    } catch {
+      setError('Couldn’t copy. Press and hold the link to copy it.');
+    }
+  }
+
+  if (url) {
+    return (
+      <div className="mt-3 space-y-1.5">
+        <div className="flex items-center gap-2 rounded-lg bg-muted/50 pl-3 pr-1 py-1">
+          <span className="font-mono text-[11px] text-foreground truncate flex-1 select-all" title={url}>{url}</span>
+          <button onClick={copy} aria-label={`Copy reset link for ${email}`} className="w-10 h-10 flex items-center justify-center text-primary">
+            <Copy className="w-4 h-4" />
+          </button>
+        </div>
+        <p className="text-xs text-muted-foreground">Send it to them yourself. It works once, for 24 hours; older links stop working.</p>
+        {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+      </div>
+    );
+  }
+  return (
+    <div className="mt-2">
+      <button onClick={make} disabled={busy} className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary min-h-[44px] disabled:opacity-50">
+        {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <KeyRound className="w-3.5 h-3.5" />} Make a password reset link
+      </button>
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+    </div>
   );
 }
 
