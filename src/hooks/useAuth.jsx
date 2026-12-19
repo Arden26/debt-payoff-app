@@ -37,7 +37,10 @@ const ERRORS = {
   owner_cannot_delete: 'The owner’s account can’t be deleted from the app.',
   delete_failed: 'Couldn’t delete everything just now. Nothing was removed from your account; try again.',
   offline: 'Can’t reach the server. Check your connection.',
+  bad_link: 'This reset link has expired or was already used. Ask for a new one.',
 };
+/** Where a password reset link puts its one-time token: /#reset=<64 hex>. */
+export const resetTokenFromHash = (hash = window.location.hash) => (/^#reset=([0-9a-f]{64})$/.exec(hash) || [])[1] || null;
 
 function readCached() {
   try { return JSON.parse(localStorage.getItem(LS_ACCOUNT) || 'null'); } catch { return null; }
@@ -105,6 +108,25 @@ export function AuthProvider({ children }) {
   /** `login` is an email or a username. */
   const login = useCallback((login, password) => submit('login', { login, password }), [submit]);
   const signup = useCallback((email, username, password) => submit('signup', { email, username, password }), [submit]);
+  /** Set a new password from a reset link; signs in here. Resolves to an error message, or null. */
+  const resetPassword = useCallback((token, password) => submit('reset', { token, password }), [submit]);
+
+  /** Ask for a reset link by email. Returns { error } or { email } (false: email isn't set up). */
+  const forgotPassword = useCallback(async (login) => {
+    let res;
+    try {
+      res = await fetch('/api/auth/forgot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ login }),
+      });
+    } catch {
+      return { error: ERRORS.offline };
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return { error: ERRORS[data.error] || 'Something went wrong. Please try again.' };
+    return { email: Boolean(data.email) };
+  }, []);
 
   /** Choose or change the username. Resolves to an error message, or null when saved. */
   const setUsername = useCallback(async (username) => {
@@ -172,7 +194,7 @@ export function AuthProvider({ children }) {
   const tellerReady = Boolean(account?.teller);
 
   return (
-    <AuthContext.Provider value={{ status, account, offline, canConnectBanks, tellerReady, login, signup, logout, expired, setUsername, changePassword, signOutOthers, deleteAccount }}>
+    <AuthContext.Provider value={{ status, account, offline, canConnectBanks, tellerReady, login, signup, forgotPassword, resetPassword, logout, expired, setUsername, changePassword, signOutOthers, deleteAccount }}>
       {children}
     </AuthContext.Provider>
   );
