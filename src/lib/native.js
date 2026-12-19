@@ -39,7 +39,15 @@ export function haptic() {
       switchLabel.appendChild(input);
       document.body.appendChild(switchLabel);
     }
+    // Safari moves focus to the hidden switch when it's clicked: give it straight back, or typing
+    // on a keyboard (and anything that follows focus) would land on the switch.
+    const before = document.activeElement;
     switchLabel.click();
+    const input = switchLabel.firstChild;
+    if (document.activeElement === input) {
+      if (before && before !== document.body && before !== input && typeof before.focus === 'function') before.focus({ preventScroll: true });
+      else input.blur();
+    }
   } catch { /* no haptics here */ }
 }
 

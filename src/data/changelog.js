@@ -25,6 +25,16 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.18.1',
+    date: '2026-12-19',
+    title: 'Smoother on iPhone',
+    items: [
+      { icon: 'phone', title: 'Sheets sit where they should', text: 'Open a sheet right as a page slides in and it now sits where it should, full size.' },
+      { icon: 'bank', title: 'New banks sync right away', text: 'Connecting a bank through SimpleFIN or Teller now brings in your transactions straight away.' },
+      { icon: 'zap', title: 'Typing on the amount pad', text: 'With a keyboard attached, typing numbers into the amount works after tapping the keypad too.' },
+    ],
+  },
+  {
     version: '1.18.0',
     date: '2026-12-19',
     title: 'A steadier, handier assistant',

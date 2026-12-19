@@ -130,6 +130,14 @@ html.kb-open :is(.ad-scrim, .mr-scrim, .au-more-scrim, .sheet-scrim) { padding-b
 }
 :is(.ad-scrim, .mr-scrim, .au-more-scrim, .sheet-scrim) { margin: 0 !important; }
 /*
+ * Each page slides in with a transform, and while it does, a sheet opened inside that page is
+ * placed and sized against the page instead of the screen (Safari showed Edit Recurring 50pt low
+ * and 1,080pt tall for most of a second). A page holding an open sheet stops its slide at once.
+ */
+:is(.au-view, .ps-view, .ps-view .ps-col > *, .ps-view .ps-grid > .ps-group):has(:is(.ad-scrim, .mr-scrim, .au-more-scrim, .ev-limit-scrim, .sheet-scrim)) {
+  animation: none !important;
+}
+/*
  * iOS 26 floats its form bar (previous, next, done) over the page just above the keys. Leave
  * room under a sheet's last field so it can be scrolled clear of the bar, and keep the field
  * you're typing in above it.

@@ -27,6 +27,11 @@ async function fakePush(page) {
     };
     const reg = { pushManager, showNotification: async () => {} };
     window.PushManager = window.PushManager || function PushManager() {};
+    // iOS only has notifications in the home-screen app (Arden's setup), so Safari's engine
+    // in a plain tab has none: give it the home-screen app's.
+    if (!('Notification' in window)) {
+      window.Notification = Object.assign(function Notification() {}, { permission: 'granted', requestPermission: async () => 'granted' });
+    }
     Object.defineProperty(navigator.serviceWorker, 'getRegistration', { value: async () => reg });
   }, ENDPOINT);
 }

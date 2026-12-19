@@ -105,6 +105,7 @@ for (const style of STYLES) {
     const { saves } = await openApp(page, { style, scenario: 'empty', route: 'settings', account: TELLER_ACCOUNT });
     const calls = await mockTeller(page);
     // Routes were added after the app opened: open Settings again so config is asked through them.
+    await page.waitForLoadState('networkidle'); // Safari reports a request cut off by the reload as an error
     await page.reload();
     const connect = page.getByRole('button', { name: 'Connect a bank' });
     await connect.scrollIntoViewIfNeeded();
@@ -125,6 +126,7 @@ for (const style of STYLES) {
 test('Connect hides when the free Teller connections are used up', async ({ page, errors }) => {
   await openApp(page, { scenario: 'empty', route: 'settings', account: TELLER_ACCOUNT });
   await mockTeller(page, { remaining: 0 });
+  await page.waitForLoadState('networkidle'); // Safari reports a request cut off by the reload as an error
   await page.reload();
   await expect(page.getByTestId('teller-full')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Connect a bank' })).toHaveCount(0);
@@ -135,6 +137,7 @@ test('Connect hides when the free Teller connections are used up', async ({ page
 test('Connect with Plaid hides when the Plaid plan is full', async ({ page, errors }) => {
   await openApp(page, { scenario: 'empty', route: 'settings', account: { ...TELLER_ACCOUNT, admin: true, plaid: true, teller: false } });
   await page.route('**/api/plaid', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ cap: 10, used: 10, remaining: 0 }) }));
+  await page.waitForLoadState('networkidle'); // Safari reports a request cut off by the reload as an error
   await page.reload();
   await expect(page.getByTestId('plaid-full')).toContainText('All 10 Plaid connections');
   await expect(page.getByRole('button', { name: 'Connect a bank' })).toHaveCount(0);

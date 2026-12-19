@@ -198,6 +198,8 @@ export const test = base.extend({
       const text = m.text();
       // Mocked AI is deliberately unavailable; service worker registration is off in preview.
       if (/\/api\/ai|503|Failed to load resource/.test(text)) return;
+      // Safari (WebKit) warns about this viewport key, which only Chrome and Android read; iOS ignores it.
+      if (/Viewport argument key "interactive-widget"/.test(text)) return;
       errors.push(`console: ${text}`);
     });
     await use(errors);

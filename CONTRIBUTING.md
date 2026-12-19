@@ -11,7 +11,9 @@ The Claude connector (`workers/mcp`, see its README) has its own packages: run
 `npm ci --prefix workers/mcp` once, or `npm run test:mcp` (part of verify) can't start.
 
 Playwright needs Chromium. Install it once with `npx playwright install chromium` if you don't
-have it.
+have it. The `iphone-safari` project also runs every test as an iPhone in WebKit (Safari's
+engine); `npm run e2e` installs WebKit and, on Linux as root, its system libraries the first time.
+Cloud CI runs Chromium only.
 
 ## CI cost rules
 
