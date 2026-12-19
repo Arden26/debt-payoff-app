@@ -13,6 +13,7 @@ import { recordDebtHistory, syncDebtPlan, makeDebtPlan } from '../utils/debtProg
 import { recurringPaymentTxns, settleMissedBill } from '../utils/missedBills.js';
 import { billDebtIds, debtLinkFields } from '../utils/billDebts.js';
 import { newFriendDebt, editFriendDebt, addFriendPayment } from '../utils/friendDebts.js';
+import { rollPaydays } from '../utils/comingIn.js';
 import { applyPayment, reversePayment, linkExistingPayments, unlinkDebt, matchDebt, isDebtPayment } from '../utils/debtLink.js';
 import { linkRecurringToDebts, linkRecurringPayments, undoRecurringPayment, setBillDebt, linkToBill, splitForBill, syncBillAmounts, resolveRecurringCheck } from '../utils/recurringLink.js';
 
@@ -20,7 +21,7 @@ import { linkRecurringToDebts, linkRecurringPayments, undoRecurringPayment, setB
 
 export const INITIAL_STATE = {
   transactions: [],       // { id, type, name, amount, date, category, notes, debtId?, debtApplied?, incomeSource? ('cash' | 'bank') }
-  recurringItems: [],     // { id, name, amount, frequency, nextDate, category, type, color, isActive }
+  recurringItems: [],     // { id, name, amount, frequency, nextDate, category, type, color, isActive } + income: payMode ('log'|'ask'|'info'), amountVaries, logFrom, loggedThrough (utils/comingIn.js)
   savingsGoals: [],       // { id, name, targetAmount, currentAmount, deadline, color, icon }
   plannedExpenses: [],    // { id, name, low, high, urgency, date?, how ('save'|'cash'), saved, perPaycheck?, category, notes, doneAt?, paid? } (utils/freedom.js)
   debts: [],              // { id, name, balance, apr, minPayment, dueDay, bankAccountId?, klarnaKey? }
@@ -31,6 +32,7 @@ export const INITIAL_STATE = {
   debtHistory: [],        // { month, at, total, byDebt } — each month's latest balances (utils/debtProgress.js)
   debtPlan: null,         // what the payoff plan expected when it started (utils/debtProgress.js)
   friendDebts: [],        // money between you and friends: { id, person, direction ('i_owe'|'owed_to_me'), amount, balance, date, note, status, payments[] } (utils/friendDebts.js)
+  expectedIncome: [],     // money you expect that isn't a paycheck: { id, name, amount, date ('' = no date yet), target, notes, createdAt, receivedAt?, received?, txnId?, notIds? } (utils/comingIn.js)
   deletedTransactions: [], // transactions deleted through the Claude connector, kept so they can be restored: { ...transaction, deletedAt }
   settings: {
     extraDebtPayment: 0,
@@ -45,7 +47,7 @@ export const INITIAL_STATE = {
 
 // ─── Reducer ──────────────────────────────────────────────────────────────────
 
-export const ARRAY_KEYS = ['transactions', 'recurringItems', 'savingsGoals', 'plannedExpenses', 'debts', 'budgetCategories', 'bankLinks', 'bankInbox', 'debtHistory', 'friendDebts', 'deletedTransactions'];
+export const ARRAY_KEYS = ['transactions', 'recurringItems', 'savingsGoals', 'plannedExpenses', 'debts', 'budgetCategories', 'bankLinks', 'bankInbox', 'debtHistory', 'friendDebts', 'expectedIncome', 'deletedTransactions'];
 const toCents = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 // Imported backups and cloud rows are untrusted: a non-array here would crash every view.
@@ -146,6 +148,10 @@ export function reducer(state, action) {
         // A payment that marked a recurring bill paid: the bill is due again.
         recurringItems: old ? undoRecurringPayment(state.recurringItems, old) : state.recurringItems,
         transactions: state.transactions.filter((t) => t.id !== action.id),
+        // Expected money it was: waiting again.
+        ...(old?.expectedId ? {
+          expectedIncome: (state.expectedIncome || []).map((e) => (e.id === old.expectedId && e.txnId === old.id ? { ...e, receivedAt: undefined, received: undefined, txnId: undefined } : e)),
+        } : {}),
         ...(aside ? {
           plannedExpenses: state.plannedExpenses.map((p) => (p.id === aside ? { ...p, saved: toCents(Math.max(0, (p.saved || 0) - (old.amount || 0))) } : p)),
         } : {}),
@@ -168,16 +174,23 @@ export function reducer(state, action) {
       // A bill paying several debts logs its part for each (utils/billDebts.js).
       let debts = state.debts;
       const logged = [];
-      for (const t of recurringPaymentTxns(item, item.nextDate, generateId, state.debts)) {
+      // Pay that changes each time: the amount you got (utils/comingIn.js), on the day you say.
+      const income = item.type === 'income';
+      const got = income && parseFloat(action.amount) > 0 ? { ...item, amount: toCents(action.amount) } : item;
+      const date = income && action.date ? action.date : item.nextDate;
+      for (const t of recurringPaymentTxns(got, date, generateId, state.debts)) {
         const res = applyPayment(debts, t);
         debts = res.debts;
-        logged.push(res.txn);
+        logged.push(income && date !== item.nextDate ? { ...res.txn, recurringDue: item.nextDate } : res.txn);
       }
+      // A payday logged late (or several behind): the next one is the first after today.
+      let next = nextOccurrence(item);
+      if (income) for (let i = 0; i < 400 && next <= todayISO(); i++) next = nextOccurrence({ ...item, nextDate: next });
       return {
         ...state,
         debts,
         recurringItems: state.recurringItems.map((r) =>
-          r.id === action.id ? { ...r, nextDate: nextOccurrence(r) } : r
+          r.id === action.id ? { ...r, nextDate: next } : r
         ),
         transactions: [...logged, ...state.transactions],
       };
@@ -621,6 +634,36 @@ export function reducer(state, action) {
         }),
       };
 
+    // Money you expect that isn't a paycheck (utils/comingIn.js). Never counted until it comes in.
+    case 'ADD_EXPECTED':
+      return { ...state, expectedIncome: [{ ...action.payload, id: action.id || generateId(), createdAt: action.payload?.createdAt || todayISO() }, ...(state.expectedIncome || [])] };
+    case 'UPDATE_EXPECTED':
+      return { ...state, expectedIncome: (state.expectedIncome || []).map((e) => (e.id === action.payload.id ? { ...e, ...action.payload } : e)) };
+    case 'DELETE_EXPECTED':
+      return { ...state, expectedIncome: (state.expectedIncome || []).filter((e) => e.id !== action.id) };
+    // It came in: `txnId` links an income entry already logged; otherwise it's logged now with
+    // the amount you got.
+    case 'RECEIVE_EXPECTED': {
+      const e = (state.expectedIncome || []).find((x) => x.id === action.id);
+      if (!e || e.receivedAt) return state;
+      const date = action.date || todayISO();
+      const linked = action.txnId ? state.transactions.find((t) => t.id === action.txnId) : null;
+      const amount = toCents(linked ? linked.amount : action.amount ?? e.amount);
+      if (!linked && !(amount > 0)) return state;
+      const txn = linked ? { ...linked, expectedId: e.id } : {
+        id: generateId(), type: 'income', name: e.name, amount, date, category: action.category || e.category || 'Other', notes: '',
+        expectedId: e.id, ...(action.incomeSource ? { incomeSource: action.incomeSource } : {}),
+      };
+      return {
+        ...state,
+        expectedIncome: state.expectedIncome.map((x) => (x.id === e.id ? { ...x, receivedAt: linked ? linked.date : date, received: amount, txnId: txn.id } : x)),
+        transactions: linked ? state.transactions.map((t) => (t.id === txn.id ? txn : t)) : [txn, ...state.transactions],
+      };
+    }
+    // "That's not it": this income entry isn't the expected money.
+    case 'NOT_EXPECTED':
+      return { ...state, expectedIncome: (state.expectedIncome || []).map((e) => (e.id === action.id ? { ...e, notIds: [...(e.notIds || []), action.txnId] } : e)) };
+
     case 'RESET':
       return INITIAL_STATE;
 
@@ -647,6 +690,8 @@ export function stampedReducer(state, action) {
 export function refreshDerived(state, today = new Date()) {
   // Recurring bills that pay a debt, and payments that paid a recurring bill (utils/recurringLink.js).
   let next = linkRecurringPayments(syncBillAmounts(linkRecurringToDebts(state)));
+  // Paydays set to "Log it for me" logged, "Just show it" moved on to the next date (utils/comingIn.js).
+  next = rollPaydays(next, today);
   next = linkKlarnaPayments(next);
   next = refreshKlarnaBalances(next, todayISO());
   next = recordDebtHistory(next, today);

@@ -7,6 +7,7 @@ import { IncomeSourcePicker } from './TransactionForm.jsx';
 import { DEBT_CATEGORY, matchDebt } from '../../utils/debtLink.js';
 import { perPaymentFrom } from '../../utils/debtSchedule.js';
 import { billDebtIds, debtLinkFields, monthlyMin } from '../../utils/billDebts.js';
+import { PAY_MODES, usualPay } from '../../utils/comingIn.js';
 
 const defaults = () => ({
   name: '', amount: '', frequency: 'monthly',
@@ -18,12 +19,17 @@ export function RecurringForm({ initialValues, onSave, onCancel }) {
   const [values, setValues] = useState(() => ({
     ...defaults(),
     ...initialValues,
+    // Pay that varies, saved without a usual amount: the field stays empty.
+    ...(initialValues?.amountVaries && !(parseFloat(initialValues.amount) > 0) ? { amount: '' } : {}),
     // Income: cash or bank, passed on to each payment you mark received.
     incomeSource: initialValues?.incomeSource || defaultIncomeSource(state.settings, state.transactions),
   }));
   const [errors, setErrors] = useState({});
 
   const set = (field) => (e) => setValues((v) => ({ ...v, [field]: e.target.value }));
+  // What pay that varies usually comes to, from the income you've logged.
+  const usualAmount = values.type === 'income' && values.amountVaries ? usualPay(state, { ...values, amount: 0 }) : null;
+  const usual = usualAmount ? `$${usualAmount.toLocaleString('en-US')}` : '';
 
   const cats = values.type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
   // The debts this bill pays (utils/billDebts.js): picked, else the one its name points to when
@@ -55,7 +61,9 @@ export function RecurringForm({ initialValues, onSave, onCancel }) {
   const validate = () => {
     const e = {};
     if (!values.name.trim()) e.name = 'Required';
-    if (!values.amount || parseFloat(values.amount) <= 0) e.amount = 'Enter positive amount';
+    const varies = values.type === 'income' && values.amountVaries;
+    if (!varies && (!values.amount || parseFloat(values.amount) <= 0)) e.amount = 'Enter positive amount';
+    if (varies && values.amount !== '' && values.amount != null && !(parseFloat(values.amount) >= 0)) e.amount = 'Enter an amount or leave it empty';
     if (!values.nextDate) e.nextDate = 'Required';
     return e;
   };
@@ -65,8 +73,15 @@ export function RecurringForm({ initialValues, onSave, onCancel }) {
     const errs = validate();
     if (Object.keys(errs).length) { setErrors(errs); return; }
     const rt = RECURRING_TYPES.find((r) => r.value === values.type);
-    const out = { ...values, amount: parseFloat(values.amount), color: rt?.color ?? values.color };
-    if (out.type !== 'income') delete out.incomeSource;
+    const out = { ...values, amount: parseFloat(values.amount) || 0, color: rt?.color ?? values.color };
+    if (out.type !== 'income') { delete out.incomeSource; delete out.payMode; delete out.amountVaries; delete out.logFrom; delete out.loggedThrough; }
+    else {
+      // Payday options (utils/comingIn.js). "Log it for me" starts from today: paydays already
+      // past aren't logged now, so nothing you logged yourself is counted twice.
+      out.amountVaries = Boolean(values.amountVaries);
+      out.payMode = out.amountVaries && values.payMode === 'log' ? 'ask' : (values.payMode || 'ask');
+      if (out.payMode === 'log' && initialValues?.payMode !== 'log') { out.logFrom = todayISO(); delete out.loggedThrough; }
+    }
     if (out.type === 'income') { delete out.debtId; delete out.debtIds; }
     else if (picked.length || out.debtId !== undefined) Object.assign(out, debtLinkFields(picked));
     // Its amount is the debts' payments: it keeps following them (a debt's minimum changes, or one
@@ -103,8 +118,8 @@ export function RecurringForm({ initialValues, onSave, onCancel }) {
         </div>
 
         <div>
-          <label className="label" htmlFor="rec-amount">Amount ($)</label>
-          <input id="rec-amount" className={`input ${errors.amount ? 'border-red-400' : ''}`} type="number" inputMode="decimal" min="0" step="0.01" value={values.amount} onChange={set('amount')} />
+          <label className="label" htmlFor="rec-amount">{values.type === 'income' && values.amountVaries ? 'Usual amount ($, optional)' : 'Amount ($)'}</label>
+          <input id="rec-amount" className={`input ${errors.amount ? 'border-red-400' : ''}`} type="number" inputMode="decimal" min="0" step="0.01" value={values.amount} onChange={set('amount')} placeholder={values.type === 'income' && values.amountVaries ? (usual ? `About ${usual}` : 'Varies') : undefined} />
           {errors.amount && <p className="text-xs text-red-500 mt-0.5">{errors.amount}</p>}
         </div>
 
@@ -121,6 +136,49 @@ export function RecurringForm({ initialValues, onSave, onCancel }) {
           <label className="label" htmlFor="rec-next-due-pay-date">Next Due / Pay Date</label>
           <input id="rec-next-due-pay-date" className={`input ${errors.nextDate ? 'border-red-400' : ''}`} type="date" value={values.nextDate} onChange={set('nextDate')} />
         </div>
+
+        {values.type === 'income' && (
+          <div className="col-span-2 space-y-3">
+            <label className="flex items-start gap-2.5 text-sm cursor-pointer">
+              <input
+                type="checkbox"
+                className="mt-0.5 w-4 h-4"
+                checked={Boolean(values.amountVaries)}
+                onChange={(e) => setValues((v) => ({ ...v, amountVaries: e.target.checked, payMode: e.target.checked && v.payMode === 'log' ? 'ask' : v.payMode }))}
+              />
+              <span>
+                <span className="font-medium text-foreground">The amount changes each time</span>
+                <span className="block text-xs text-muted-foreground">Leave the amount empty and the app uses what you usually get{usual ? `, about ${usual}` : ''}, worked out from the pay you log.</span>
+              </span>
+            </label>
+            <div>
+              <span className="label" id="rec-pay-mode">On payday</span>
+              <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-labelledby="rec-pay-mode">
+                {PAY_MODES.map((m) => {
+                  const off = m.id === 'log' && values.amountVaries;
+                  const on = (values.payMode || 'ask') === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      disabled={off}
+                      onClick={() => setValues((v) => ({ ...v, payMode: m.id }))}
+                      className={`px-2 py-2 rounded-xl text-xs font-medium border transition-all min-h-[40px] ${on ? 'border-transparent bg-primary text-primary-foreground' : 'border-slate-200 text-slate-600 bg-card'} ${off ? 'opacity-40' : ''}`}
+                    >
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-slate-400 mt-1">
+                {PAY_MODES.find((m) => m.id === (values.payMode || 'ask'))?.hint}
+                {values.amountVaries ? ' Log it for me needs a set amount.' : ''}
+              </p>
+            </div>
+          </div>
+        )}
 
         {values.type === 'income' && (
           <IncomeSourcePicker

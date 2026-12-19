@@ -13,6 +13,8 @@ import { behindOn } from '../../utils/missedBills.js';
 import { billDebtIds } from '../../utils/billDebts.js';
 import { billDebtTotal } from '../../utils/recurringLink.js';
 import { RecurringChecks } from './RecurringChecks.jsx';
+import { payMode, amountVaries, usualPay, PAY_MODES } from '../../utils/comingIn.js';
+import { LogPaySheet } from '../ComingIn/ComingInView.jsx';
 
 export function SubscriptionsView() {
   const { state, dispatch } = useFinance();
@@ -23,8 +25,13 @@ export function SubscriptionsView() {
   const [justPaid, setJustPaid] = useState({}); // tracks brief ✓ flash per item
   const [payingBack, setPayingBack] = useState(null); // { debt, billName }
 
+  const [logging, setLogging] = useState(null); // pay that varies: asks what you got
+  // Income amounts: pay that varies counts as what you usually get (utils/comingIn.js).
+  const amountOf = (r) => (r.type === 'income' ? usualPay(state, r) || 0 : r.amount);
+
   function handlePay(item) {
     if (justPaid[item.id]) return; // a quick second tap would record the payment twice
+    if (item.type === 'income' && amountVaries(item)) { setLogging({ itemId: item.id, amount: usualPay(state, item) }); return; }
     dispatch({ type: 'MARK_RECURRING_PAID', id: item.id });
     setJustPaid((p) => ({ ...p, [item.id]: true }));
     setTimeout(() => setJustPaid((p) => ({ ...p, [item.id]: false })), 1500);
@@ -56,7 +63,7 @@ export function SubscriptionsView() {
 
   const monthlyIn = state.recurringItems
     .filter((r) => r.isActive && r.type === 'income')
-    .reduce((s, r) => s + monthlyEquivalent(r.amount, r.frequency), 0);
+    .reduce((s, r) => s + monthlyEquivalent(amountOf(r), r.frequency), 0);
 
   const TYPE_LABELS = { subscription: 'Subscriptions', bill: 'Bills', income: 'Recurring Income' };
   const TYPE_ICONS = { subscription: '🔄', bill: '📄', income: '💰' };
@@ -109,7 +116,7 @@ export function SubscriptionsView() {
           {TYPE_ORDER.map((type) => {
             const items = grouped[type];
             if (!items?.length || (typeFilter !== 'all' && typeFilter !== type)) return null;
-            const groupMonthly = items.reduce((s, r) => s + monthlyEquivalent(r.amount, r.frequency), 0);
+            const groupMonthly = items.reduce((s, r) => s + monthlyEquivalent(amountOf(r), r.frequency), 0);
             return (
               <div key={type} className="min-w-0">
                 <div className="flex items-center justify-between mb-2 px-1">
@@ -127,7 +134,10 @@ export function SubscriptionsView() {
                     return (
                       <SwipeRow key={item.id} onEdit={() => setEditing(item)} onDelete={() => remove({ type: 'DELETE_RECURRING', id: item.id }, `${item.name} deleted`)}>
                       <div className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50/60 group transition-colors">
-                        {/* Pay / Receive checkbox */}
+                        {/* Pay / Receive checkbox. A payday that's "Just show it" has nothing to tick. */}
+                        {type === 'income' && payMode(item) === 'info' ? (
+                          <span className="w-6 h-6 flex-shrink-0" aria-hidden="true" />
+                        ) : (
                         <button
                           onClick={() => handlePay(item)}
                           title={type === 'income' ? 'Mark received' : 'Mark paid'}
@@ -142,6 +152,7 @@ export function SubscriptionsView() {
                             <polyline points="1,5 4.5,9 11,1" />
                           </svg>
                         </button>
+                        )}
 
                         <div className="w-9 h-9 rounded-xl flex items-center justify-center text-sm font-bold flex-shrink-0 text-white" style={{ backgroundColor: item.color }}>
                           {item.name.slice(0, 2).toUpperCase()}
@@ -153,7 +164,7 @@ export function SubscriptionsView() {
                           </div>
                           <div className="text-xs text-slate-400">
                             {FREQ_LABELS[item.frequency]} ·{' '}
-                            {type === 'income' ? `Next: ${fmt.dateShort(item.nextDate)}` : days < 0 ? 'Overdue' : days === 0 ? 'Due today' : `Due in ${days}d`}
+                            {type === 'income' ? `Next: ${fmt.dateShort(item.nextDate)} · ${PAY_MODES.find((m) => m.id === payMode(item))?.short}` : days < 0 ? 'Overdue' : days === 0 ? 'Due today' : `Due in ${days}d`}
                           </div>
                           {type !== 'income' && (() => {
                             const paid = billDebtIds(item).map((id) => state.debts.find((d) => d.id === id)).filter(Boolean);
@@ -186,9 +197,9 @@ export function SubscriptionsView() {
                         </div>
                         <div className="text-right">
                           <div className={`text-sm font-semibold ${type === 'income' ? 'text-emerald-600' : 'text-slate-700'}`}>
-                            {fmt.currency(item.amount)}
+                            {type === 'income' && amountVaries(item) ? (amountOf(item) ? `≈ ${fmt.currency(amountOf(item))}` : 'Varies') : fmt.currency(item.amount)}
                           </div>
-                          <div className="text-xs text-slate-400">{fmt.currency(monthlyEquivalent(item.amount, item.frequency))}/mo</div>
+                          <div className="text-xs text-slate-400">{amountOf(item) ? `${fmt.currency(monthlyEquivalent(amountOf(item), item.frequency))}/mo` : 'varies'}</div>
                         </div>
                         <RowActions what="subscription" onEdit={() => setEditing(item)} onDelete={() => remove({ type: 'DELETE_RECURRING', id: item.id }, `${item.name} deleted`)} className="ml-1 sr-only can-hover:not-sr-only" />
                       </div>
@@ -201,6 +212,8 @@ export function SubscriptionsView() {
           })}
         </div>
       )}
+
+      {logging && <LogPaySheet payday={logging} onClose={() => setLogging(null)} />}
 
       {payingBack && <PayBackSheet {...payingBack} onClose={() => setPayingBack(null)} />}
 

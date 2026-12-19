@@ -5,7 +5,8 @@ import { haptic } from '../lib/native.js';
 
 /** What each delete touches, so Undo can put those parts back and nothing else. */
 const TOUCHES = {
-  DELETE_TRANSACTION: ['transactions', 'debts', 'plannedExpenses'],
+  DELETE_TRANSACTION: ['transactions', 'debts', 'plannedExpenses', 'recurringItems', 'expectedIncome'],
+  DELETE_EXPECTED: ['expectedIncome'],
   DELETE_SAVINGS_GOAL: ['savingsGoals'],
   DELETE_PLANNED: ['plannedExpenses'],
   SET_ASIDE_PLANNED: ['plannedExpenses', 'transactions'],

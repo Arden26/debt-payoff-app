@@ -79,7 +79,12 @@ export function nextPayday(state, { today = new Date(), income } = {}) {
   if (recurring.length) {
     const r = recurring[0];
     const cadence = CADENCES.find((c) => c.label === { weekly: 'weekly', biweekly: 'every two weeks', monthly: 'monthly' }[r.frequency]) ?? CADENCES[3];
-    return { date: r.next, days: daysBetween(todayIso, r.next), amount: num(r.amount), cadence, source: 'recurring', name: r.name };
+    // Pay that changes each time (utils/comingIn.js): the usual amount you typed, else what the
+    // plan's cushioned income gives that many days.
+    const varies = Boolean(r.amountVaries) || !(num(r.amount) > 0);
+    const estimate = cadence.days === 30 && plan?.ready ? plan.planMonthly : (plan?.ready ? plan.planWeekly / 7 : 0) * cadence.days;
+    const amount = varies && !(num(r.amount) > 0) ? estimate : num(r.amount);
+    return { date: r.next, days: daysBetween(todayIso, r.next), amount, cadence, source: 'recurring', name: r.name, ...(varies ? { varies: true } : {}), payMode: r.payMode || 'ask' };
   }
 
   const since = addDays(todayIso, -91);
