@@ -25,7 +25,7 @@ import { buildIncomePlan, SPEND_GROUP } from '../utils/incomePlan.js';
 
 const num = (v) => parseFloat(v) || 0;
 
-/** The five envelopes a paycheck is split into (used by the Envelope style). */
+/** The five groups a paycheck is split into. */
 export const GROUPS = [
   { id: 'bills', label: 'Bills' },
   { id: 'everyday', label: 'Day-to-day' },

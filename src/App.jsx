@@ -35,12 +35,8 @@ import { Budget as AuraBudget } from './aura/Budget.jsx';
 import { DebtHero } from './aura/DebtHero.jsx';
 import { AddSheet } from './aura/common.jsx';
 import { useAuraModel } from './aura/model.js';
-import { EnvelopeShell } from './envelope/EnvelopeShell.jsx';
-import { Today as EnvToday, Budget as EnvBudget, DebtHero as EnvDebtHero } from './envelope/Envelope.jsx';
-import { TideShell } from './tide/TideShell.jsx';
 import { PulseShell } from './pulse/PulseShell.jsx';
 import { Today as PulseToday, Budget as PulseBudget, DebtHero as PulseDebtHero } from './pulse/Pulse.jsx';
-import { Today as TideToday, Budget as TideBudget, DebtHero as TideDebtHero } from './tide/Tide.jsx';
 import { PageBoundary } from './components/ux/PageBoundary.jsx';
 import { Assistant } from './components/AI/Assistant.jsx';
 
@@ -247,9 +243,7 @@ function AppShell() {
   }
 
   const props = { page: shown, navigate, quickAdd, setQuickAdd, views };
-  const app = layout === 'envelope' ? <EnvelopeApp {...props} />
-    : layout === 'tide' ? <TideApp {...props} />
-    : layout === 'pulse' ? <PulseApp {...props} />
+  const app = layout === 'pulse' ? <PulseApp {...props} />
     : <AuraApp {...props} />;
   return <>{app}<Assistant page={shown} /><SaveBanner /><PaycheckPrompt /><WhatsNewOnUpdate /><Notices /></>;
 }
@@ -282,34 +276,6 @@ function AuraApp({ page, navigate, quickAdd, setQuickAdd, views }) {
   );
 }
 
-/** The app in the Tide style: glass frame, the water tank on Today, its own Budget and Debt top. */
-function TideApp({ page, navigate, quickAdd, setQuickAdd, views }) {
-  const model = useAuraModel();
-  const add = (preset) => setQuickAdd(preset && preset.type ? preset : true);
-  const status = page === 'dashboard' ? model.status
-    : page === 'budget' ? (model.budget.overCats.length ? 'over' : 'ok')
-    : 'ok';
-  const view = page === 'dashboard' ? <TideToday model={model} go={navigate} onAdd={add} />
-    : page === 'budget' ? <TideBudget />
-    : page === 'debt' ? <DebtView header={(openAdd) => <TideDebtHero model={model} onAddDebt={openAdd} />} />
-    : views[page];
-  return (
-    <TideShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)} status={status}>
-      <div key={page} className={`td-view td-view-${page}`}><PageBoundary>{view}</PageBoundary></div>
-      {quickAdd && (
-        <div className="au">
-          <AddSheet
-            preset={typeof quickAdd === 'object' ? quickAdd : undefined}
-            onClose={() => setQuickAdd(false)}
-            onSaved={(t) => { if (t.type === 'income') offerSplit(Number(t.amount)); }}
-            savedText="Logged"
-          />
-        </div>
-      )}
-    </TideShell>
-  );
-}
-
 /** The app in the Pulse style: a rolling balance, live interest, charts you can scrub. */
 function PulseApp({ page, navigate, quickAdd, setQuickAdd, views }) {
   const model = useAuraModel();
@@ -332,30 +298,6 @@ function PulseApp({ page, navigate, quickAdd, setQuickAdd, views }) {
         </div>
       )}
     </PulseShell>
-  );
-}
-
-/** The app in the Envelope style: the dark rail, the month in a sentence, envelopes you open. */
-function EnvelopeApp({ page, navigate, quickAdd, setQuickAdd, views }) {
-  const model = useAuraModel();
-  const view = page === 'dashboard' ? <EnvToday model={model} go={navigate} onAdd={(preset) => setQuickAdd(preset && preset.type ? preset : true)} />
-    : page === 'budget' ? <EnvBudget />
-    : page === 'debt' ? <DebtView header={(openAdd) => <EnvDebtHero model={model} onAddDebt={openAdd} />} />
-    : views[page];
-  return (
-    <EnvelopeShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)}>
-      <div key={page} className={`ev-view ev-view-${page}`}><PageBoundary>{view}</PageBoundary></div>
-      {quickAdd && (
-        <div className="au">
-          <AddSheet
-            preset={typeof quickAdd === 'object' ? quickAdd : undefined}
-            onClose={() => setQuickAdd(false)}
-            onSaved={(t) => { if (t.type === 'income') offerSplit(Number(t.amount)); }}
-            savedText="In the envelope"
-          />
-        </div>
-      )}
-    </EnvelopeShell>
   );
 }
 
