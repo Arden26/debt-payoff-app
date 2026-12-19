@@ -143,4 +143,3 @@ html.kb-open .as-chips { display: none; }
 }
 
 /* The Undo toast sits above the sheet's input while the assistant is open. */
-html:has(.as-sheet) .ux-toast { bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }

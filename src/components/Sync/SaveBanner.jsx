@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
-import { CloudOff } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
+import { notify, dismissNotice, currentNotices } from '../../lib/notify.js';
 
 /**
  * Says plainly when changes aren't reaching the cloud, instead of only a small "offline" dot.
- * Waits a few seconds first, so a slow save doesn't flash it.
+ * Waits a few seconds first, so a slow save doesn't flash it. A notice (lib/notify.js) that
+ * stays until saving works again; it shares the 'sync' id with the short sync messages, so
+ * "Back online and saved." replaces it in place.
  */
 export function SaveBanner() {
   const { unsaved, dbStatus, synced, retrySave } = useFinance();
@@ -17,24 +19,27 @@ export function SaveBanner() {
     return () => clearTimeout(t);
   }, [failing]);
 
-  if (!show) return null;
-  const tooLarge = dbStatus === 'too_large';
-  return (
-    <div role="status" className="mb-5 flex items-start gap-3 rounded-2xl border border-attention/40 bg-attention/10 px-4 py-3 text-sm">
-      <CloudOff className="w-4 h-4 mt-0.5 shrink-0 text-attention" aria-hidden="true" />
-      <div className="min-w-0 flex-1">
-        <p className="font-semibold text-foreground">Your latest changes aren’t saved to the cloud yet</p>
-        <p className="text-muted-foreground">
-          {tooLarge
-            ? 'Your data is over the 4 MB the cloud accepts. Your changes are kept on this device. Export a backup from Settings → Backup & sync to be safe.'
-            : dbStatus === 'server_error'
-              ? 'They’re kept on this device. The FinanceOS server isn’t responding right now, so we’ll keep trying. Your other devices won’t see them until then.'
-              : 'They’re kept on this device and will be saved when the connection comes back. Your other devices won’t see them until then.'}
-        </p>
-      </div>
-      {!tooLarge && (
-        <button onClick={retrySave} className="shrink-0 text-sm font-semibold text-primary hover:underline">Try again</button>
-      )}
-    </div>
-  );
+  useEffect(() => {
+    if (!show) {
+      // Only take away our own (staying) notice, not a "Back online" message that replaced it.
+      if (currentNotices().some((n) => n.id === 'sync' && n.duration === 0)) dismissNotice('sync');
+      return;
+    }
+    const tooLarge = dbStatus === 'too_large';
+    notify({
+      id: 'sync',
+      tone: 'error',
+      icon: 'cloud-off',
+      title: 'Not saved to the cloud yet',
+      text: tooLarge
+        ? 'Your data is over the 4 MB the cloud takes. It’s kept here; export a backup in Settings.'
+        : dbStatus === 'server_error'
+          ? 'Kept on this device. The server isn’t responding, so we’ll keep trying.'
+          : 'Kept on this device, and saved when the connection comes back.',
+      action: tooLarge ? undefined : { label: 'Try again', onClick: retrySave },
+      duration: 0,
+    });
+  }, [show, dbStatus, retrySave]);
+
+  return null;
 }

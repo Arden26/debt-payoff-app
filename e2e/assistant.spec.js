@@ -68,7 +68,7 @@ test('fills in a debt and a recurring payment you confirm, with Undo', async ({ 
   await expect(sheet.getByText('Saved')).toBeVisible();
 
   // Undo takes it back out.
-  await page.locator('.ux-toast').getByRole('button', { name: 'Undo' }).click();
+  await page.locator('.nt').getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => lastSave(saves).debts.some((d) => d.name === 'Amex Gold'), { timeout: 10_000 }).toBe(false);
   await expect(sheet.locator('.as-card').filter({ hasText: 'Add debt: Amex Gold' })).toBeVisible();
 

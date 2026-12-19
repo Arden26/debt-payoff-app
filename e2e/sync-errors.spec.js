@@ -5,8 +5,10 @@
  */
 import { test, expect, openApp } from './fixtures.js';
 
-const OFFLINE = /Offline\. Changes are kept on this device/;
+// Sync messages are notices: a short title, then the detail.
+const OFFLINE = /Offline\.\s*Changes are kept on this device/;
 const SERVER = /Can’t reach the FinanceOS server right now/;
+const notice = (page, text) => page.locator('.nt', { hasText: text });
 
 async function addCoffee(page) {
   await page.getByRole('button', { name: 'Add transaction' }).first().click();
@@ -24,15 +26,15 @@ test('a save that gets a 500 says the server is unavailable, not Offline, and re
     ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' })
     : route.fallback()));
   await addCoffee(page);
-  await expect(page.getByText(SERVER)).toBeVisible();
-  await expect(page.getByText(OFFLINE)).toHaveCount(0);
+  await expect(notice(page, SERVER)).toBeVisible();
+  await expect(notice(page, OFFLINE)).toHaveCount(0);
   await expect(page.getByLabel('Sync: Server unavailable').first()).toBeAttached();
 
   // The server comes back: the waiting change is saved without the user doing anything.
   failing = false;
   await page.clock.fastForward(31_000);
   await expect.poll(() => saves.some((s) => s.transactions.some((t) => t.name === 'Coffee beans')), { timeout: 10_000 }).toBe(true);
-  await expect(page.getByText('Saved. Your changes are in the cloud again.')).toBeVisible();
+  await expect(notice(page, /Saved\.\s*Your changes are in the cloud again\./)).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -40,8 +42,8 @@ test('a load that gets 503 (DB not configured) does not say Offline', async ({ p
   await openApp(page);
   await page.route('**/api/load', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"DB not configured"}' }));
   await page.reload();
-  await expect(page.getByText(SERVER)).toBeVisible();
-  await expect(page.getByText(OFFLINE)).toHaveCount(0);
+  await expect(notice(page, SERVER)).toBeVisible();
+  await expect(notice(page, OFFLINE)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -52,11 +54,11 @@ test('with no connection it still says Offline, and saves when the connection is
   await page.route('**/api/save', (route) => (offline ? route.abort('internetdisconnected') : route.fallback()));
   await context.setOffline(true);
   await addCoffee(page);
-  await expect(page.getByText(OFFLINE)).toBeVisible();
-  await expect(page.getByText(SERVER)).toHaveCount(0);
+  await expect(notice(page, OFFLINE)).toBeVisible();
+  await expect(notice(page, SERVER)).toHaveCount(0);
   offline = false;
   await context.setOffline(false);
   await expect.poll(() => saves.some((s) => s.transactions.some((t) => t.name === 'Coffee beans')), { timeout: 10_000 }).toBe(true);
-  await expect(page.getByText('Back online and saved.')).toBeVisible();
+  await expect(notice(page, 'Back online and saved.')).toBeVisible();
   expect(errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|Failed to fetch/.test(e))).toEqual([]);
 });

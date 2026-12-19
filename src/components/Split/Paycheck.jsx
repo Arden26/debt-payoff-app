@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Divide, X, Check } from 'lucide-react';
+import { Check } from 'lucide-react';
+import { notify } from '../../lib/notify.js';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { fmt, todayISO } from '../../utils/formatters.js';
 import { getPriorityOrder } from '../../utils/debtCalc.js';
@@ -27,46 +28,35 @@ export function takeSplitAmount() {
   } catch { return 0; }
 }
 
-/** "You logged $X pay. Split it?" Shown for a few seconds after logging income. */
+/**
+ * "You logged $X pay. Split it?" A notice (lib/notify.js) shown for a few seconds after
+ * logging income. Renders nothing itself.
+ */
 export function PaycheckPrompt() {
-  const [amount, setAmount] = useState(0);
-
   useEffect(() => {
-    const on = (e) => setAmount(e.detail?.amount || 0);
+    const on = (e) => {
+      const amount = e.detail?.amount || 0;
+      if (!amount) return;
+      notify({
+        id: 'paycheck',
+        tone: 'info',
+        icon: 'split',
+        title: `You logged ${fmt.currency(amount)} pay`,
+        text: 'Split it by your plan?',
+        action: { label: 'Split it', onClick: () => split(amount) },
+        duration: 15000,
+      });
+    };
     window.addEventListener(EVENT, on);
     return () => window.removeEventListener(EVENT, on);
   }, []);
+  return null;
+}
 
-  useEffect(() => {
-    if (!amount) return undefined;
-    const t = setTimeout(() => setAmount(0), 15000);
-    return () => clearTimeout(t);
-  }, [amount]);
-
-  if (!amount) return null;
-
-  function split() {
-    try { sessionStorage.setItem(KEY, String(amount)); } catch { /* private mode */ }
-    setAmount(0);
-    if (window.location.hash === '#/split') window.dispatchEvent(new Event('hashchange'));
-    else window.location.hash = '/split';
-  }
-
-  return (
-    <div
-      role="status"
-      className="fixed z-40 left-1/2 -translate-x-1/2 bottom-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:bottom-6 w-[calc(100%-2rem)] max-w-md card p-3 pl-4 flex items-center gap-3 shadow-xl animate-fade-in"
-    >
-      <Divide className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
-      <p className="flex-1 min-w-0 text-sm text-foreground">
-        You logged <b className="font-semibold">{fmt.currency(amount)}</b> pay. Split it by your plan?
-      </p>
-      <button onClick={split} className="btn-primary text-xs shrink-0">Split it</button>
-      <button onClick={() => setAmount(0)} aria-label="Not now" className="p-1.5 text-muted-foreground hover:text-foreground shrink-0">
-        <X className="w-4 h-4" />
-      </button>
-    </div>
-  );
+function split(amount) {
+  try { sessionStorage.setItem(KEY, String(amount)); } catch { /* private mode */ }
+  if (window.location.hash === '#/split') window.dispatchEvent(new Event('hashchange'));
+  else window.location.hash = '/split';
 }
 
 /**

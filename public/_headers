@@ -12,3 +12,7 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=(), usb=()
   Strict-Transport-Security: max-age=31536000; includeSubDomains
+
+# Open apps ask this which build is live (src/lib/updates.js): never cache it anywhere.
+/version.json
+  Cache-Control: no-store

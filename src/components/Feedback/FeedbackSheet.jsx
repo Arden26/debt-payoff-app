@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Bug, Lightbulb, MessageCircle, Loader2, Check, Send } from 'lucide-react';
 import { Modal } from '../Shared/Modal.jsx';
-import { LATEST_RELEASE } from '../../data/changelog.js';
+import { APP_VERSION } from '../../lib/version.js';
 import { haptic } from '../../lib/native.js';
 import { track } from '../../lib/usage.js';
 import { cn } from '../../lib/utils.js';
@@ -42,7 +42,7 @@ export function FeedbackSheet({ onClose }) {
       const res = await fetch('/api/feedback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind, message: message.trim(), page: place || undefined, version: LATEST_RELEASE }),
+        body: JSON.stringify({ kind, message: message.trim(), page: place || undefined, version: APP_VERSION }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) { setError(ERRORS[body.error] ?? 'Couldn’t send. Check your connection and try again.'); return; }
