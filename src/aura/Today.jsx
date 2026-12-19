@@ -1,4 +1,6 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
+import { haptic } from '../lib/native.js';
 import { Money, hueOf, pctText, useMounted } from './common.jsx';
 import { money, compact } from './model.js';
 import { DebtHealthCard } from '../components/Split/IncomePlan.jsx';
@@ -20,29 +22,179 @@ export function Hero({ label, children, say, foot, className = '' }) {
   );
 }
 
-/** The month as a line of days: what went out on each, today, and what's due ahead. */
+const KIND = { bill: 'Bill', subscription: 'Subscription', debt: 'Debt payment', promo: 'Promo ends', savings: 'Savings' };
+
+/** The month as a line of days: what went out on each, today, and what's due ahead.
+ *  Tap (or drag across) a day to float a card above it saying what it was. */
 function Ribbon({ model }) {
   const on = useMounted(250);
   const max = Math.max(1, ...model.byDay.map((d) => d.out));
+  const [sel, setSel] = useState(null);
+  const secRef = useRef(null);
+  const listRef = useRef(null);
+  const popRef = useRef(null);
+  const drag = useRef(null);
+  const [pos, setPos] = useState(null);
+
+  const pick = (day) => setSel((cur) => {
+    if (cur !== day) haptic();
+    return day;
+  });
+
+  // Which day is under a point: the nearest column, so a 10px-wide day is easy to hit.
+  const dayAt = (x) => {
+    const items = listRef.current?.children;
+    if (!items?.length) return null;
+    let best = null; let dist = Infinity;
+    for (const li of items) {
+      const r = li.getBoundingClientRect();
+      const dd = Math.abs(x - (r.left + r.width / 2));
+      if (dd < dist) { dist = dd; best = Number(li.dataset.day); }
+    }
+    return best;
+  };
+
+  const onDown = (e) => {
+    if (e.button > 0) return;
+    drag.current = { x: e.clientX, y: e.clientY, start: sel, moved: false };
+  };
+  const onMove = (e) => {
+    const d = drag.current;
+    if (!d) return;
+    if (!d.moved && Math.abs(e.clientX - d.x) < 6) return;
+    if (!d.moved && Math.abs(e.clientY - d.y) > Math.abs(e.clientX - d.x)) { drag.current = null; return; }
+    d.moved = true;
+    const day = dayAt(e.clientX);
+    if (day) pick(day);
+  };
+  const onUp = (e) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d || d.moved) return;
+    const day = dayAt(e.clientX);
+    if (!day) return;
+    if (d.start === day) setSel(null); else pick(day);
+  };
+
+  // Close on a tap anywhere else, Escape, or when the page goes to the background.
+  useEffect(() => {
+    if (sel == null) return undefined;
+    const away = (e) => { if (!secRef.current?.contains(e.target)) setSel(null); };
+    const esc = (e) => { if (e.key === 'Escape') setSel(null); };
+    const hide = () => { if (document.hidden) setSel(null); };
+    document.addEventListener('pointerdown', away, true);
+    document.addEventListener('keydown', esc);
+    document.addEventListener('visibilitychange', hide);
+    return () => {
+      document.removeEventListener('pointerdown', away, true);
+      document.removeEventListener('keydown', esc);
+      document.removeEventListener('visibilitychange', hide);
+    };
+  }, [sel]);
+
+  // Float the card over its day, kept inside the card's edges; the arrow follows the day.
+  useLayoutEffect(() => {
+    if (sel == null) { setPos(null); return undefined; }
+    const place = () => {
+      const sec = secRef.current; const pop = popRef.current;
+      const li = listRef.current?.querySelector(`[data-day="${sel}"]`);
+      if (!sec || !pop || !li) return;
+      const s = sec.getBoundingClientRect(); const l = li.getBoundingClientRect(); const lst = listRef.current.getBoundingClientRect();
+      const w = pop.offsetWidth; const pad = 8;
+      const cx = l.left + l.width / 2 - s.left;
+      const left = Math.min(Math.max(pad, cx - w / 2), s.width - w - pad);
+      setPos({ left, arrow: Math.min(Math.max(18, cx - left), w - 18), bottom: s.bottom - lst.top + 6 });
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [sel]);
+
+  const d = sel != null ? model.byDay[sel - 1] : null;
+  const outs = d ? d.tx.filter((t) => t.type === 'expense').sort((a, b) => b.amount - a.amount) : [];
+  const ins = d ? d.tx.filter((t) => t.type === 'income') : [];
+  const when = (day) => (day < model.dayOfMonth ? 'past' : day === model.dayOfMonth ? 'now' : 'ahead');
+  const dateText = (day) => {
+    const dt = new Date(model.now.getFullYear(), model.now.getMonth(), day);
+    return dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  };
+  const rel = (day) => {
+    const n = day - model.dayOfMonth;
+    if (n === 0) return 'Today';
+    if (n === 1) return 'Tomorrow';
+    if (n === -1) return 'Yesterday';
+    return n > 0 ? `In ${n} days` : `${-n} days ago`;
+  };
+
   return (
-    <section className="au-sec au-ribbon-sec">
+    <section ref={secRef} className={`au-sec au-ribbon-sec${d ? ' has-pop' : ''}`}>
       <header><h2>{model.monthName}</h2><span>Day {model.dayOfMonth} of {model.daysInMonth}</span></header>
-      <ol className={`au-ribbon${on ? ' is-on' : ''}`} aria-label="Spending by day">
-        {model.byDay.map((d) => {
-          const when = d.day < model.dayOfMonth ? 'past' : d.day === model.dayOfMonth ? 'now' : 'ahead';
+      <ol ref={listRef} className={`au-ribbon${on ? ' is-on' : ''}`} aria-label="Spending by day"
+        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => { drag.current = null; }}>
+        {model.byDay.map((day) => {
+          const w = when(day.day);
           // Square-root scale: one rent day shouldn't flatten every other day to nothing.
-          const h = d.out > 0 ? Math.max(8, Math.sqrt(d.out / max) * 100) : 0;
+          const h = day.out > 0 ? Math.max(8, Math.sqrt(day.out / max) * 100) : 0;
+          const label = `${dateText(day.day)}${day.out ? `, ${money(day.out)} out` : ''}${day.due.length ? `, ${day.due.length} due` : ''}`;
           return (
-            <li key={d.day} className={`is-${when}${d.due.length ? ' has-due' : ''}`} style={{ '--h': `${h}%`, '--i': d.day }}
-              title={`${model.monthName} ${d.day}${d.out ? `: ${money(d.out)} out` : ''}${d.due.length ? `. Due: ${d.due.map((r) => r.name).join(', ')}` : ''}`}>
+            <li key={day.day} data-day={day.day}
+              className={`is-${w}${day.due.length ? ' has-due' : ''}${sel === day.day ? ' is-sel' : ''}`} style={{ '--h': `${h}%`, '--i': day.day }}>
+              <button type="button" className="au-day-hit" aria-label={label} aria-expanded={sel === day.day}
+                onClick={(e) => { if (e.detail === 0) setSel((cur) => (cur === day.day ? null : day.day)); }}
+                onKeyDown={(e) => {
+                  const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+                  if (!step) return;
+                  e.preventDefault();
+                  const next = Math.min(model.daysInMonth, Math.max(1, day.day + step));
+                  listRef.current?.querySelector(`[data-day="${next}"] button`)?.focus();
+                  if (sel != null) setSel(next);
+                }} />
               <span className="au-bar" />
-              {d.due.length > 0 && <span className="au-due" />}
-              {(d.day === model.dayOfMonth || ((d.day === 1 || d.day % 7 === 1) && Math.abs(d.day - model.dayOfMonth) > 2)) && <em>{d.day === model.dayOfMonth ? 'Today' : d.day}</em>}
+              {day.due.length > 0 && <span className="au-due" />}
+              {(day.day === model.dayOfMonth || ((day.day === 1 || day.day % 7 === 1) && Math.abs(day.day - model.dayOfMonth) > 2)) && <em>{day.day === model.dayOfMonth ? 'Today' : day.day}</em>}
             </li>
           );
         })}
       </ol>
-      <p className="au-key"><span><i className="is-bar" />Went out</span><span><i className="is-due" />Due</span></p>
+      <p className="au-key"><span><i className="is-bar" />Went out</span><span><i className="is-due" />Due</span><span className="au-key-hint">Tap a day</span></p>
+
+      {d && (
+        <div ref={popRef} className={`au-pop${pos ? ' is-in' : ''}`} role="region" aria-live="polite" aria-label={dateText(d.day)}
+          style={pos ? { left: pos.left, bottom: pos.bottom, '--arrow': `${pos.arrow}px` } : { visibility: 'hidden', bottom: 0, left: 0 }}>
+          <header><b>{dateText(d.day)}</b><span>{rel(d.day)}</span></header>
+          {d.due.length > 0 && (
+            <ul className="au-pop-due">
+              {d.due.map((r) => (
+                <li key={r.id}>
+                  <i aria-hidden="true" />
+                  <span className="au-pop-main"><b>{r.name}</b><small className={r.days < 0 ? 'is-late' : ''}>{KIND[r.kind] || 'Due'}{r.days < 0 ? `, ${r.when}` : ''}</small></span>
+                  <span className="au-pop-amt">{r.amount != null ? money(r.amount) : ''}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {when(d.day) !== 'ahead' && (d.out > 0 || d.in > 0 ? (
+            <div className="au-pop-went">
+              {d.out > 0 && <p className="au-pop-total"><span>Went out</span><b>{money(d.out, { cents: d.out % 1 !== 0 })}</b></p>}
+              {outs.length > 0 && (
+                <ul>
+                  {outs.slice(0, 3).map((t) => (
+                    <li key={t.id}>
+                      <span className="au-pop-main"><b>{t.name || t.category}</b><small>{t.category}</small></span>
+                      <span className="au-pop-amt">{money(t.amount, { cents: t.amount % 1 !== 0 })}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {outs.length > 3 && <p className="au-pop-more">+{outs.length - 3} more</p>}
+              {d.in > 0 && (
+                <p className="au-pop-total is-in"><span>Came in{ins.length === 1 && ins[0].name ? `, ${ins[0].name}` : ''}</span><b>+{money(d.in, { cents: d.in % 1 !== 0 })}</b></p>
+              )}
+            </div>
+          ) : <p className="au-pop-none">Nothing went out.</p>)}
+          {when(d.day) === 'ahead' && d.due.length === 0 && <p className="au-pop-none">Nothing due.</p>}
+        </div>
+      )}
     </section>
   );
 }

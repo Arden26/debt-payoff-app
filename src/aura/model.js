@@ -137,11 +137,14 @@ export function useAuraModel() {
     const monthTx = getMonthTransactions(ym);
 
     // ── Spending per day this month (for the month ribbon) ────────────────────
-    const byDay = Array.from({ length: daysInMonth }, (_, i) => ({ day: i + 1, out: 0, in: 0, due: [] }));
+    const byDay = Array.from({ length: daysInMonth }, (_, i) => ({ day: i + 1, out: 0, in: 0, due: [], tx: [] }));
     for (const t of monthTx) {
       const d = Number(t.date?.slice(8, 10));
       if (!d || !byDay[d - 1]) continue;
       if (t.type === 'expense') byDay[d - 1].out += t.amount || 0;
+      else if (t.type === 'income') byDay[d - 1].in += t.amount || 0;
+      // Kept for the ribbon's day pop-up (what went out / came in that day).
+      if (t.type === 'expense' || t.type === 'income') byDay[d - 1].tx.push({ id: t.id, name: t.name, amount: t.amount || 0, type: t.type, category: t.category });
     }
 
     // ── Coming up ─────────────────────────────────────────────────────────────
