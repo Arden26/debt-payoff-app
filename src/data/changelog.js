@@ -25,6 +25,16 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.15.0',
+    date: '2026-12-19',
+    title: 'Reminders that find you',
+    items: [
+      { icon: 'bell', title: 'Reminders when it’s closed', text: 'Bills, debt payments and paydays now pop up on your phone even when FinanceOS isn’t open.' },
+      { icon: 'calendar', title: 'Pick your time', text: 'Choose when reminders arrive in Settings, and get one more nudge on the day something is due.' },
+      { icon: 'phone', title: 'Tap to jump right in', text: 'Tapping a reminder opens the right page, so paying or logging takes seconds.' },
+    ],
+  },
+  {
     version: '1.14.0',
     date: '2026-12-19',
     title: 'Your month, in review',

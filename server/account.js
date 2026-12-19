@@ -10,6 +10,7 @@ import { isOwner } from './auth.js';
 import { plaidConfigured, plaidEnv, plaidScope, plaidCall, decryptToken, ensureSchema as ensurePlaidSchema } from './plaid.js';
 import { simplefinScope } from './simplefin.js';
 import { tellerScope } from './teller.js';
+import { deletePushData } from './push.js';
 
 async function deleteSupabaseRow(env, sessionId, fetchImpl = fetch) {
   if (!env.SUPABASE_URL || !env.SUPABASE_KEY) return;
@@ -60,6 +61,7 @@ export async function deleteAccount(env, account, { fetchImpl = fetch } = {}) {
   await del(db, 'DELETE FROM feedback WHERE user_id = ?1', userId);
   await del(db, 'DELETE FROM mcp_audit WHERE user_id = ?1', userId); // Claude connector history (workers/mcp)
   await del(db, 'DELETE FROM ai_access WHERE email = ?1', email);
+  try { await deletePushData(db, userId); } catch { /* reminder devices: the run skips accounts that are gone */ }
   await db.prepare('DELETE FROM auth_sessions WHERE user_id = ?1').bind(userId).run();
   await db.prepare('DELETE FROM users WHERE id = ?1').bind(userId).run();
   return null;
