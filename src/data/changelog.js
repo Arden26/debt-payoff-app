@@ -7,6 +7,15 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-19-sheets-stay-put',
+    date: '2026-12-19',
+    title: 'Sheets stay where they belong on iPhone',
+    items: [
+      'After typing, a sheet (like editing a recurring payment) could show as a strip at the top of the screen with nothing under it, until you switched apps and came back. Sheets now keep their full size and place whatever the iPhone reports after the keyboard closes, and the app puts the screen right by itself.',
+      'While you type, the last field of a sheet (like Notes) can be scrolled clear of the iPhone’s little arrows-and-tick bar above the keyboard.',
+    ],
+  },
+  {
     id: '2026-12-19-coming-in',
     date: '2026-12-19',
     title: 'Paydays your way, and money you’re expecting',

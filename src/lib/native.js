@@ -76,11 +76,29 @@ function stopContactAutofill() {
 // The keyboard's last real height, so the next one can be met halfway: sheets start rising the
 // moment a field is tapped instead of jumping once the keyboard has finished sliding up.
 const KB_KEY = 'fos.kbHeight';
+
+const isStandalone = () => typeof window !== 'undefined' &&
+  (window.navigator.standalone === true || Boolean(window.matchMedia?.('(display-mode: standalone)').matches));
+const isIPhone = () => typeof navigator !== 'undefined' && /iP(hone|od)/.test(navigator.userAgent);
+
+/*
+ * How tall the app really is. An iPhone home-screen app always fills the screen, but after the
+ * keyboard has been up iOS can go on reporting a much shorter page (window.innerHeight, the
+ * visual viewport and 100dvh all stay small) until you switch apps and come back. So there the
+ * tallest height seen at this width is the truth, not what iOS says right now. Anywhere else a
+ * window can really change size, so the current height is used.
+ */
+const tallest = {};
+function fullHeight() {
+  const now = window.innerHeight;
+  if (!isIPhone() || !isStandalone()) return now;
+  const w = window.innerWidth;
+  tallest[w] = Math.max(tallest[w] || 0, now);
+  return tallest[w];
+}
+
 // A real iPhone keyboard (with its suggestion bar) is about 260-420pt, never most of the screen.
-// iOS 26 home-screen apps can report a viewport that never grows back after the keyboard closes,
-// which once produced "keyboards" taller than the screen: a sheet squashed into a strip at the
-// top with only its Save and Cancel buttons showing. Anything outside this range is ignored.
-const plausibleKb = (kb) => kb >= 150 && kb <= window.innerHeight * 0.6;
+const plausibleKb = (kb) => kb >= 150 && kb <= fullHeight() * 0.6;
 let kbHeight = 0;
 try {
   kbHeight = Number(localStorage.getItem(KB_KEY)) || 0;
@@ -92,6 +110,75 @@ const opensKeyboard = (el) =>
   isTextField(el) && el.tagName !== 'SELECT' && el.getAttribute('inputmode') !== 'none' &&
   !(el.tagName === 'INPUT' && /^(date|time|datetime-local|month|week)$/.test(el.type));
 const inOverlay = (el) => Boolean(el?.closest?.('[role="dialog"]'));
+// iOS 26 floats its form bar (previous, next, done) over the page just above the keys, so the
+// last 64pt above the keyboard are covered too.
+const KB_BAR = 64;
+
+/* ── A screen iOS left out of place ──────────────────────────────────────────────────────────
+ * After the keyboard closes, an iPhone home-screen app can be left with a page that is too short
+ * or slid up the screen, so a sheet shows as a strip at the top with nothing under it. Only
+ * switching apps put it right. Sheets no longer take their size from what iOS reports then (see
+ * watchKeyboard), and these steps make iOS measure the screen again, gentlest first. What
+ * happened is noted and sent with the app's feedback, so a case that still slips through can be
+ * seen exactly instead of guessed at.
+ */
+let pageLocks = 0;
+let stuckCheck = () => {};
+let sheetOpened = () => {};
+
+const viewportFacts = () => {
+  const vv = window.visualViewport;
+  return {
+    ih: window.innerHeight, ch: document.documentElement.clientHeight, full: fullHeight(),
+    vh: Math.round(vv?.height ?? 0), vt: Math.round(vv?.offsetTop ?? 0), pt: Math.round(vv?.pageTop ?? 0),
+    sy: Math.round(window.scrollY), sw: window.screen?.width, sh: window.screen?.height,
+    lock: pageLocks, app: isStandalone(), kb: kbHeight,
+  };
+};
+
+const REPORT_KEY = 'fos.screenReport';
+function reportStuck(fixedBy, before) {
+  try {
+    const last = Number(localStorage.getItem(REPORT_KEY)) || 0;
+    if (Date.now() - last < 12 * 3600 * 1000) return;
+    localStorage.setItem(REPORT_KEY, String(Date.now()));
+    const message = `[auto] Screen left out of place after the keyboard. Put right by: ${fixedBy}. ` +
+      `Before ${JSON.stringify(before)} after ${JSON.stringify(viewportFacts())}`;
+    fetch('/api/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'bug', message: message.slice(0, 1900), page: 'screen' }),
+      keepalive: true,
+    }).catch(() => { /* offline */ });
+  } catch { /* fine */ }
+}
+
+const HEAL_STEPS = [
+  ['scroll', () => {
+    // The page slid up for the keyboard and never came back: nudge it home.
+    const y = pageLocks > 0 && document.body.style.position === 'fixed' ? 0 : window.scrollY;
+    window.scrollTo(window.scrollX, y + 1);
+    window.scrollTo(window.scrollX, y);
+  }],
+  ['viewport', () => {
+    // Changing the viewport tag makes iOS work the page size out again.
+    const meta = document.querySelector('meta[name="viewport"]');
+    const content = meta?.getAttribute('content');
+    if (!content) return;
+    meta.setAttribute('content', 'width=device-width, initial-scale=1');
+    requestAnimationFrame(() => meta.setAttribute('content', content));
+  }],
+  ['redraw', () => {
+    // Take the app off the page for an instant; iOS measures again when it comes back.
+    const app = document.getElementById('root');
+    if (!app) return;
+    const scrolled = [...app.querySelectorAll('*')].filter((el) => el.scrollTop > 0).map((el) => [el, el.scrollTop]);
+    app.style.display = 'none';
+    void app.offsetHeight;
+    app.style.display = '';
+    for (const [el, top] of scrolled) el.scrollTop = top;
+  }],
+];
 
 function watchKeyboard() {
   stopContactAutofill();
@@ -99,32 +186,34 @@ function watchKeyboard() {
   const root = document.documentElement;
   let guessUntil = 0; // while the keyboard is on its way up, trust the guess over the viewport
 
-  const setVars = (kb, top, height) => {
-    root.style.setProperty('--kb', `${kb}px`);
-    root.style.setProperty('--vvt', `${top}px`);
-    root.style.setProperty('--vvh', `${height}px`);
-  };
+  const setVar = (name, px) => (px == null ? root.style.removeProperty(name) : root.style.setProperty(name, `${px}px`));
 
   if (vv) {
-    // iOS 26 home-screen apps can keep reporting a shrunk viewport after the keyboard has gone,
-    // which looks exactly like a keyboard. So the viewport's size alone never means a keyboard:
-    // only a viewport that actually shrank after a field got focus does (keyboardUp), and it
-    // stays up until focus leaves the fields or the viewport grows back.
+    // A short viewport alone never means a keyboard (iOS can leave it short after one closes).
+    // Only a viewport that shrank after a field got focus does (keyboardUp), and it stays up
+    // until focus leaves the fields or the viewport grows back.
     let keyboardUp = false;
     let focusAt = 0;     // when a field got focus with no keyboard up
     let shrankAt = 0;    // when the viewport last got noticeably shorter
     let lastH = vv.height;
 
+    // With no keyboard a sheet is laid out by CSS alone, against the page itself. The two
+    // variables are only set when iOS has the page out of place: shorter than the app really is
+    // (the sheet then gets the real height) or slid up the screen (the sheet follows it down).
     const close = () => {
       keyboardUp = false;
-      setVars(0, 0, window.innerHeight);
       root.classList.remove('kb-open');
+      setVar('--kb', 0);
+      const full = fullHeight();
+      const top = Math.max(0, Math.round(vv.offsetTop));
+      setVar('--vvh', isTouch() && full - window.innerHeight > 4 ? full : null);
+      setVar('--vvt', isTouch() && top > 1 ? top : null);
     };
 
     const update = (e) => {
       // A mouse-and-trackpad computer has no on-screen keyboard. Its viewport changes (a window
       // resized, a browser panel opening) must never squeeze a sheet as if one came up.
-      if (!isTouch()) { if (keyboardUp || root.classList.contains('kb-open')) close(); return; }
+      if (!isTouch()) { close(); return; }
       const h = vv.height;
       if (e?.type === 'resize') {
         if (h < lastH - 100) shrankAt = Date.now();
@@ -132,17 +221,21 @@ function watchKeyboard() {
         if (h > lastH + 100) keyboardUp = false;
       }
       lastH = h;
-      const kb = Math.max(0, Math.round(window.innerHeight - h - vv.offsetTop));
+      const top = Math.max(0, Math.round(vv.offsetTop));
+      // Measured against the app's real height, so it holds whether or not iOS also shrinks the
+      // page for the keyboard, and whatever it left behind last time.
+      const kb = Math.max(0, Math.round(fullHeight() - h - top));
       const active = document.activeElement;
       const typing = isTextField(active);
       if (typing && !keyboardUp && shrankAt > focusAt && kb > 120 && plausibleKb(kb)) keyboardUp = true;
       if (typing && !keyboardUp && Date.now() < guessUntil) return; // still sliding up
-      if (!typing || !keyboardUp || kb <= 120 || !plausibleKb(kb)) {
-        // No field, no keyboard that came up for it, or a size no keyboard has: sheets get the
-        // whole screen back.
+      if (!typing || !keyboardUp || kb <= 120 || !plausibleKb(kb) || h < 200) {
+        // No field, no keyboard that came up for it, or a size no keyboard has.
         close();
       } else {
-        setVars(kb, Math.round(vv.offsetTop), Math.round(h));
+        setVar('--kb', kb);
+        setVar('--vvt', top);
+        setVar('--vvh', Math.round(h));
         root.classList.add('kb-open');
         if (opensKeyboard(active) && Math.abs(kb - kbHeight) > 2) {
           kbHeight = kb;
@@ -155,13 +248,49 @@ function watchKeyboard() {
     };
     vv.addEventListener('resize', update);
     vv.addEventListener('scroll', update);
+    window.addEventListener('resize', update);
+
+    // Is the page out of place with no keyboard to explain it? (iOS only.)
+    const stuck = () => {
+      if (!isIOS() || !isTouch() || isTextField(document.activeElement)) return false;
+      const full = fullHeight();
+      return full - window.innerHeight > 4 || full - vv.height > 4 || vv.offsetTop > 1;
+    };
+    let healing = false;
+    let armed = true; // one round of steps each time it could have gone wrong, never a loop
+    stuckCheck = () => {
+      update();
+      if (healing || !armed || !stuck()) return;
+      healing = true;
+      armed = false;
+      const before = viewportFacts();
+      let step = 0;
+      const next = () => {
+        const done = !stuck();
+        if (done || step >= HEAL_STEPS.length || isTextField(document.activeElement)) {
+          healing = false;
+          update();
+          reportStuck(done ? (step ? HEAL_STEPS[step - 1][0] : 'itself') : 'nothing', before);
+          return;
+        }
+        try { HEAL_STEPS[step][1](); } catch { /* try the next one */ }
+        step += 1;
+        setTimeout(next, 180);
+      };
+      next();
+    };
+    sheetOpened = () => { armed = true; setTimeout(stuckCheck, 60); };
+    const checkSoon = () => { armed = true; setTimeout(stuckCheck, 400); setTimeout(stuckCheck, 1000); };
+
     document.addEventListener('focusin', (e) => {
       if (isTextField(e.target) && !keyboardUp) focusAt = Date.now();
     }, true);
     document.addEventListener('focusout', () => setTimeout(() => {
-      if (!isTextField(document.activeElement)) { guessUntil = 0; keyboardUp = false; }
+      if (!isTextField(document.activeElement)) { guessUntil = 0; keyboardUp = false; checkSoon(); }
       update();
     }, 50));
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkSoon(); });
+    window.addEventListener('pageshow', checkSoon);
 
     // A tap on a field in a sheet: move the sheet up with the keyboard, like Messages, using the
     // keyboard's height from last time (or a typical iPhone one). The real size corrects it, and
@@ -170,12 +299,18 @@ function watchKeyboard() {
       const el = e.target;
       if (!isIOS() || !isTouch() || window.innerWidth > 700 || !opensKeyboard(el) || !inOverlay(el)) return;
       if (root.classList.contains('kb-open')) return;
-      const kb = plausibleKb(kbHeight) ? kbHeight : Math.round(window.innerHeight * 0.4);
+      const full = fullHeight();
+      const kb = plausibleKb(kbHeight) ? kbHeight : Math.round(full * 0.4);
+      const top = Math.max(0, Math.round(vv.offsetTop));
+      if (full - kb < 200) return;
       guessUntil = Date.now() + 900;
-      setVars(kb, 0, window.innerHeight - kb);
+      setVar('--kb', kb);
+      setVar('--vvt', top);
+      setVar('--vvh', full - kb);
       root.classList.add('kb-open');
       setTimeout(update, 950);
     });
+    update();
   }
 
   // iOS scrolls the whole page to show a field it thinks the keyboard will cover. In a sheet that
@@ -196,7 +331,8 @@ function watchKeyboard() {
     setTimeout(() => {
       if (document.activeElement !== el) return;
       const r = el.getBoundingClientRect();
-      const bottom = vv ? vv.height + vv.offsetTop : window.innerHeight;
+      const bar = isIOS() && root.classList.contains('kb-open') ? KB_BAR : 0;
+      const bottom = (vv ? vv.height + vv.offsetTop : window.innerHeight) - bar;
       const top = vv ? vv.offsetTop : 0;
       if (r.bottom > bottom - 12 || r.top < top + 12) el.scrollIntoView({ block: inOverlay(el) ? 'nearest' : 'center', behavior: 'smooth' });
     }, 380);
@@ -210,9 +346,10 @@ function watchKeyboard() {
  * the keyboard can't push it up. On a phone the body is pinned in place (overflow: hidden alone
  * doesn't stop iOS); on a computer hiding the scrollbar is enough. Counted, so sheets can stack.
  */
-let pageLocks = 0;
 let lockedY = 0;
 function lockPage() {
+  // A sheet is opening: if an earlier keyboard left the screen out of place, put it right now.
+  sheetOpened();
   if (pageLocks++ > 0) return;
   const { body } = document;
   if (isTouch()) {
@@ -263,6 +400,7 @@ export function installNative() {
   const standalone = window.navigator.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches;
   root.classList.toggle('standalone', Boolean(standalone));
   if (isTouch()) root.classList.add('touch');
+  if (isIOS()) root.classList.add('ios');
   stopZoom();
   watchKeyboard();
   document.addEventListener('click', (e) => {

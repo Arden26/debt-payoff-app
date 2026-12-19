@@ -1,7 +1,7 @@
 /*
  * Feel like an iPhone app, in every style. The JavaScript half is lib/native.js, which sets
  * html.touch (a finger is the pointer), html.standalone (opened from the home screen),
- * html.kb-open (the on-screen keyboard is up) and --kb (its height).
+ * html.kb-open (the on-screen keyboard is up), html.ios and --kb (the keyboard's height).
  * This file is imported after Tailwind so it wins over utility classes where it has to.
  */
 
@@ -112,35 +112,43 @@ html.kb-open :is(.app-bottomnav, .au-top, .td-dock, .ps-dock, .ev-rail-wrap) {
 }
 /* Bottom sheets ride on top of the keyboard instead of hiding behind it. */
 html.kb-open :is(.ad-scrim, .mr-scrim, .au-more-scrim, .ev-limit-scrim, .sheet-scrim) { padding-bottom: 0; }
-/* iOS slides the visual viewport instead of resizing the page, so pin each scrim to the part of
-   the screen you can actually see (--vvt = how far it slid, --vvh = its height). Without this a
-   tall sheet gets pushed up and clipped at the top. */
-@media (pointer: coarse) {
-  html.kb-open :is(.ad-scrim, .mr-scrim, .au-more-scrim, .ev-limit-scrim, .sheet-scrim) {
-    /* Never a strip: whatever the viewport reports, a sheet keeps at least 40% of the screen. */
-    top: var(--vvt, 0px); bottom: auto; height: max(var(--vvh, 100dvh), 40dvh); inset-inline: 0;
-  }
-}
-html.kb-open .ad-sheet { max-height: calc(max(var(--vvh, 100dvh), 40dvh) - 12px); }
 /*
- * Like Messages and WhatsApp, only the sheet moves when the keyboard comes up: the page behind it
- * is pinned (usePageLock in native.js) and the sheet glides up in step with the keys. native.js
- * starts the move on the tap, from the keyboard's height last time, and corrects it if needed.
+ * Where a sheet's backdrop sits on a touch screen. With no keyboard it is plain CSS: the whole
+ * page, top to bottom, and the sheet inside is sized as a share of it (never from dvh or a
+ * remembered number, which is how a sheet once got squashed into a strip at the top of an iPhone).
+ * native.js sets --vvt and --vvh only while the keyboard is up (the part of the screen above the
+ * keys, so the sheet rides on the keyboard like Messages) or when iOS has left the page out of
+ * place after one (the app's real height, and how far the page slid).
+ * margin 0: a sheet opened from inside a spaced-out list must not be pushed down by its gap.
  */
 @media (pointer: coarse) {
-  :is(.ad-scrim, .mr-scrim, .ev-limit-scrim, .sheet-scrim) {
-    top: 0; bottom: auto; height: 100%; /* a height that can animate to the keyboard's */
+  :is(.ad-scrim, .mr-scrim, .au-more-scrim, .ev-limit-scrim, .sheet-scrim) {
+    top: var(--vvt, 0px); bottom: auto; height: var(--vvh, 100%); inset-inline: 0; margin: 0;
     transition: top .34s cubic-bezier(.32, .72, 0, 1), height .34s cubic-bezier(.32, .72, 0, 1);
   }
   :is(.ad-sheet, .sheet-panel) { transition: max-height .34s cubic-bezier(.32, .72, 0, 1); }
 }
-/* Nothing behind a sheet scrolls or bounces while it's open. */
-html.page-locked { overflow: hidden; }
+:is(.ad-scrim, .mr-scrim, .au-more-scrim, .ev-limit-scrim, .sheet-scrim) { margin: 0 !important; }
+/*
+ * iOS 26 floats its form bar (previous, next, done) over the page just above the keys. Leave
+ * room under a sheet's last field so it can be scrolled clear of the bar, and keep the field
+ * you're typing in above it.
+ */
+html.ios.kb-open :is(.sheet-panel > .overflow-y-auto, .ad-body) { padding-bottom: 64px; scroll-padding-bottom: 72px; }
+html.ios.kb-open [role='dialog'] :is(input, select, textarea) { scroll-margin-bottom: 72px; }
+/* Nothing behind a sheet scrolls or bounces while it's open. (On iOS the page is pinned in place
+   instead; clipping the page there would also cut off a sheet whenever iOS reports the page as
+   shorter than the screen.) */
+html.page-locked:not(.ios) { overflow: hidden; }
 html.page-locked, html.page-locked body { overscroll-behavior: none; }
 
 /* ── Shared bottom sheet (Shared/Modal) ───────────────────────────────────────────────────── */
-.sheet-panel { max-height: max(calc(92dvh - var(--kb, 0px)), 40dvh); }
-html.kb-open .sheet-panel { max-height: calc(max(var(--vvh, 100dvh), 40dvh) - 12px); }
+.sheet-panel { max-height: 92dvh; }
+/* On a phone a sheet is a share of its backdrop, which is the screen or the part above the keys. */
+@media (pointer: coarse) {
+  .sheet-panel { max-height: 92%; }
+  html.kb-open .sheet-panel { max-height: calc(100% - 12px); }
+}
 /* On a computer (no on-screen keyboard, no sliding toolbars) size sheets by the window itself:
    some desktop browsers report a tiny 100dvh, which squeezed sheets into an empty strip. */
 @media (pointer: fine) { .sheet-panel { max-height: calc(100vh - 32px); } }

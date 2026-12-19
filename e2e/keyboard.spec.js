@@ -6,6 +6,13 @@
  */
 import { test, expect, openApp, STYLES } from './fixtures.js';
 
+const fakeViewport = (page, height) => page.evaluate((h) => {
+  const vv = window.visualViewport;
+  Object.defineProperty(vv, 'height', { configurable: true, get: () => h });
+  Object.defineProperty(vv, 'offsetTop', { configurable: true, get: () => 0 });
+  vv.dispatchEvent(new Event('resize'));
+}, height);
+
 async function openAssistant(page) {
   await page.getByRole('button', { name: 'Ask the assistant' }).filter({ visible: true }).first().click();
   const sheet = page.getByRole('dialog', { name: 'Assistant' });
@@ -97,13 +104,10 @@ test('with the keyboard up, the chat sheet sits right on top of it', async ({ pa
   test.skip(!isMobile, 'phone only');
   await openApp(page);
   const sheet = await openAssistant(page);
-  // What native.js sets while a 336pt keyboard is up on this 664pt-tall screen.
-  await page.evaluate(() => {
-    const r = document.documentElement;
-    r.style.setProperty('--vvt', '0px');
-    r.style.setProperty('--vvh', `${window.innerHeight - 336}px`);
-    r.classList.add('kb-open');
-  });
+  // A 336pt keyboard comes up for the message box on this 664pt-tall screen.
+  await sheet.getByLabel('Message the assistant').focus();
+  await fakeViewport(page, (await page.evaluate(() => window.innerHeight)) - 336);
+  await expect(page.locator('html')).toHaveClass(/kb-open/);
   await page.waitForTimeout(450); // the sheet glides up
   const vh = await page.evaluate(() => window.innerHeight);
   const form = await sheet.locator('.as-input').boundingBox();
@@ -119,13 +123,6 @@ test('with the keyboard up, the chat sheet sits right on top of it', async ({ pa
  * keyboard height taller than the screen once got remembered: the Edit Debt sheet became a strip
  * at the top showing only Save Changes and Cancel. Sizes no keyboard has are now ignored.
  */
-const fakeViewport = (page, height) => page.evaluate((h) => {
-  const vv = window.visualViewport;
-  Object.defineProperty(vv, 'height', { configurable: true, get: () => h });
-  Object.defineProperty(vv, 'offsetTop', { configurable: true, get: () => 0 });
-  vv.dispatchEvent(new Event('resize'));
-}, height);
-
 async function openEditDebt(page) {
   await openApp(page, { route: 'debt', mode: 'dark' });
   await page.getByTitle('Edit').filter({ visible: true }).first().click();
@@ -223,3 +220,116 @@ for (const style of STYLES) {
     expect(errors).toEqual([]);
   });
 }
+
+/*
+ * Arden's iPhone (home-screen app, iOS 26), four times: after the keyboard had been up, a sheet
+ * showed as a strip at the top of the screen with nothing under it, until switching apps and
+ * back. iOS goes on reporting a page far shorter than the screen (innerHeight, the visual viewport
+ * and dvh all stay small). A sheet must not take its size from any of those: it keeps the app's
+ * real height, the app tries to make iOS measure again, and it reports what it saw.
+ */
+const asHomeScreenApp = (page) => page.addInitScript(() => {
+  Object.defineProperty(Navigator.prototype, 'standalone', { configurable: true, get: () => true });
+});
+async function openEditRecurring(page, style = 'aura') {
+  await openApp(page, { route: 'subscriptions', mode: 'dark', style });
+  await page.getByRole('button', { name: /^Edit/ }).first().evaluate((b) => b.click());
+  const sheet = page.getByRole('dialog', { name: 'Edit Recurring Item' });
+  await expect(sheet).toBeVisible();
+  await page.waitForTimeout(500); // slid up
+  return sheet;
+}
+const box = (loc) => loc.evaluate((el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height }; });
+
+for (const style of STYLES) {
+  test(`${style}: a sheet opened from a list fills the screen, top to bottom`, async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'phone sheets only');
+    const sheet = await openEditRecurring(page, style);
+    const vh = await page.evaluate(() => window.innerHeight);
+    const scrim = await box(page.locator('.sheet-scrim'));
+    expect(scrim.top).toBe(0); // once sat 24px low, from the list's own spacing
+    expect(scrim.bottom).toBe(vh);
+    await expect.poll(async () => (await box(sheet)).bottom).toBeLessThanOrEqual(vh + 0.5); // done sliding up
+  });
+
+  test(`${style}: a page iOS left far too short after the keyboard doesn't squash the sheet`, async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'phone sheets only');
+    await asHomeScreenApp(page);
+    const sheet = await openEditRecurring(page, style);
+    const size = page.viewportSize();
+    const before = await box(sheet);
+    // The keyboard comes up and goes away, and the page stays 80pt tall (what Arden's phone did).
+    await sheet.getByLabel('Name').focus();
+    await page.evaluate(() => document.activeElement.blur());
+    await page.setViewportSize({ width: size.width, height: 80 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--vvh'))).toBe(`${size.height}px`);
+    // (The app's last try at making iOS measure again redraws the sheet, which slides up once more.)
+    await expect.poll(async () => Math.abs((await box(sheet)).bottom - size.height), { timeout: 5000 }).toBeLessThanOrEqual(1);
+    const after = await box(sheet);
+    expect(after.height).toBeGreaterThanOrEqual(before.height - 1);
+    expect(after.top).toBeGreaterThanOrEqual(0);
+    expect(Math.abs(after.bottom - size.height)).toBeLessThanOrEqual(1);
+    await expect(page.locator('html')).not.toHaveClass(/kb-open/);
+    // Tapping a field in that state must not make it vanish either.
+    await sheet.getByLabel('Name').focus();
+    await page.waitForTimeout(1100);
+    const typing = await box(sheet);
+    expect(typing.top).toBeGreaterThanOrEqual(0);
+    expect(typing.height).toBeGreaterThan(250);
+    // Back to normal once iOS reports the real size again.
+    await page.evaluate(() => document.activeElement.blur());
+    await page.setViewportSize(size);
+    await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--vvh'))).toBe('');
+  });
+}
+
+test('a page left slid up the screen after the keyboard: the sheet follows it, and the app tries to put it right and reports it', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone sheets only');
+  await asHomeScreenApp(page);
+  const reports = [];
+  page.on('request', (r) => { if (r.url().endsWith('/api/feedback')) reports.push(r.postDataJSON()); });
+  const sheet = await openEditRecurring(page);
+  await page.evaluate(() => {
+    window.__nudges = 0;
+    const scrollTo = window.scrollTo.bind(window);
+    window.scrollTo = (...a) => { window.__nudges += 1; scrollTo(...a); };
+    new MutationObserver(() => { window.__viewportReset = true; })
+      .observe(document.querySelector('meta[name="viewport"]'), { attributes: true });
+    const vv = window.visualViewport;
+    Object.defineProperty(vv, 'offsetTop', { configurable: true, get: () => 300 });
+    vv.dispatchEvent(new Event('scroll'));
+  });
+  await sheet.getByLabel('Name').focus();
+  await page.evaluate(() => document.activeElement.blur());
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--vvt'))).toBe('300px');
+  await expect.poll(() => reports.length, { timeout: 5000 }).toBe(1);
+  expect(reports[0].kind).toBe('bug');
+  expect(reports[0].message).toMatch(/^\[auto\] Screen left out of place.*Put right by: nothing.*"vt":300/);
+  expect(await page.evaluate(() => window.__nudges)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.__viewportReset)).toBe(true);
+  // The viewport tag is back as it was, and the sheet is still there.
+  expect(await page.evaluate(() => document.querySelector('meta[name="viewport"]').content)).toContain('viewport-fit=cover');
+  await expect(sheet.getByRole('heading', { name: 'Edit Recurring Item' })).toBeVisible();
+  // Once iOS has the page back in place, the sheet is back to plain CSS.
+  await page.evaluate(() => {
+    const vv = window.visualViewport;
+    Object.defineProperty(vv, 'offsetTop', { configurable: true, get: () => 0 });
+    vv.dispatchEvent(new Event('scroll'));
+  });
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--vvt'))).toBe('');
+});
+
+test('iOS: with the keyboard up, the last field of a sheet can scroll clear of the floating form bar', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone keyboards only');
+  const sheet = await openEditRecurring(page);
+  const vh = await page.evaluate(() => window.innerHeight);
+  await sheet.getByLabel('Name').focus();
+  await fakeViewport(page, vh - 336);
+  await expect(page.locator('html')).toHaveClass(/kb-open/);
+  await page.waitForTimeout(450);
+  const scroller = sheet.locator('.overflow-y-auto');
+  await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  const last = await box(sheet.getByRole('button', { name: /Save|Add|Update/ }).last());
+  expect(last.bottom).toBeLessThanOrEqual(vh - 336 - 60);
+  expect((await box(sheet)).top).toBeGreaterThanOrEqual(0);
+});
