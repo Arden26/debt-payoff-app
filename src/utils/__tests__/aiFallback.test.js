@@ -7,6 +7,7 @@ vi.mock('../../../server/claudeChat.js', async (orig) => ({
 const { runHaikuChat, strictSchema, CLAUDE_CHAT_SCHEMA, HAIKU_MODEL } = await import('../../../server/claudeChat.js');
 const realChat = (await vi.importActual('../../../server/claudeChat.js')).runHaikuChat;
 const { onRequestPost } = await import('../../../functions/api/ai.js');
+const { modelChain } = await import('../../../server/aiBudget.js');
 
 /** Minimal in-memory stand-in for the D1 statements aiBudget.js runs. */
 function fakeD1() {
@@ -206,13 +207,14 @@ describe('assistant: one retry and forgiving parsing (Dec 8 2026 "Something went
     expect(n).toBe(2);
   });
 
-  it('does not retry when Workers AI is busy', async () => {
-    let n = 0;
-    const ai = { run: async () => { n += 1; throw new Error('3040: capacity'); } };
+  it('does not retry a busy model: tries each backup model once, then says busy', async () => {
+    const ids = [];
+    const ai = { run: async (id) => { ids.push(id); throw new Error('3040: capacity'); } };
     const r = await call({ AI: ai });
     expect(r.status).toBe(503);
     expect(r.body.error).toBe('busy');
-    expect(n).toBe(1);
+    expect(ids).toEqual(modelChain('chat').map((m) => m.id));
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it('accepts JSON wrapped in prose or a code fence', async () => {
@@ -220,5 +222,61 @@ describe('assistant: one retry and forgiving parsing (Dec 8 2026 "Something went
     const r = await call({ AI: fenced });
     expect(r.status).toBe(200);
     expect(r.body.chat.proposals[0].kind).toBe('add_recurring');
+  });
+});
+
+describe('backup models when the free model is busy (Dec 19 2026)', () => {
+  beforeEach(() => runHaikuChat.mockReset());
+  const ok = { response: JSON.parse(GOOD), usage: { prompt_tokens: 100, completion_tokens: 50 } };
+
+  it('answers with the next model when Llama 3.3 is busy', async () => {
+    const ids = [];
+    const ai = { run: async (id) => { ids.push(id); if (id.includes('llama-3.3')) throw new Error('3040: Capacity temporarily exceeded'); return ok; } };
+    const db = fakeD1();
+    const request = new Request('https://x/api/ai', { method: 'POST', body: JSON.stringify(body) });
+    const res = await onRequestPost({ request, env: { USAGE_DB: db, AI: ai }, data: { account: { sessionId: 'session-123', email: 'owner@example.com', role: 'admin' } } });
+    const out = await res.json();
+    expect(res.status).toBe(200);
+    expect(out.model).toBe('@cf/meta/llama-4-scout-17b-16e-instruct');
+    expect(ids).toHaveLength(2);
+    // Counted once as one of today's questions, not once per model tried.
+    const perSession = [...db.rows.entries()].filter(([k]) => !k.endsWith('|*'));
+    expect(perSession.map(([, v]) => v.calls)).toEqual([1]);
+  });
+
+  it('a backup model gets the JSON shape spelled out; Mistral uses guided_json', async () => {
+    const calls = [];
+    const ai = { run: async (id, input) => { calls.push({ id, input }); if (!id.includes('mistral')) throw new Error('3040: capacity'); return { response: GOOD }; } };
+    const r = await call({ AI: ai });
+    expect(r.status).toBe(200);
+    expect(r.body.model).toContain('mistral');
+    const [first, , last] = calls;
+    expect(first.input.response_format.type).toBe('json_schema');
+    expect(first.input.messages[0].content).not.toContain('Answer with only one JSON object');
+    expect(last.input.guided_json).toBeTruthy();
+    expect(last.input.response_format).toBeUndefined();
+    expect(last.input.messages[0].content).toContain('Answer with only one JSON object');
+  });
+
+  it('every model busy, with a Claude key: Haiku is the last backup', async () => {
+    runHaikuChat.mockResolvedValue(GOOD);
+    const r = await call({ AI: busyAI, ANTHROPIC_API_KEY: 'k' });
+    expect(r.body.model).toBe(HAIKU_MODEL);
+  });
+
+  it('photos stay on models that read images', async () => {
+    const ids = [];
+    const ai = { run: async (id) => { ids.push(id); throw new Error('3040: capacity'); } };
+    const request = new Request('https://x/api/ai', { method: 'POST', body: JSON.stringify({ action: 'chat', facts: {}, messages: [{ role: 'user', content: 'x', images: [{ type: 'image/jpeg', data: 'QUJDRA==' }] }] }) });
+    await onRequestPost({ request, env: { USAGE_DB: fakeD1(), AI: ai }, data: { account: { sessionId: 'session-123', email: 'owner@example.com', role: 'admin' } } });
+    expect(ids.every((id) => id.includes('scout'))).toBe(true);
+  });
+
+  it('the coach and categorizing get backup models too', () => {
+    expect(modelChain('coach').length).toBeGreaterThan(1);
+    expect(modelChain('categorize').length).toBeGreaterThan(1);
+    for (const task of ['chat', 'vision', 'coach', 'categorize']) {
+      for (const m of modelChain(task)) expect(m.id && m.inPerToken > 0 && m.outPerToken > 0 && m.maxTokens > 0).toBeTruthy();
+    }
   });
 });

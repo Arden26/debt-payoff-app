@@ -157,7 +157,9 @@ export async function mockApi(page, data, { account = ACCOUNT, ai } = {}) {
       if (!ai) return json({ error: 'AI off in tests' }, 503);
       const body = route.request().postDataJSON();
       aiCalls.push(body);
-      return json(await ai(body));
+      // A handler can answer with an error: { __status: 503, error: 'busy' }.
+      const { __status, ...out } = (await ai(body)) || {};
+      return json(out, __status || 200);
     }
     return json({ ok: true });
   });

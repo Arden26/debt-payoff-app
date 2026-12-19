@@ -279,3 +279,73 @@ describe('planned expenses in the assistant', () => {
     expect(out.proposals[0]).toEqual({ kind: 'add_planned', name: 'Tyres', amount: 400, maxAmount: 600, urgency: 'later', plan: 'save', date: '2027-02-01' });
   });
 });
+
+describe('changing and removing bills and entries (Dec 19 2026)', () => {
+  const opts = { today: TODAY };
+
+  it('changes only what differs on a bill it can find, and Undo restores it', () => {
+    const state = sample();
+    const p = prepareProposal({ kind: 'update_recurring', name: 'phone', newAmount: 60, frequency: 'monthly', newDate: day(5) }, state, opts);
+    expect(p.title).toBe('Change Phone');
+    expect(p.lines.map(([k]) => k)).toEqual(['Amount', 'Next']); // frequency was already monthly
+    expect(p.actions[0]).toMatchObject({ type: 'UPDATE_RECURRING', payload: { id: 'r2', amount: 60, nextDate: day(5), name: 'Phone' } });
+    const next = reducer(state, p.actions[0]);
+    expect(next.recurringItems.find((r) => r.id === 'r2').amount).toBe(60);
+    const undone = reducer(next, { type: 'RESTORE_SLICES', slices: Object.fromEntries(p.touches.map((k) => [k, state[k]])) });
+    expect(undone.recurringItems.find((r) => r.id === 'r2').amount).toBe(55);
+    expect(prepareProposal({ kind: 'update_recurring', name: 'Phone', newAmount: 55 }, state, opts)).toBeNull(); // nothing changes
+    expect(prepareProposal({ kind: 'update_recurring', name: 'Gym', newAmount: 30 }, state, opts)).toBeNull(); // not there
+  });
+
+  it('removes a bill by name', () => {
+    const state = sample();
+    const p = prepareProposal({ kind: 'delete_recurring', name: 'Rent' }, state, opts);
+    expect(p.title).toBe('Remove bill: Rent');
+    expect(p.actions[0]).toEqual({ type: 'DELETE_RECURRING', id: 'r1' });
+    expect(reducer(state, p.actions[0]).recurringItems.map((r) => r.id)).toEqual(['r2', 'r3']);
+    expect(prepareProposal({ kind: 'delete_recurring', name: 'Netflix' }, state, opts)).toBeNull();
+  });
+
+  it('finds the exact entry by name, date and amount and fixes it', () => {
+    const state = sample();
+    const target = state.transactions.find((t) => t.name === 'Chipotle' && t.date === day(-3));
+    const p = prepareProposal({ kind: 'update_transaction', name: 'Chipotle', date: day(-3), amount: 13.75, newAmount: 17.25, category: 'food' }, state, opts);
+    expect(p.actions[0].payload).toMatchObject({ id: target.id, amount: 17.25, category: 'Food' });
+    expect(p.lines.map(([k]) => k)).toEqual(['Entry', 'Amount']); // category was already Food
+    const next = reducer(state, p.actions[0]);
+    expect(next.transactions.find((t) => t.id === target.id).amount).toBe(17.25);
+    // No date in the future; no moving money into Debt Payment from here.
+    expect(prepareProposal({ kind: 'update_transaction', name: 'Chipotle', date: day(-3), newDate: day(4) }, state, opts)).toBeNull();
+    expect(prepareProposal({ kind: 'update_transaction', name: 'Chipotle', date: day(-3), category: 'Debt Payment' }, state, opts)).toBeNull();
+  });
+
+  it('removes one entry (the newest when no date is given) and puts a debt payment back', () => {
+    const state = sample();
+    const p = prepareProposal({ kind: 'delete_transaction', name: 'shell' }, state, opts);
+    expect(p.actions[0]).toEqual({ type: 'DELETE_TRANSACTION', id: 'exp0' }); // Shell today
+    expect(p.lines.find(([k]) => k === 'Date')[1]).toMatch(/Dec 7/);
+    expect(prepareProposal({ kind: 'delete_transaction', name: 'Shell', date: day(-1) }, state, opts)).toBeNull(); // day -1 was Chipotle
+    expect(prepareProposal({ kind: 'delete_transaction', name: 'Nobody', amount: 5 }, state, opts)).toBeNull();
+
+    // A debt payment: removing it gives the balance back, and Undo takes it off again.
+    const pay = prepareProposal({ kind: 'add_transaction', amount: 200, type: 'expense', debt: 'Chase Visa' }, state, opts);
+    const paid = reducer(state, pay.actions[0]);
+    const del = prepareProposal({ kind: 'delete_transaction', name: 'Debt Payment: Chase Visa', amount: 200, date: TODAY }, paid, opts);
+    expect(del.lines.find(([k]) => k === 'Pays')[1]).toBe('Chase Visa');
+    const after = reducer(paid, del.actions[0]);
+    expect(after.debts.find((d) => d.id === 'd1').balance).toBe(3200);
+    const undone = reducer(after, { type: 'RESTORE_SLICES', slices: Object.fromEntries(del.touches.map((k) => [k, paid[k]])) });
+    expect(undone.debts.find((d) => d.id === 'd1').balance).toBe(3000);
+    expect(undone.transactions).toHaveLength(paid.transactions.length);
+  });
+
+  it('the server keeps the new kinds and their fields; the prompt explains them', () => {
+    for (const k of ['update_recurring', 'delete_recurring', 'update_transaction', 'delete_transaction']) expect(CHAT_KINDS).toContain(k);
+    const out = validateChat({ reply: 'Tap Save.', proposals: [{ kind: 'update_transaction', name: 'Chipotle', date: '2026-12-04', amount: 13.75, newAmount: 17.25, newDate: '2026-12-03', newName: 'Chipotle Mexican Grill' }] });
+    expect(out.proposals[0]).toEqual({ kind: 'update_transaction', name: 'Chipotle', date: '2026-12-04', amount: 13.75, newAmount: 17.25, newDate: '2026-12-03', newName: 'Chipotle Mexican Grill' });
+    expect(CHAT_SCHEMA.properties.proposals.items.properties.newAmount.type).toBe('number');
+    const system = chatMessages({ today: TODAY }, [{ role: 'user', content: 'hi' }])[0].content;
+    expect(system).toMatch(/delete_transaction: remove one logged entry/);
+    expect(system).toMatch(/tap Remove/);
+  });
+});

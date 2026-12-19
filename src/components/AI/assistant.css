@@ -63,6 +63,13 @@ html.kb-open .as-sheet { padding-bottom: 10px; }
   background: var(--ad-accent); color: var(--ad-accent-fg);
 }
 .au .as-turn-on { justify-self: start; }
+.au .as-retry {
+  display: flex; align-items: center; justify-content: center; margin-top: 10px;
+  height: 38px; padding: 0 16px; border-radius: 999px; font-size: 14.5px; font-weight: 650;
+  background: color-mix(in srgb, var(--ad-fg) 9%, transparent); color: var(--ad-fg);
+}
+/* Removing a bill or an entry: the button says so in red, so it's never tapped by habit. */
+.au .as-add.is-delete { background: #e5484d; color: #fff; }
 
 .as-card {
   display: grid; gap: 8px;
