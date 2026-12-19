@@ -204,6 +204,7 @@ export function TransactionsView() {
                   const status = t.type === 'income' ? incomeStatus(t, state.settings, flagged) : null;
                   const subtitle = [
                     status && !status.counted ? notCountedText(status.reason, state.settings) : null,
+                    t.pending ? 'Pending' : null,
                     t.category,
                     ...(extra.length ? extra : t.bankTxnId ? ['from bank'] : []),
                     t.notes,

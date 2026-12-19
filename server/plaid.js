@@ -188,6 +188,8 @@ export function pickTransaction(t, accountTypes = {}) {
     name: t.merchant_name || t.name || 'Transaction',
     rawName: t.name || null,
     pending: Boolean(t.pending),
+    // When a pending charge posts, Plaid removes the pending one and adds this, pointing back.
+    pendingId: t.pending_transaction_id || null,
     category: t.personal_finance_category?.primary || null,
     detailed: t.personal_finance_category?.detailed || null,
     details: pickDetails(t),

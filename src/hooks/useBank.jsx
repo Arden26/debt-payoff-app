@@ -14,6 +14,8 @@ const TELLER_SCRIPT = 'https://cdn.teller.io/connect/connect.js';
 const PENDING_KEY = 'financeos_plaid_pending'; // link token kept across a bank's OAuth redirect
 const OAUTH_PATH = '/plaid-oauth';
 const MAX_ROUNDS = 6; // sync pages per bank per run (each round is up to 4,000 changes)
+const BALANCES_EVERY_MS = 2 * 60 * 60 * 1000; // live balances from the bank
+const REFRESH_EVERY_MS = 4 * 60 * 60 * 1000; // ask Plaid to check the bank now (on Sync now)
 
 let scriptPromise = null;
 function loadPlaid() {
@@ -165,10 +167,17 @@ export function BankProvider({ children }) {
       let cursor = link.cursor || '';
       const wantLiabilities = !link.lastLiabilities || Date.now() - link.lastLiabilities > LIABILITIES_EVERY_MS;
       let liabilitiesAsked = false;
+      // Live balances every couple of hours; on Sync now, also ask Plaid to check the bank now.
+      const now = Date.now();
+      let extras = {
+        balances: Boolean(link.lastSync) && (!link.lastBalances || now - link.lastBalances > BALANCES_EVERY_MS),
+        refresh: force && Boolean(link.lastSync) && (!link.lastRefresh || now - link.lastRefresh > REFRESH_EVERY_MS),
+      };
       let waits = 0;
       for (let round = 0; round < MAX_ROUNDS; round++) {
         const askLiabilities = wantLiabilities && !liabilitiesAsked;
-        const { ok, status, data } = await api('sync', { itemId, cursor, liabilities: askLiabilities });
+        const { ok, status, data } = await api('sync', { itemId, cursor, liabilities: askLiabilities, ...extras });
+        extras = {};
         if (status === 202) {
           // A just-connected bank: Plaid needs a few seconds to fetch history. Wait a little.
           if (++waits > 4) break;
@@ -194,7 +203,24 @@ export function BankProvider({ children }) {
       // Transactions imported before the app kept bank details (merchant, location, how it was
       // paid…): read the history once more from the start and fill those in. Nothing else changes.
       await new Promise((r) => setTimeout(r, 0)); // let the last page reach state
-      const after = stateRef.current.bankLinks.find((l) => l.itemId === itemId);
+      let after = stateRef.current.bankLinks.find((l) => l.itemId === itemId);
+      // Banks connected before pending charges counted: bring in the ones still pending, once.
+      if (after?.lastSync && !after.pendingAware) {
+        let from = '';
+        for (let round = 0; round < MAX_ROUNDS; round++) {
+          const { ok, data } = await api('sync', { itemId, cursor: from });
+          if (!ok) break; // try again on the next sync
+          const done = !data.hasMore || round === MAX_ROUNDS - 1;
+          dispatch({
+            type: 'BANK_SYNC_APPLIED', itemId, at: after.lastSync,
+            result: { added: data.added, modified: [], removed: [], accounts: [], nextCursor: undefined, pendingOnly: true, pendingAware: done, health: after.health },
+          });
+          if (done) break;
+          from = data.nextCursor;
+        }
+        await new Promise((r) => setTimeout(r, 0));
+        after = stateRef.current.bankLinks.find((l) => l.itemId === itemId);
+      }
       if (after?.lastSync && (after.detailsVersion || 0) < BANK_DETAILS_VERSION) {
         let from = '';
         for (let round = 0; round < MAX_ROUNDS; round++) {

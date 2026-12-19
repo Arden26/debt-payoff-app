@@ -25,13 +25,23 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
-    version: '1.16.1',
+    version: '1.17.1',
     date: '2026-12-19',
     title: 'Smoother on iPhone',
     items: [
       { icon: 'phone', title: 'Sheets sit where they should', text: 'Open a sheet right as a page slides in and it now sits where it should, full size.' },
       { icon: 'bank', title: 'New banks sync right away', text: 'Connecting a bank through SimpleFIN or Teller now brings in your transactions straight away.' },
       { icon: 'zap', title: 'Typing on the amount pad', text: 'With a keyboard attached, typing numbers into the amount works after tapping the keypad too.' },
+    ],
+  },
+  {
+    version: '1.17.0',
+    date: '2026-12-19',
+    title: 'Banks that stay current',
+    items: [
+      { icon: 'bank', title: 'New charges right away', text: 'Purchases show up as pending the moment your bank has them, then settle by themselves.' },
+      { icon: 'wallet', title: 'Live balances', text: 'Bank balances refresh straight from your bank every couple of hours, no reconnecting needed.' },
+      { icon: 'refresh', title: 'Sync now checks the bank', text: 'Tapping Sync now asks your bank for anything new instead of waiting for the daily update.' },
     ],
   },
   {

@@ -117,3 +117,41 @@ withDb('/api/auth reports plaid access', () => {
     expect((await login.json()).account.plaid).toBe(false);
   });
 });
+
+withDb('/api/plaid sync keeps numbers current', () => {
+  it('adds live balances, asks Plaid to refresh on request, and passes pending charges with their link', async () => {
+    const env = { USAGE_DB: fakeD1(), PLAID_CLIENT_ID: 'id', PLAID_SECRET: 'secret', PLAID_ENV: 'sandbox' };
+    const paths = [];
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const path = new URL(String(url)).pathname;
+      paths.push(path);
+      const ok = (b) => new Response(JSON.stringify(b), { status: 200 });
+      if (path === '/item/public_token/exchange') return ok({ item_id: 'item-1', access_token: 'access-1' });
+      if (path === '/transactions/sync') {
+        return ok({
+          added: [{ transaction_id: 'posted1', pending_transaction_id: 'p1', account_id: 'a1', amount: 9, date: '2026-12-18', name: 'Cafe', pending: false }],
+          modified: [], removed: [{ transaction_id: 'p1' }],
+          accounts: [{ account_id: 'a1', name: 'Checking', type: 'depository', balances: { current: 100 } }],
+          next_cursor: 'c1', has_more: false,
+        });
+      }
+      if (path === '/accounts/balance/get') return ok({ accounts: [{ account_id: 'a1', name: 'Checking', type: 'depository', balances: { current: 87.5, available: 80 } }] });
+      if (path === '/transactions/refresh') return new Response(JSON.stringify({ error_code: 'INVALID_PRODUCT' }), { status: 400 });
+      if (path === '/item/get') return ok({ item: {}, status: { transactions: { last_successful_update: new Date().toISOString() } } });
+      return new Response('{}', { status: 400 });
+    });
+    const call = (body) => plaidRoute({ request: new Request('https://app.test/api/plaid', { method: 'POST', body: JSON.stringify(body) }), env, data: { account: owner } })
+      .then((r) => r.json());
+    await call({ action: 'exchange', publicToken: 'public-1', institution: 'Bank' });
+    const r = await call({ action: 'sync', itemId: 'item-1', cursor: '', balances: true, refresh: true });
+    expect(r.accounts[0]).toMatchObject({ id: 'a1', balance: 87.5, available: 80 });
+    expect(r.balancesAt).toBeGreaterThan(0);
+    expect(r.refreshError).toBe('INVALID_PRODUCT'); // a plan without refresh still syncs fine
+    expect(r.added[0]).toMatchObject({ id: 'posted1', pendingId: 'p1' });
+    expect(r.removed).toEqual(['p1']);
+    const plain = await call({ action: 'sync', itemId: 'item-1', cursor: 'c1' });
+    expect(plain.balancesAt).toBeUndefined();
+    expect(paths.filter((p) => p === '/accounts/balance/get')).toHaveLength(1);
+    fetchSpy.mockRestore();
+  });
+});
