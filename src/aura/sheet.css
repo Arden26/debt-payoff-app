@@ -181,7 +181,7 @@
   .au *, .au *::before, .au *::after, .au-view, .au-ambient i { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
-/* ── "More" sheet shared by Tide and Envelope (see More.jsx) ───────────────── */
+/* ── "More" sheet used by Pulse (see More.jsx) ───────────────── */
 .mr-scrim { position: fixed; inset: 0; z-index: 40; background: var(--ad-scrim); animation: ad-fade .2s ease both; color-scheme: var(--ad-scheme, light); }
 .mr-sheet { position: absolute; left: 0; right: 0; bottom: 0; max-width: 520px; margin: 0 auto; display: grid; gap: 4px; padding: 10px 10px calc(14px + env(safe-area-inset-bottom, 0px)); border-radius: var(--ad-radius, 30px) var(--ad-radius, 30px) 0 0; background: var(--ad-bg); color: var(--ad-fg); box-shadow: var(--mr-shadow, 0 -20px 60px -20px rgb(0 0 0 / .4)); animation: ad-rise .4s cubic-bezier(.2, .9, .25, 1.05) both; }
 .mr-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px 6px 14px; font-size: 18px; font-weight: 700; }

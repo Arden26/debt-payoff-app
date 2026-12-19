@@ -6,7 +6,5 @@
 
 /* Aura */
 @import '@fontsource-variable/sora/wght.css';
-
-/* Envelope (Inter Tight is also the fallback for Tide's system font) */
-@import '@fontsource-variable/bricolage-grotesque/wght.css';
+/* Pulse */
 @import '@fontsource-variable/inter-tight/wght.css';
