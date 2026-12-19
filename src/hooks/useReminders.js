@@ -3,13 +3,15 @@ import { getUpcomingReminders, REMINDER_KIND_LABEL } from '../utils/reminders.js
 import { formatCurrency } from '../utils/debtCalc.js';
 import { checkInStatus } from '../utils/freedom.js';
 import { todayISO } from '../utils/formatters.js';
+import { pushActiveHere, syncPush } from '../lib/push.js';
 
 const NOTIFIED_KEY = 'financeos_notified_reminders';
 const PRUNE_AFTER_MS = 60 * 24 * 60 * 60 * 1000; // 60 days
 
 /**
  * Fires local/OS notifications for reminders due within the user's
- * configured window. Runs once data has loaded and again whenever the
+ * configured window (only on devices without server reminders: see src/lib/push.js, which
+ * this also keeps in step). Runs once data has loaded and again whenever the
  * tab/app regains focus — covers "left it open overnight" and "reopened
  * the installed PWA" without needing a backend push service. Dedupes via
  * localStorage so the same due-date instance never notifies twice.
@@ -21,6 +23,8 @@ export function useReminders(state, ready) {
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
 
     checkAndNotify(state);
+    // Reminders from the server reach this device even when the app is closed (src/lib/push.js).
+    syncPush().catch(() => {});
 
     const onVisible = () => {
       if (document.visibilityState === 'visible') checkAndNotify(state);
@@ -54,7 +58,8 @@ function checkAndNotify(state) {
   const notified = readNotified();
   let changed = false;
 
-  due.forEach((r) => {
+  // This device gets bill reminders from the server (Web Push), so it doesn't show its own too.
+  if (!pushActiveHere()) due.forEach((r) => {
     const key = `${r.id}-${r.dueDate}`;
     if (notified[key]) return;
     fireNotification(r);

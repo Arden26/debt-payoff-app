@@ -1,5 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useFinance } from '../../context/FinanceContext.jsx';
+import { disablePush, enablePush, pushActiveHere, pushSupported, sendTestPush } from '../../lib/push.js';
+import { DEFAULT_REMINDER_HOUR, HOUR_CHOICES, hourLabel } from '../../utils/pushReminders.js';
+import { notify } from '../../lib/notify.js';
 
 const SUPPORTED = typeof window !== 'undefined' && 'Notification' in window;
 
@@ -20,8 +23,13 @@ const IS_STANDALONE = typeof window !== 'undefined' && (
 export function ReminderSettings({ inline = false }) {
   const { state, dispatch } = useFinance();
   const { notificationsEnabled, reminderDaysBefore } = state.settings;
+  const reminderHour = Number.isInteger(state.settings.reminderHour) ? state.settings.reminderHour : DEFAULT_REMINDER_HOUR;
   const [permission, setPermission] = useState(SUPPORTED ? Notification.permission : 'unsupported');
   const [requesting, setRequesting] = useState(false);
+  // 'on': reminders reach this device even when the app is closed. 'off': only while it's open.
+  const [push, setPush] = useState(() => (pushActiveHere() ? 'on' : 'off'));
+  const [pushNote, setPushNote] = useState('');
+  const [testing, setTesting] = useState(false);
 
   useEffect(() => {
     if (!SUPPORTED) return;
@@ -39,27 +47,47 @@ export function ReminderSettings({ inline = false }) {
 
   const setSetting = (payload) => dispatch({ type: 'UPDATE_SETTINGS', payload });
 
+  // Signs this device up for reminders from the server (they arrive when the app is closed).
+  const startPush = async () => {
+    if (!pushSupported()) return;
+    const result = await enablePush();
+    setPush(result === 'ok' ? 'on' : 'off');
+    setPushNote(result === 'ok' ? '' : result === 'not_configured'
+      ? 'Reminders show while FinanceOS is open. Reminders with the app closed aren’t set up on the server yet.'
+      : 'This device couldn’t sign up for reminders with the app closed. They’ll show while FinanceOS is open. Try turning reminders off and on again.');
+  };
+
   const handleToggle = async () => {
     if (!SUPPORTED) return;
 
     if (enabled) {
       setSetting({ notificationsEnabled: false });
-      return;
-    }
-
-    if (Notification.permission === 'granted') {
-      setSetting({ notificationsEnabled: true });
+      setPush('off');
+      setPushNote('');
+      disablePush().catch(() => {});
       return;
     }
 
     setRequesting(true);
     try {
-      const result = await Notification.requestPermission();
+      const result = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
       setPermission(result);
-      if (result === 'granted') setSetting({ notificationsEnabled: true });
+      if (result === 'granted') {
+        setSetting({ notificationsEnabled: true });
+        await startPush();
+      }
     } finally {
       setRequesting(false);
     }
+  };
+
+  const sendTest = async () => {
+    setTesting(true);
+    const result = await sendTestPush();
+    setTesting(false);
+    notify(result === 'ok'
+      ? { id: 'reminder-test', title: 'Test reminder sent', text: 'It should pop up on this device in a few seconds.' }
+      : { id: 'reminder-test', tone: 'error', title: 'Couldn’t send a test', text: 'Turn reminders off and on again, then try once more.' });
   };
 
   const body = (
@@ -67,7 +95,7 @@ export function ReminderSettings({ inline = false }) {
       <div className="flex items-center justify-between mb-1">
         <div>
           <div className="text-sm font-semibold text-slate-800">Payment Reminders</div>
-          <div className="text-xs text-slate-400">Bills, subscriptions, debt due dates & savings deadlines</div>
+          <div className="text-xs text-slate-400">Bills, subscriptions, debt payments, paydays & savings deadlines</div>
         </div>
         {SUPPORTED ? (
           <button
@@ -140,9 +168,45 @@ export function ReminderSettings({ inline = false }) {
               <span>14 days</span>
             </div>
           </div>
-          <p className="text-xs text-slate-400 mt-3">
-            Reminders fire from this device while FinanceOS is open or running in the background — they won't arrive if the app and browser are fully closed.
-          </p>
+          {push === 'on' && (
+            <div className="mt-3 flex items-center justify-between gap-3">
+              <label htmlFor="reminder-hour" className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Send them at</label>
+              <select
+                id="reminder-hour"
+                value={reminderHour}
+                onChange={(e) => setSetting({ reminderHour: parseInt(e.target.value, 10) })}
+                className="min-w-0 rounded-lg border border-slate-200 bg-card px-2 py-1 text-sm text-slate-800"
+              >
+                {HOUR_CHOICES.map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
+              </select>
+            </div>
+          )}
+          {push === 'on' ? (
+            <div className="mt-3 flex items-center justify-between gap-3">
+              <p className="text-xs text-slate-400">
+                Bills, debt payments and paydays reach this phone even when FinanceOS is closed: once when they’re coming up and again on the day.
+              </p>
+              <button
+                type="button"
+                onClick={sendTest}
+                disabled={testing}
+                className="shrink-0 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700 disabled:opacity-40"
+              >
+                {testing ? 'Sending…' : 'Send a test'}
+              </button>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-400 mt-3">
+              {pushNote || (pushSupported()
+                ? 'Reminders show while FinanceOS is open.'
+                : 'Reminders fire from this device while FinanceOS is open or running in the background. They won’t arrive if the app and browser are fully closed.')}
+            </p>
+          )}
+          {push === 'off' && !pushNote && pushSupported() && (
+            <button type="button" onClick={startPush} className="mt-2 text-xs font-semibold text-blue-600">
+              Also get them when the app is closed
+            </button>
+          )}
         </>
       )}
     </div>
