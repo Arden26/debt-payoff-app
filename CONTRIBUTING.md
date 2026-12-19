@@ -28,3 +28,9 @@ GitHub Actions minutes are limited, so the cloud only does what has to happen th
 6. `e2e.yml` (unit + E2E in the cloud) runs only on a PR to main with the `run-e2e` label.
 7. If a workflow is failing for a known reason, disable it with a note instead of letting it burn
    minutes.
+
+## Releases
+
+Every change a person could notice bumps `version` in `package.json` and adds a matching entry at
+the top of `src/data/changelog.js`; the unit tests fail if they differ. Short messages use
+`notify()`, never a one-off toast. Details in [docs/RELEASES.md](docs/RELEASES.md).

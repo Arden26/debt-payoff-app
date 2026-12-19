@@ -4,7 +4,7 @@ import { useTheme } from './hooks/useTheme.js';
 import { useScrolledFlag, reducedMotion } from './lib/motion.js';
 import { Loader2, ArrowRight, ShieldCheck } from 'lucide-react';
 import { FinanceProvider, useFinance } from './context/FinanceContext.jsx';
-import { showUndo } from './lib/undo.js';
+import { notify } from './lib/notify.js';
 import { TransactionsView } from './components/Transactions/TransactionsView.jsx';
 import { SavingsView } from './components/Savings/SavingsView.jsx';
 import { PlannedView } from './components/Planned/PlannedView.jsx';
@@ -18,7 +18,7 @@ import { SettingsView } from './components/Settings/SettingsView.jsx';
 import { AdminView } from './components/Admin/AdminView.jsx';
 import { track } from './lib/usage.js';
 import { BankProvider } from './hooks/useBank.jsx';
-import { UndoToast } from './components/ux/UndoToast.jsx';
+import { Notices } from './components/ux/Notices.jsx';
 import { SaveBanner } from './components/Sync/SaveBanner.jsx';
 import { syncMessage } from './utils/syncStatus.js';
 import { PaycheckPrompt, offerSplit } from './components/Split/Paycheck.jsx';
@@ -188,7 +188,15 @@ function AppShell() {
     const was = lastSync.current;
     lastSync.current = dbStatus;
     const msg = syncMessage(dbStatus, was);
-    if (msg) showUndo(msg, null, dbStatus === 'connected' ? 3000 : dbStatus === 'too_large' ? 8000 : 5000);
+    if (!msg) return;
+    const cut = msg.indexOf('. ');
+    notify({
+      id: 'sync',
+      title: cut > 0 ? msg.slice(0, cut + 1) : msg,
+      text: cut > 0 ? msg.slice(cut + 2) : undefined,
+      tone: dbStatus === 'connected' ? 'done' : dbStatus === 'offline' ? 'info' : 'error',
+      icon: dbStatus === 'connected' ? undefined : 'cloud-off',
+    });
   }, [dbStatus]);
 
   // The admin panel is only for the owner (the server checks too); anyone else lands on Settings.
@@ -241,7 +249,7 @@ function AppShell() {
     : layout === 'tide' ? <TideApp {...props} />
     : layout === 'pulse' ? <PulseApp {...props} />
     : <AuraApp {...props} />;
-  return <>{app}<Assistant page={shown} /><UndoToast /></>;
+  return <>{app}<Assistant page={shown} /><SaveBanner /><PaycheckPrompt /><WhatsNewOnUpdate /><Notices /></>;
 }
 
 /** The app in the Aura style: its own frame, its own Today, Budget and Debt hero, its own add sheet. */
@@ -257,10 +265,7 @@ function AuraApp({ page, navigate, quickAdd, setQuickAdd, views }) {
     : views[page];
   return (
     <AuraShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)} tone={tone}>
-      <SaveBanner />
-      <WhatsNewOnUpdate />
       <div key={page} className={`au-view au-view-${page}`}><PageBoundary>{view}</PageBoundary></div>
-      <PaycheckPrompt />
       {quickAdd && (
         <div className="au">
           <AddSheet
@@ -288,10 +293,7 @@ function TideApp({ page, navigate, quickAdd, setQuickAdd, views }) {
     : views[page];
   return (
     <TideShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)} status={status}>
-      <SaveBanner />
-      <WhatsNewOnUpdate />
       <div key={page} className={`td-view td-view-${page}`}><PageBoundary>{view}</PageBoundary></div>
-      <PaycheckPrompt />
       {quickAdd && (
         <div className="au">
           <AddSheet
@@ -316,10 +318,7 @@ function PulseApp({ page, navigate, quickAdd, setQuickAdd, views }) {
     : views[page];
   return (
     <PulseShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)}>
-      <SaveBanner />
-      <WhatsNewOnUpdate />
       <div key={page} className={`ps-view ps-view-${page}`}><PageBoundary>{view}</PageBoundary></div>
-      <PaycheckPrompt />
       {quickAdd && (
         <div className="au">
           <AddSheet
@@ -343,10 +342,7 @@ function EnvelopeApp({ page, navigate, quickAdd, setQuickAdd, views }) {
     : views[page];
   return (
     <EnvelopeShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)}>
-      <SaveBanner />
-      <WhatsNewOnUpdate />
       <div key={page} className={`ev-view ev-view-${page}`}><PageBoundary>{view}</PageBoundary></div>
-      <PaycheckPrompt />
       {quickAdd && (
         <div className="au">
           <AddSheet

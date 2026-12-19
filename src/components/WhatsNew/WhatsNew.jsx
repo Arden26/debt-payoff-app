@@ -1,175 +1,251 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Sparkles, ChevronDown } from 'lucide-react';
-import { WhatsNewBanner } from './WhatsNewBanner.jsx';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  Sparkles, RefreshCw, Bell, ShieldCheck, Heart, Search, Palette, Zap, Wallet, CreditCard,
+  CalendarDays, TrendingUp, Landmark, Smartphone, ChevronDown,
+} from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
-import { Modal } from '../Shared/Modal.jsx';
-import { CHANGELOG, LATEST_RELEASE, unseenReleases } from '../../data/changelog.js';
-import { fmt } from '../../utils/formatters.js';
-import { cn } from '../../lib/utils.js';
+import { CHANGELOG, LATEST } from '../../data/changelog.js';
+import { APP_VERSION, getSeenVersion, setSeenVersion, releasesSince, whatsNewDecision } from '../../lib/version.js';
+import { notify, subscribeNotices, currentNotices } from '../../lib/notify.js';
+import { usePageLock, haptic } from '../../lib/native.js';
+import './whatsnew.css';
 
-function Release({ release, highlight }) {
-  return (
-    <article className={cn('rounded-xl p-4 space-y-2', highlight ? 'border border-primary/40 bg-primary/5' : 'bg-muted/40')}>
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="font-display text-lg leading-tight text-foreground">{release.title}</h3>
-        <time dateTime={release.date} className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground shrink-0">
-          {fmt.dateShort(release.date)}
-        </time>
-      </div>
-      <ul className="space-y-1.5">
-        {release.items.map((item) => (
-          <li key={item} className="flex gap-2 text-sm text-muted-foreground">
-            <span className="mt-[7px] w-1.5 h-1.5 rounded-full bg-primary/70 shrink-0" />
-            <span>{item}</span>
-          </li>
-        ))}
-      </ul>
-    </article>
-  );
+/** Each ChangeIcon (data/changelog.js) as an icon and a colour. */
+const ICONS = {
+  sparkles: [Sparkles, '#8B5CF6'],
+  refresh: [RefreshCw, '#3B82F6'],
+  bell: [Bell, '#F59E0B'],
+  shield: [ShieldCheck, '#10B981'],
+  heart: [Heart, '#F43F5E'],
+  search: [Search, '#0EA5E9'],
+  palette: [Palette, '#EC4899'],
+  zap: [Zap, '#EAB308'],
+  wallet: [Wallet, '#14B8A6'],
+  card: [CreditCard, '#6366F1'],
+  calendar: [CalendarDays, '#F97316'],
+  chart: [TrendingUp, '#22C55E'],
+  bank: [Landmark, '#64748B'],
+  phone: [Smartphone, '#A855F7'],
+};
+const MAX_FEATURED = 6;
+
+const longDate = (iso) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+};
+
+/* The sheet's open state: a tiny store so the notice, Settings and anything else can open it. */
+let sheet = null; // null = closed, else { since }
+const sheetListeners = new Set();
+const setSheet = (v) => { sheet = v; sheetListeners.forEach((l) => l()); };
+
+/** Open "What's New". With `since`, it features every release newer than that version. */
+export function openWhatsNew(since) {
+  setSheet({ since: since ?? null });
 }
 
-/**
- * The "What's new" window. `fresh` are the updates being announced; everything older can be
- * opened below them.
- */
-export function WhatsNewDialog({ fresh, onClose }) {
-  const [showOlder, setShowOlder] = useState(!fresh.length);
-  const freshIds = new Set(fresh.map((r) => r.id));
-  const older = CHANGELOG.filter((r) => !freshIds.has(r.id));
-
-  return (
-    <Modal title="What’s new" onClose={onClose}>
-      <div className="space-y-3">
-        {fresh.map((r) => <Release key={r.id} release={r} highlight />)}
-
-        {older.length > 0 && (
-          showOlder ? (
-            <>
-              {fresh.length > 0 && <div className="eyebrow px-1 pt-2">Earlier updates</div>}
-              {older.map((r) => <Release key={r.id} release={r} />)}
-            </>
-          ) : (
-            <button
-              onClick={() => setShowOlder(true)}
-              className="w-full flex items-center justify-center gap-1.5 py-2 text-sm font-semibold text-muted-foreground hover:text-foreground"
-            >
-              Earlier updates <ChevronDown className="w-4 h-4" />
-            </button>
-          )
-        )}
-
-        <button onClick={onClose} className="btn-primary w-full">Got it</button>
-      </div>
-    </Modal>
-  );
-}
-
-/** How much use comes first: a few taps or keys, or this long with the app on screen. */
-const USE_TAPS = 3;
-const USE_MS = 20_000;
-const QUIET_MS = 1_500; // and this long since the last tap, so it never lands mid-tap
+const reduced = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /**
- * Calls `ready` once the person has used the app a little (USE_TAPS taps, or USE_MS on screen)
- * and then paused for QUIET_MS, with no sheet open and the keyboard down. Returns a cleanup.
+ * The full-screen "What's New" sheet: a bottom sheet on phones, a centred card on wide
+ * screens. Tap the backdrop, drag the grabber down, Continue or Esc to close.
  */
-function waitForUse(ready) {
-  let taps = 0;
-  let onScreen = 0;
-  let lastTap = Date.now();
-  let lastTick = Date.now();
-  const onTap = () => { taps += 1; lastTap = Date.now(); };
-  const busy = () =>
-    document.hidden ||
-    document.documentElement.classList.contains('kb-open') ||
-    document.querySelector('[role="dialog"], [aria-modal="true"]');
-  const tick = () => {
-    const now = Date.now();
-    if (!document.hidden) onScreen += now - lastTick;
-    lastTick = now;
-    if ((taps >= USE_TAPS || onScreen >= USE_MS) && now - lastTap >= QUIET_MS && !busy()) {
-      stop();
-      ready();
-    }
+function WhatsNewSheet({ since, onClose }) {
+  const [phase, setPhase] = useState('in'); // in → open → out
+  const [drag, setDrag] = useState(0);
+  const [older, setOlder] = useState(false);
+  const titleId = useId();
+  const grab = useRef(null);
+  usePageLock(true);
+
+  const featuredReleases = since ? releasesSince(since) : [LATEST];
+  const releases = featuredReleases.length ? featuredReleases : [LATEST];
+  const featured = releases.flatMap((r) => r.items).slice(0, MAX_FEATURED);
+  const earlier = CHANGELOG.filter((r) => !releases.includes(r));
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => requestAnimationFrame(() => setPhase('open')));
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  const closing = useRef(false);
+  const close = () => {
+    if (closing.current) return;
+    closing.current = true;
+    setPhase('out');
+    setTimeout(onClose, reduced() ? 0 : 260);
   };
-  document.addEventListener('pointerdown', onTap, true);
-  document.addEventListener('keydown', onTap, true);
-  const timer = setInterval(tick, 500);
-  function stop() {
-    clearInterval(timer);
-    document.removeEventListener('pointerdown', onTap, true);
-    document.removeEventListener('keydown', onTap, true);
-  }
-  return stop;
+
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  });
+
+  const onGrabDown = (e) => {
+    grab.current = { y: e.clientY, id: e.pointerId };
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* fine */ }
+  };
+  const onGrabMove = (e) => {
+    const g = grab.current;
+    if (!g || g.id !== e.pointerId) return;
+    const dy = e.clientY - g.y;
+    setDrag(dy > 0 ? dy : dy * 0.15);
+  };
+  const onGrabUp = (e) => {
+    const g = grab.current;
+    grab.current = null;
+    if (!g) return;
+    if (e.clientY - g.y > 90) { haptic(); close(); return; }
+    setDrag(0);
+  };
+
+  return createPortal(
+    <div className={`wn-root wn-${phase}`}>
+      <div className="wn-backdrop" onClick={close} aria-hidden="true" />
+      <div
+        className="wn-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        style={drag ? { '--wn-drag': `${drag}px`, transition: 'none' } : undefined}
+      >
+        <div
+          className="wn-grab-zone"
+          onPointerDown={onGrabDown}
+          onPointerMove={onGrabMove}
+          onPointerUp={onGrabUp}
+          onPointerCancel={() => { grab.current = null; setDrag(0); }}
+        >
+          <span className="wn-grab" aria-hidden="true" />
+        </div>
+
+        <div className="wn-scroll">
+          <header className="wn-head">
+            <h2 id={titleId} className="wn-title">What’s New in <span className="wn-brand">FinanceOS</span></h2>
+            <p className="wn-version">Version {LATEST.version} · {longDate(LATEST.date)}</p>
+          </header>
+
+          <ul className="wn-items">
+            {featured.map((item, i) => {
+              const [Icon, colour] = ICONS[item.icon] ?? ICONS.sparkles;
+              return (
+                <li key={`${item.title}-${i}`} className="wn-item" style={{ '--wn-i': i, '--wn-c': colour }}>
+                  <span className="wn-item-icon" aria-hidden="true"><Icon size={26} strokeWidth={2} /></span>
+                  <span className="wn-item-text">
+                    <span className="wn-item-title">{item.title}</span>
+                    <span className="wn-item-sub">{item.text}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+
+          {earlier.length > 0 && (
+            <section className="wn-earlier">
+              <button type="button" className="wn-earlier-toggle" aria-expanded={older} onClick={() => setOlder((o) => !o)}>
+                Earlier updates <ChevronDown size={16} aria-hidden="true" className={older ? 'is-up' : ''} />
+              </button>
+              {older && earlier.map((r) => (
+                <article key={r.version} className="wn-release">
+                  <h3>{r.title} · {r.version}</h3>
+                  <ul>
+                    {r.items.map((item) => <li key={item.title}><b>{item.title}.</b> {item.text}</li>)}
+                  </ul>
+                </article>
+              ))}
+            </section>
+          )}
+        </div>
+
+        <div className="wn-foot">
+          <button type="button" className="wn-continue" onClick={close} data-haptic>Continue</button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
 }
 
+/** Mounted once at the app root: draws the sheet when something opens it. */
+function WhatsNewHost() {
+  const open = useSyncExternalStore(
+    (l) => { sheetListeners.add(l); return () => sheetListeners.delete(l); },
+    () => sheet,
+    () => null,
+  );
+  if (!open) return null;
+  return <WhatsNewSheet since={open.since} onClose={() => setSheet(null)} />;
+}
+
+const updateShowing = () => currentNotices().some((n) => n.id === 'update');
+
 /**
- * Shows new updates once, after the person has used the app for a bit, as an iOS-style banner that slides down
- * from the top (see WhatsNewBanner). The last update seen is kept in the synced settings, so
- * reading it on one device marks it read on the others too.
- * Brand-new accounts don't get the history; people with existing data see the latest update.
+ * After an update, people who already use the app see "New in X · <release title>" once, with
+ * See to open the sheet. New accounts start up to date (they get set up, not release notes).
+ * The last version seen is kept on this device (lib/version.js).
  */
 export function WhatsNewOnUpdate() {
-  const { state, dispatch, synced } = useFinance();
-  const lastSeen = state.settings.lastSeenRelease;
+  const { state, synced } = useFinance();
   const hasData = state.transactions.length > 0 || state.debts.length > 0 || state.savingsGoals.length > 0;
-  const [closed, setClosed] = useState(false);
-  const [ready, setReady] = useState(false);
-  const [history, setHistory] = useState(false);
+  const legacyId = state.settings.lastSeenRelease;
+  const decided = useRef(false);
 
-  const fresh = useMemo(
-    () => (lastSeen ? unseenReleases(lastSeen) : hasData ? [CHANGELOG[0]] : []),
-    [lastSeen, hasData]
-  );
-
-  // A new, empty account starts up to date.
   useEffect(() => {
-    if (synced && !lastSeen && !hasData) {
-      dispatch({ type: 'UPDATE_SETTINGS', payload: { lastSeenRelease: LATEST_RELEASE } });
-    }
-  }, [synced, lastSeen, hasData, dispatch]);
+    if (!synced || decided.current) return undefined;
+    decided.current = true;
+    const d = whatsNewDecision({ current: APP_VERSION, stored: getSeenVersion(), legacyId, firstRun: !hasData });
+    if (d.action === 'mark') setSeenVersion(APP_VERSION);
+    if (d.action !== 'show') return undefined;
 
-  // Wait until the person has been using the app for a bit, then arrive in a quiet moment, so
-  // it catches the eye instead of being swiped past on the way in.
-  const pending = synced && !closed && fresh.length > 0;
-  useEffect(() => {
-    if (!pending || ready) return undefined;
-    return waitForUse(() => setReady(true));
-  }, [pending, ready]);
+    let timer = 0;
+    let unsub = () => {};
+    const show = () => {
+      unsub();
+      setSeenVersion(APP_VERSION); // once, not on every launch
+      const see = () => openWhatsNew(d.since);
+      notify({
+        id: 'whats-new',
+        tone: 'info',
+        icon: 'sparkles',
+        title: `New in ${APP_VERSION}`,
+        text: LATEST.title,
+        action: { label: 'See', onClick: see },
+        onTap: see,
+        duration: 8000,
+      });
+    };
+    const wait = () => {
+      clearTimeout(timer);
+      // Never on top of "Update ready": after it goes.
+      if (updateShowing()) return;
+      timer = setTimeout(() => { if (!updateShowing()) show(); else wait(); }, 900);
+    };
+    unsub = subscribeNotices(wait);
+    wait();
+    return () => { clearTimeout(timer); unsub(); };
+    // Decided once, when the data has loaded.
+  }, [synced]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (history) return <WhatsNewDialog fresh={[]} onClose={() => setHistory(false)} />;
-  if (!synced || !ready || closed || !fresh.length) return null;
-  const markSeen = () => {
-    setClosed(true);
-    dispatch({ type: 'UPDATE_SETTINGS', payload: { lastSeenRelease: LATEST_RELEASE } });
-  };
-  return (
-    <WhatsNewBanner
-      fresh={fresh}
-      onDone={markSeen}
-      onHistory={() => { markSeen(); setHistory(true); }}
-    />
-  );
+  return <WhatsNewHost />;
 }
 
-/** Settings row that opens the full update history. */
+/** Settings row that opens the sheet: the latest release, plus history. */
 export function WhatsNewButton() {
-  const [open, setOpen] = useState(false);
   return (
-    <>
-      <button
-        onClick={() => setOpen(true)}
-        className="card w-full p-4 flex items-center gap-3 text-left hover:border-foreground/20 transition-colors"
-      >
-        <Sparkles className="w-5 h-5 text-attention shrink-0" />
-        <span className="flex-1 min-w-0">
-          <span className="block text-sm font-semibold text-foreground">What’s new</span>
-          <span className="block text-xs text-muted-foreground truncate">
-            Latest: {CHANGELOG[0].title} · {fmt.dateShort(CHANGELOG[0].date)}
-          </span>
+    <button
+      type="button"
+      onClick={() => openWhatsNew()}
+      className="card w-full p-4 flex items-center gap-3 text-left hover:border-foreground/20 transition-colors"
+    >
+      <Sparkles className="w-5 h-5 text-attention shrink-0" />
+      <span className="flex-1 min-w-0">
+        <span className="block text-sm font-semibold text-foreground">What’s new</span>
+        <span className="block text-xs text-muted-foreground truncate">
+          Version {LATEST.version} · {LATEST.title}
         </span>
-      </button>
-      {open && <WhatsNewDialog fresh={[]} onClose={() => setOpen(false)} />}
-    </>
+      </span>
+    </button>
   );
 }
