@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Sparkles, X, ArrowUp, Check, Plus, Loader2, ImagePlus } from 'lucide-react';
+import { Sparkles, X, ArrowUp, Check, Plus, Loader2, ImagePlus, Trash2 } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { useAuth, SIGNED_OUT_EVENT } from '../../hooks/useAuth.jsx';
 import { useAI, aiErrorMessage } from '../../hooks/useAI.js';
@@ -20,7 +20,8 @@ import './assistant.css';
  * - Anything else goes to the AI with a summary of your numbers and recent activity.
  * - Photos (receipts, bills, statements) can be attached; they're shrunk on the phone, sent with
  *   that message only, and kept in memory for this chat (never saved or synced).
- * - Suggested changes are cards: nothing is saved until you tap Add, and Undo puts it back.
+ * - Suggested changes are cards: nothing is saved (or removed) until you tap Add / Save / Remove,
+ *   and Undo puts it back.
  */
 
 // ── Open / close from anywhere ──────────────────────────────────────────────────
@@ -180,7 +181,7 @@ function AssistantSheet({ page, onClose }) {
         content: m.content || '',
         ...(m.images?.length ? { images: m.images.map(({ type, data }) => ({ type, data })) } : {}),
       })),
-    });
+    }, { retry: true });
     if (res?.chat) add({ role: 'assistant', content: res.chat.reply, proposals: res.chat.proposals.map((p) => ({ raw: p, status: 'new' })) });
   }
 
@@ -216,6 +217,17 @@ function AssistantSheet({ page, onClose }) {
   const askRef = useRef(ask);
   askRef.current = ask;
 
+  // "Try again" after an error: send the last question again, photos included.
+  function tryAgain() {
+    const lastQ = messages.at(-1)?.role === 'user' ? messages.at(-1) : null;
+    clearError();
+    if (!lastQ) return;
+    setMessages((list) => list.filter((m) => m.id !== lastQ.id));
+    if (lastQ.images?.length) setPhotos(lastQ.images.map((p, i) => ({ id: `${lastQ.id}-${i}`, ...p })));
+    setTimeout(() => askRef.current(lastQ.content), 0);
+  }
+  const canRetry = ['busy', 'ai_error', 'budget_unavailable', 'homelab_offline'].includes(error) && messages.at(-1)?.role === 'user';
+
   const empty = messages.length === 0;
   const errText = error ? aiErrorMessage(error === 'session_limit' ? 'chat_limit' : error) : null;
 
@@ -233,8 +245,8 @@ function AssistantSheet({ page, onClose }) {
           {empty && (
             <div className="as-intro">
               <p className="as-hello">Ask about your money, or tell me what to add.</p>
-              <p className="as-eg">“How did I do between my last two paychecks?” “Add my Chase card, $2,400 at 24.99%, $75 minimum due on the 15th.” “Can I afford $200 on shoes this week?” Or send a photo of a receipt, bill or statement.</p>
-              <p className="as-note">I answer from your numbers and history in the app. Nothing changes until you tap Add.{aiOn ? ' Typed questions and photos are sent with a summary of your money and recent activity to the AI.' : ''} Chats stay on this phone only and are deleted 25 minutes after you close them (or now, with New chat).</p>
+              <p className="as-eg">“How did I do between my last two paychecks?” “Add my Chase card, $2,400 at 24.99%, $75 minimum due on the 15th.” “I cancelled Hulu, remove it.” “Can I afford $200 on shoes this week?” Or send a photo of a receipt, bill or statement.</p>
+              <p className="as-note">I answer from your numbers and history in the app. Nothing changes until you tap Add, Save or Remove.{aiOn ? ' Typed questions and photos are sent with a summary of your money and recent activity to the AI.' : ''} Chats stay on this phone only and are deleted 25 minutes after you close them (or now, with New chat).</p>
             </div>
           )}
           {messages.map((m) => (
@@ -266,7 +278,12 @@ function AssistantSheet({ page, onClose }) {
               )
           ))}
           {loading && <div className="as-msg is-bot as-typing" aria-label="Thinking"><i /><i /><i />{slow && <span className="as-slow">Still thinking…</span>}</div>}
-          {errText && <div className="as-msg is-bot as-error" role="alert">{errText}</div>}
+          {errText && (
+            <div className="as-msg is-bot as-error" role="alert">
+              {errText}
+              {canRetry && <button className="as-retry" onClick={tryAgain}>Try again</button>}
+            </div>
+          )}
         </div>
 
         <div className="as-chips" data-no-swipe role="group" aria-label="Quick questions">
@@ -345,7 +362,7 @@ function ProposalCard({ p, state, onAdd, onSkip }) {
   const prepared = useMemo(() => prepareProposal(p.raw, state), [p.raw, state]);
   if (p.status === 'skipped') return null;
   if (p.status === 'saved') {
-    return <div className="as-card is-saved"><Check size={16} /> <span>Saved</span></div>;
+    return <div className="as-card is-saved"><Check size={16} /> <span>{p.raw?.kind?.startsWith('delete_') ? 'Removed' : 'Saved'}</span></div>;
   }
   if (!prepared) return null;
   return (
@@ -356,7 +373,9 @@ function ProposalCard({ p, state, onAdd, onSkip }) {
       </dl>
       <div className="as-card-btns">
         <button className="as-skip" onClick={onSkip}>Skip</button>
-        <button className="as-add" onClick={() => onAdd(prepared)}><Plus size={15} strokeWidth={2.6} /> {prepared.kind.startsWith('add_') ? 'Add' : 'Save'}</button>
+        {prepared.kind.startsWith('delete_')
+          ? <button className="as-add is-delete" onClick={() => onAdd(prepared)}><Trash2 size={15} strokeWidth={2.4} /> Remove</button>
+          : <button className="as-add" onClick={() => onAdd(prepared)}><Plus size={15} strokeWidth={2.6} /> {prepared.kind.startsWith('add_') ? 'Add' : 'Save'}</button>}
       </div>
     </div>
   );

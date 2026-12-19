@@ -12,11 +12,14 @@
  * = "none"); see server/localAI.js.
  *
  * The assistant (chat) answers with Workers AI: Llama 3.3 70B for text, Llama 4 Scout when a photo
- * is attached. Claude Haiku is the backup when Workers AI can't answer (only with
- * ANTHROPIC_API_KEY set), or answers first if ASSISTANT_PRIMARY = "claude".
+ * is attached. When a model is busy, errors or gives an unusable answer, the next model in
+ * MODEL_CHAINS (server/aiBudget.js) tries: Llama 4 Scout, then Mistral Small 3.1 (Dec 19 2026:
+ * "the free model is busy" was the assistant's most common failure). Claude Haiku is the last
+ * backup when none of them can answer (only with ANTHROPIC_API_KEY set), or answers first if
+ * ASSISTANT_PRIMARY = "claude".
  */
 import {
-  MODELS, estimateTokens, neuronsFor, hashScope, reserve, settle, prune, unreserveCall, SESSION_DAILY_CHATS, IMAGE_TOKENS,
+  MODELS, modelChain, estimateTokens, neuronsFor, hashScope, reserve, settle, prune, unreserveCall, SESSION_DAILY_CHATS, IMAGE_TOKENS,
 } from '../../server/aiBudget.js';
 import {
   sanitizeSnapshot, coachMessages, validateCoach, COACH_SCHEMA,
@@ -111,6 +114,19 @@ const workersMessages = (messages) => messages.map((m) => (m.images?.length ? {
   ],
 } : { role: m.role, content: m.content }));
 
+/** Workers AI is out of room for this model right now: retrying the same model won't help. */
+const isBusy = (err) => Boolean(err) && /3040|capacity|429|overloaded|too many/i.test(String(err?.message ?? err));
+
+/**
+ * Backup models get the answer's shape spelled out too: the first model has JSON mode, the
+ * others may only loosely follow a schema, and validate*() takes JSON out of prose or a fence.
+ */
+export function withJsonReminder(messages, schema) {
+  const [system, ...rest] = messages;
+  const note = `\n\nAnswer with only one JSON object (no other text) that matches this JSON schema: ${JSON.stringify(schema)}`;
+  return [{ ...system, content: `${system.content}${note}` }, ...rest];
+}
+
 /** The app waits 150 s for an answer; don't start a second cloud try after this much time. */
 export const RETRY_CUTOFF_MS = 95_000;
 
@@ -178,68 +194,90 @@ export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
     if (first && first.status !== 429) return first; // over Claude's daily count: Workers AI still answers
   }
 
-  // Reserve the worst case: estimated prompt plus the full output allowance.
-  const promptText = messages.map((m) => m.content).join('\n') + JSON.stringify(schema);
-  const photoCount = messages.reduce((n, m) => n + (m.images?.length || 0), 0);
-  const reserved = neuronsFor(model, estimateTokens(promptText) + photoCount * IMAGE_TOKENS, model.maxTokens);
   const db = env.USAGE_DB;
   // The assistant has its own daily count, so chatting doesn't use up the coach's.
   const scope = await hashScope(chat ? `${sessionId}:chat` : sessionId);
+  const task = chat ? (chat.photos ? 'vision' : 'chat') : action;
+  const chain = modelChain(task);
 
-  let slot;
-  try {
-    slot = await reserve(db, scope, reserved, chat ? { perSession: SESSION_DAILY_CHATS } : undefined);
-  } catch {
-    return json({ error: 'budget_unavailable' }, 503); // fail closed: no counter, no AI
-  }
-  if (!slot.ok) {
-    if (chat && slot.reason === 'daily_budget') {
-      const backup = await tryHaiku(chat);
-      if (backup) return backup;
-    }
-    return json({ error: slot.reason }, 429);
-  }
-
-  // Workers AI now and then errors or returns something that isn't the JSON we asked for (more
-  // likely deep into a conversation). Try once more before giving up, then the Haiku backup.
-  const call = () => env.AI.run(model.id, {
-    messages: chat ? workersMessages(messages) : messages,
-    max_tokens: model.maxTokens,
-    temperature: action === 'coach' ? 0.4 : action === 'chat' ? 0.2 : 0,
-    response_format: { type: 'json_schema', json_schema: schema },
-  });
-  const cost = (result) => (result?.usage?.prompt_tokens != null
-    ? neuronsFor(model, result.usage.prompt_tokens, result.usage.completion_tokens ?? model.maxTokens)
-    : reserved);
-  let actual = 0;
-  let output = null;
+  // Workers AI, one model after another (server/aiBudget.js MODEL_CHAINS): when the first is busy,
+  // errors or gives an unusable answer, a different model usually isn't busy. Each try reserves
+  // its own worst case and settles to what it really cost; only the try that answers counts as
+  // one of the person's daily questions.
   let lastError = null;
-  for (let attempt = 0; attempt < 2 && !output && (attempt === 0 || Date.now() - started < RETRY_CUTOFF_MS); attempt++) {
+  let lastLimit = null;
+  let answered = null;
+  for (let i = 0; i < chain.length && !answered; i++) {
+    if (i > 0 && Date.now() - started > RETRY_CUTOFF_MS) break;
+    const m = chain[i];
+    const msgs = i === 0 ? messages : withJsonReminder(messages, schema);
+    const promptText = msgs.map((x) => x.content).join('\n') + JSON.stringify(schema);
+    const photoCount = msgs.reduce((n, x) => n + (x.images?.length || 0), 0);
+    const reserved = neuronsFor(m, estimateTokens(promptText) + photoCount * IMAGE_TOKENS, m.maxTokens);
+
+    let slot;
     try {
-      const result = await call();
-      actual += cost(result);
-      output = finish(result?.response ?? result);
-    } catch (err) {
-      lastError = err;
-      if (/3040|capacity|429/i.test(String(err?.message))) break; // busy: a retry won't help
+      slot = await reserve(db, scope, reserved, chat ? { perSession: SESSION_DAILY_CHATS } : undefined);
+    } catch {
+      return json({ error: 'budget_unavailable' }, 503); // fail closed: no counter, no AI
+    }
+    if (!slot.ok) {
+      if (slot.reason === 'session_limit') return json({ error: 'session_limit' }, 429);
+      lastLimit = slot.reason; // the app's daily allowance: a cheaper model may still fit
+      continue;
+    }
+
+    const call = () => env.AI.run(m.id, {
+      messages: chat ? workersMessages(msgs) : msgs,
+      max_tokens: m.maxTokens,
+      temperature: action === 'coach' ? 0.4 : action === 'chat' ? 0.2 : 0,
+      ...(m.format === 'guided_json'
+        ? { guided_json: schema }
+        : { response_format: { type: 'json_schema', json_schema: schema } }),
+    });
+    const cost = (result) => (result?.usage?.prompt_tokens != null
+      ? neuronsFor(m, result.usage.prompt_tokens, result.usage.completion_tokens ?? m.maxTokens)
+      : reserved);
+    let actual = 0;
+    let output = null;
+    // The first model gets a second try after an error or a bad answer (more likely deep into a
+    // conversation); when it's busy a retry won't help, so the next model goes straight away.
+    const tries = i === 0 ? 2 : 1;
+    for (let attempt = 0; attempt < tries && !output && (attempt === 0 || Date.now() - started < RETRY_CUTOFF_MS); attempt++) {
+      try {
+        const result = await call();
+        actual += cost(result);
+        output = finish(result?.response ?? result);
+      } catch (err) {
+        lastError = err;
+        if (isBusy(err)) break;
+      }
+    }
+    const settling = settle(db, reserved, actual).catch(() => {});
+    waitUntil?.(settling);
+    if (output) {
+      answered = { output, model: m, slot, reserved, actual };
+    } else {
+      // Give the question back, so trying the next model doesn't count it twice.
+      await unreserveCall(db, scope).catch(() => {});
     }
   }
-  const settling = settle(db, reserved, actual).catch(() => {});
   if (Math.random() < 0.05) waitUntil?.(prune(db).catch(() => {}));
-  waitUntil?.(settling);
 
-  if (!output) {
+  if (!answered) {
     if (chat) {
       const backup = await tryHaiku(chat);
       if (backup) return backup;
     }
-    const capacity = lastError && /3040|capacity|429/i.test(String(lastError?.message));
-    return json({ error: capacity ? 'busy' : 'ai_error' }, capacity ? 503 : 502);
+    if (lastLimit && !lastError) return json({ error: lastLimit }, 429);
+    const busy = isBusy(lastError);
+    return json({ error: busy ? 'busy' : 'ai_error' }, busy ? 503 : 502);
   }
 
-  if (action === 'chat') return json({ chat: output, model: model.id });
+  const { output, model: used, slot, reserved, actual } = answered;
+  if (action === 'chat') return json({ chat: output, model: used.id });
   return json(action === 'coach'
-    ? { coach: output, model: model.id, remaining: Math.max(0, Math.floor(slot.remaining - (actual - reserved))) }
+    ? { coach: output, model: used.id, remaining: Math.max(0, Math.floor(slot.remaining - (actual - reserved))) }
     : { categories: output });
 }
 

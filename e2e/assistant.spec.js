@@ -208,3 +208,82 @@ test('the chat is deleted 25 minutes after you close it, and kept if you come ba
   await sheet.getByRole('button', { name: 'New chat' }).click();
   await expect(sheet.locator('.as-msg')).toHaveCount(0);
 });
+
+test('changes a bill, fixes an entry and removes one only when you tap, with Undo (Dec 19 2026)', async ({ page, errors }) => {
+  const data = SCENARIOS.full();
+  data.settings.aiEnabled = true;
+  const today = data.transactions.find((t) => t.name === 'Shell').date;
+  const { saves } = await openApp(page, {
+    data,
+    ai: async () => ({
+      chat: {
+        reply: 'Here are the changes. Tap Save or Remove on each one.',
+        proposals: [
+          { kind: 'delete_recurring', name: 'Spotify' },
+          { kind: 'update_recurring', name: 'Phone', newAmount: 65 },
+          { kind: 'update_transaction', name: 'Shell', date: today, amount: 38.5, newAmount: 41.2 },
+          { kind: 'delete_transaction', name: "Trader Joe's", date: today, amount: 46.2 },
+        ],
+      },
+    }),
+  });
+  const sheet = await openAssistant(page);
+  await sheet.getByLabel('Message the assistant').fill('I cancelled Spotify, my phone is $65 now, Shell today was 41.20 and delete today’s Trader Joe’s');
+  await sheet.getByRole('button', { name: 'Send' }).click();
+  await expect(sheet.getByText('Here are the changes.')).toBeVisible();
+
+  const spotify = sheet.locator('.as-card').filter({ hasText: 'Remove subscription: Spotify' });
+  await expect(spotify).toContainText('$11.99');
+  await spotify.getByRole('button', { name: 'Remove' }).click();
+  await waitForSave(saves, (s) => !s.recurringItems.some((r) => r.id === 'rec-spotify'));
+  await expect(sheet.getByText('Removed', { exact: true })).toBeVisible();
+  await page.locator('.nt').getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => lastSave(saves).recurringItems.some((r) => r.id === 'rec-spotify'), { timeout: 10_000 }).toBe(true);
+
+  const phone = sheet.locator('.as-card').filter({ hasText: 'Change Phone' });
+  await expect(phone).toContainText('$55 → $65');
+  await phone.getByRole('button', { name: 'Save' }).click();
+  await waitForSave(saves, (s) => s.recurringItems.some((r) => r.id === 'rec-phone' && r.amount === 65));
+
+  const shell = sheet.locator('.as-card').filter({ hasText: 'Fix spending: Shell' });
+  await expect(shell).toContainText('$38.50 → $41.20');
+  await shell.getByRole('button', { name: 'Save' }).click();
+  await waitForSave(saves, (s) => s.transactions.some((t) => t.name === 'Shell' && t.date === today && t.amount === 41.2));
+
+  const tj = sheet.locator('.as-card').filter({ hasText: 'Remove spending entry' });
+  await expect(tj).toContainText('Trader Joe');
+  const before = lastSave(saves).transactions.length;
+  await tj.getByRole('button', { name: 'Remove' }).click();
+  await waitForSave(saves, (s) => s.transactions.length === before - 1);
+  expect(errors).toEqual([]);
+});
+
+test('a busy moment is retried quietly; if it stays busy, Try again sends the question again', async ({ page, errors }) => {
+  const data = SCENARIOS.full();
+  data.settings.aiEnabled = true;
+  let busy = 1;
+  const { aiCalls } = await openApp(page, {
+    data,
+    ai: async () => (busy-- > 0 ? { __status: 503, error: 'busy' } : { chat: { reply: 'Back again: you spent $412 this week.', proposals: [] } }),
+  });
+  const sheet = await openAssistant(page);
+  await sheet.getByLabel('Message the assistant').fill('What did I spend this week?');
+  await sheet.getByRole('button', { name: 'Send' }).click();
+  await expect(sheet.getByText('Back again: you spent $412 this week.')).toBeVisible({ timeout: 10_000 });
+  expect(aiCalls).toHaveLength(2);
+  await expect(sheet.getByRole('alert')).toHaveCount(0);
+
+  busy = 2; // the first try and the quiet retry both busy
+  await sheet.getByLabel('Message the assistant').fill('And last week?');
+  await sheet.getByRole('button', { name: 'Send' }).click();
+  await expect(sheet.getByRole('alert')).toContainText('busy', { timeout: 10_000 });
+  expect(aiCalls).toHaveLength(4);
+  await sheet.getByRole('button', { name: 'Try again' }).click();
+  await expect(sheet.getByText('Back again: you spent $412 this week.')).toHaveCount(2);
+  expect(aiCalls).toHaveLength(5);
+  expect(aiCalls[4].messages.at(-1)).toMatchObject({ role: 'user', content: 'And last week?' });
+  // The question isn't doubled in the conversation sent to the AI.
+  expect(aiCalls[4].messages.filter((m) => m.content === 'And last week?')).toHaveLength(1);
+  await expect(sheet.getByRole('alert')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

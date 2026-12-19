@@ -357,7 +357,46 @@ export function localAnswer(id, facts) {
 
 // ── Changes the assistant suggests ──────────────────────────────────────────────
 
-export const PROPOSAL_KINDS = ['add_debt', 'update_debt', 'add_recurring', 'add_transaction', 'add_goal', 'add_planned', 'set_budget', 'set_extra_debt'];
+export const PROPOSAL_KINDS = [
+  'add_debt', 'update_debt', 'add_recurring', 'add_transaction', 'add_goal', 'add_planned', 'set_budget', 'set_extra_debt',
+  'update_recurring', 'delete_recurring', 'update_transaction', 'delete_transaction',
+];
+/** Everything a transaction delete or edit can change (debt balances, bills paid, set-asides, expected money), for Undo. */
+const TXN_TOUCHES = ['transactions', 'debts', 'recurringItems', 'expectedIncome', 'plannedExpenses'];
+const FREQ_LABEL = { weekly: 'weekly', biweekly: 'every 2 weeks', monthly: 'monthly', quarterly: 'every 3 months', yearly: 'yearly' };
+const lower = (s) => String(s ?? '').trim().toLowerCase();
+
+/**
+ * The logged entry the assistant means: its name (the assistant sees names cut to 32 characters),
+ * and the date and amount when given. Several left (no date given): the newest, which the card
+ * shows with its date so the person can see it's the right one.
+ */
+export function findTransaction(transactions, { name, date, amount } = {}) {
+  const n = lower(name);
+  const d = isoOk(date);
+  const a = num(amount) > 0 ? r2(amount) : null;
+  if (!n && !(d && a)) return null;
+  const nameOk = (t) => {
+    const tn = lower(t.name);
+    return !n || tn === n || tn.startsWith(n) || (n.length >= 3 && (tn.includes(n) || n.includes(tn)));
+  };
+  const matches = (transactions || []).filter((t) => t && num(t.amount) > 0
+    && nameOk(t)
+    && (!d || iso(t.date) === d)
+    && (a == null || Math.abs(r2(t.amount) - a) < 0.01));
+  // An exact name beats a partial one.
+  const exact = matches.filter((t) => lower(t.name) === n);
+  const pool = exact.length ? exact : matches;
+  return [...pool].sort((x, y) => (iso(x.date) < iso(y.date) ? 1 : iso(x.date) > iso(y.date) ? -1 : 0))[0] ?? null;
+}
+
+const findRecurring = (items, name) => findByName((items || []).filter((r) => r.isActive !== false), name);
+const txnLines = (t) => [
+  ['Entry', clean(t.name, 40)],
+  ['Amount', `${t.type === 'income' ? '+' : '−'}${cents(t.amount)}`],
+  ['Date', shortDate(iso(t.date))],
+  ['Category', t.category || 'Other'],
+];
 const URGENCIES = { urgent: 'Urgent', soon: 'Soon', later: 'Can wait', someday: 'Nice to have' };
 
 const findByName = (list, name) => {
@@ -508,6 +547,103 @@ export function prepareProposal(p, state, { today = new Date() } = {}) {
       kind: p.kind, title: `${cat.name} budget`,
       lines: [['Monthly limit', `${num(cat.limit) > 0 ? money(cat.limit) : 'none'} → ${limit ? money(limit) : 'none'}`]],
       actions: [{ type: 'UPDATE_BUDGET_CATEGORY', payload: { name: cat.name, limit } }], touches: ['budgetCategories'], done: `Set ${cat.name} to ${money(limit)} a month`, go: 'budget',
+    };
+  }
+
+  if (p.kind === 'update_recurring') {
+    const item = findRecurring(state.recurringItems, p.name);
+    if (!item) return null;
+    const next = { ...item };
+    const lines = [];
+    const amount = pos(p.newAmount);
+    if (amount != null && r2(amount) !== r2(item.amount)) {
+      next.amount = amount;
+      lines.push(['Amount', `${cents(item.amount)} → ${cents(amount)}`]);
+    }
+    if (FREQUENCIES.includes(p.frequency) && p.frequency !== item.frequency) {
+      next.frequency = p.frequency;
+      lines.push(['How often', `${FREQ_LABEL[item.frequency] ?? item.frequency ?? 'not set'} → ${FREQ_LABEL[p.frequency]}`]);
+    }
+    const nextDate = isoOk(p.newDate);
+    if (nextDate && nextDate >= addDays(todayIso, -31) && nextDate !== item.nextDate) {
+      next.nextDate = nextDate;
+      lines.push(['Next', `${item.nextDate ? shortDate(item.nextDate) : 'not set'} → ${shortDate(nextDate)}`]);
+    }
+    // A debt's payment stays in Debt Payment; otherwise a category from the right list.
+    const income = item.type === 'income';
+    const category = p.category && item.category !== DEBT_CATEGORY ? pickCat(p.category, income ? INCOME_NAMES : EXPENSE_NAMES, null) : null;
+    if (category && category !== DEBT_CATEGORY && category !== item.category) {
+      next.category = category;
+      lines.push(['Category', `${item.category || 'none'} → ${category}`]);
+    }
+    const newName = clean(p.newName);
+    if (newName && lower(newName) !== lower(item.name)) {
+      next.name = newName;
+      lines.push(['Name', `${item.name} → ${newName}`]);
+    }
+    if (!lines.length) return null;
+    return {
+      kind: p.kind, title: `Change ${item.name}`, lines,
+      actions: [{ type: 'UPDATE_RECURRING', payload: next }], touches: ['recurringItems'], done: `Updated ${next.name}`, go: 'subscriptions',
+    };
+  }
+
+  if (p.kind === 'delete_recurring') {
+    const item = findRecurring(state.recurringItems, p.name);
+    if (!item) return null;
+    const what = item.type === 'income' ? 'recurring income' : item.type === 'bill' ? 'bill' : 'subscription';
+    return {
+      kind: p.kind, title: `Remove ${what}: ${item.name}`,
+      lines: [
+        ['Amount', `${cents(item.amount)} ${FREQ_LABEL[item.frequency] ?? item.frequency ?? ''}`.trim()],
+        ...(item.nextDate ? [['Next', shortDate(item.nextDate)]] : []),
+        ...(item.debtId ? [['Pays', (state.debts || []).find((d) => d.id === item.debtId)?.name ?? 'a debt']] : []),
+      ],
+      actions: [{ type: 'DELETE_RECURRING', id: item.id }], touches: ['recurringItems'], done: `Removed ${item.name}`, go: 'subscriptions',
+    };
+  }
+
+  if (p.kind === 'update_transaction') {
+    const t = findTransaction(state.transactions, p);
+    if (!t) return null;
+    const next = { ...t };
+    const lines = [['Entry', `${clean(t.name, 40)}, ${shortDate(iso(t.date))}`]];
+    const amount = pos(p.newAmount);
+    if (amount != null && r2(amount) !== r2(t.amount)) {
+      next.amount = amount;
+      lines.push(['Amount', `${cents(t.amount)} → ${cents(amount)}`]);
+    }
+    const date = isoOk(p.newDate);
+    if (date && date <= todayIso && date !== iso(t.date)) {
+      next.date = date;
+      lines.push(['Date', `${shortDate(iso(t.date))} → ${shortDate(date)}`]);
+    }
+    // Moving money into or out of Debt Payment changes a debt's balance: that's done on Activity.
+    const category = p.category ? pickCat(p.category, t.type === 'income' ? INCOME_NAMES : EXPENSE_NAMES, null) : null;
+    if (category && category !== t.category && category !== DEBT_CATEGORY && t.category !== DEBT_CATEGORY) {
+      next.category = category;
+      next.categoryEdited = true;
+      lines.push(['Category', `${t.category || 'Other'} → ${category}`]);
+    }
+    const newName = clean(p.newName);
+    if (newName && lower(newName) !== lower(t.name)) {
+      next.name = newName;
+      lines.push(['Name', `${clean(t.name, 40)} → ${newName}`]);
+    }
+    if (lines.length < 2) return null;
+    return {
+      kind: p.kind, title: `Fix ${t.type === 'income' ? 'income' : 'spending'}: ${clean(t.name, 40)}`, lines,
+      actions: [{ type: 'UPDATE_TRANSACTION', payload: next }], touches: TXN_TOUCHES, done: `Updated ${clean(next.name, 40)}`, go: 'transactions',
+    };
+  }
+
+  if (p.kind === 'delete_transaction') {
+    const t = findTransaction(state.transactions, p);
+    if (!t) return null;
+    return {
+      kind: p.kind, title: `Remove ${t.type === 'income' ? 'income' : 'spending'} entry`,
+      lines: [...txnLines(t), ...(t.debtId ? [['Pays', (state.debts || []).find((d) => d.id === t.debtId)?.name ?? 'a debt']] : [])],
+      actions: [{ type: 'DELETE_TRANSACTION', id: t.id }], touches: TXN_TOUCHES, done: `Removed ${clean(t.name, 40)}`, go: 'transactions',
     };
   }
 
