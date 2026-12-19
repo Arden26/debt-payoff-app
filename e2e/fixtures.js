@@ -10,7 +10,7 @@ import { CHANGELOG } from '../src/data/changelog.js';
 
 export const NOW = new Date('2026-12-07T12:00:00-08:00');
 export const STYLES = ['aura', 'pulse'];
-export const ROUTES = ['', 'transactions', 'budget', 'savings', 'income', 'planned', 'subscriptions', 'debt', 'plan', 'split', 'checkin', 'settings'];
+export const ROUTES = ['', 'transactions', 'budget', 'savings', 'income', 'planned', 'subscriptions', 'debt', 'plan', 'split', 'checkin', 'recap', 'settings'];
 
 const day = (offset) => {
   const d = new Date(NOW);
