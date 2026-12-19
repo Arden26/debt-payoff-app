@@ -25,6 +25,16 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.14.0',
+    date: '2026-12-19',
+    title: 'Your month, in review',
+    items: [
+      { icon: 'bank', title: 'Balances vs your bank', text: 'Once a month your debts are checked against the bank, so your payoff date stays honest.' },
+      { icon: 'calendar', title: 'Monthly recap', text: 'See what you paid off, the interest it cost, and where spending went over.' },
+      { icon: 'chart', title: 'Next month’s plan', text: 'The recap shows how your debt-free date moved and where the extra money goes next.' },
+    ],
+  },
+  {
     version: '1.13.0',
     date: '2026-12-19',
     title: 'Smoother, clearer, sturdier',

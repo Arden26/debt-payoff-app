@@ -407,7 +407,7 @@ const FILTERS = [
 ];
 const PAGE_NAMES = {
   dashboard: 'Today', transactions: 'Activity', budget: 'Budget', debt: 'Debt', savings: 'Savings', subscriptions: 'Recurring',
-  plan: 'Plan', split: 'Split', checkin: 'Check-in', settings: 'Settings',
+  plan: 'Plan', split: 'Split', checkin: 'Check-in', recap: 'Recap', settings: 'Settings',
 };
 
 function FeedbackInbox({ items, post }) {
