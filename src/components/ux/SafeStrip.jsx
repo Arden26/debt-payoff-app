@@ -13,8 +13,8 @@ export function SafeStrip({ model, go, className = '' }) {
     : null;
   return (
     <button type="button" className={`ux-safe is-${safe.status} ${className}`} onClick={() => go('plan')}>
-      <span className="ux-safe-l"><small>{safe.label}</small><b>{money(safe.perDay)}</b></span>
-      <span className="ux-safe-r">a day {day ? `until payday, ${day}` : `for ${safe.days} days`}</span>
+      <span className="ux-safe-l"><small>{safe.label}</small><b>{money(safe.perDay)}<em> a day</em></b></span>
+      <span className="ux-safe-r">{day ? `until payday, ${day}` : `for the next ${safe.days} day${safe.days === 1 ? '' : 's'}`}</span>
       <ChevronRight size={16} aria-hidden="true" />
     </button>
   );

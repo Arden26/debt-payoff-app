@@ -209,7 +209,7 @@ export function SafeToSpendCard({ className }) {
         : `Money is tight${untilPay}, so this keeps to essentials: food, gas and health.`
       : safe.status === 'tight'
         ? 'Money is tight until payday. Essentials first.'
-        : `A day, for ${safe.days} day${safe.days === 1 ? '' : 's'}${untilPay}.`;
+        : `That’s what you can spend each day for the next ${safe.days} day${safe.days === 1 ? '' : 's'}${untilPay}.`;
 
   return (
     <section className={cn('card p-4 md:p-5 min-w-0 space-y-3', className)} aria-live="polite">

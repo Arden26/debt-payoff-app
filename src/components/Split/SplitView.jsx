@@ -74,19 +74,22 @@ export function SplitView() {
         </div>
 
         <div className="mt-5 space-y-3">
-          <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Plans to show">
-            <span className="eyebrow mr-1">Show</span>
+          {/* One row of three equal buttons: they never wrap, even on a 320px phone. */}
+          <div className="space-y-1.5 min-w-0">
+            <span className="eyebrow block">Show</span>
+            <div className="grid grid-cols-3 gap-1.5 max-w-sm" role="radiogroup" aria-label="Plans to show">
             {SPLIT_VIEWS.map((v) => (
               <button
                 key={v.id}
                 role="radio"
                 aria-checked={view.mode === v.id}
                 onClick={() => showView(v.id)}
-                className={pill(view.mode === v.id)}
+                className={cn(pill(view.mode === v.id), 'min-w-0 px-1 whitespace-nowrap text-center')}
               >
                 {v.label}
               </button>
             ))}
+            </div>
           </div>
 
           {view.mode === 'pick' && (
