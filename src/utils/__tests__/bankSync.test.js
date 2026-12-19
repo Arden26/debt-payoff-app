@@ -27,8 +27,9 @@ describe('toAppTransaction', () => {
     expect(pay).toMatchObject({ type: 'income', amount: 2500, category: 'Salary' });
   });
 
-  it('skips pending charges and transfers between your own accounts', () => {
-    expect(toAppTransaction(plaidTxn({ pending: true }))).toBeNull();
+  it('counts pending charges (marked pending) and skips transfers between your own accounts', () => {
+    expect(toAppTransaction(plaidTxn({ pending: true }))).toMatchObject({ pending: true, amount: 12.5, type: 'expense' });
+    expect(toAppTransaction(plaidTxn())).not.toHaveProperty('pending');
     expect(toAppTransaction(plaidTxn({ category: 'TRANSFER_OUT', detailed: 'TRANSFER_OUT_ACCOUNT_TRANSFER' }))).toBeNull();
   });
 
@@ -236,5 +237,44 @@ describe('server/plaid', () => {
     expect(out.removed).toEqual(['old']);
     expect(out.nextCursor).toBe('p2');
     expect(out.accounts[0].balance).toBe(11);
+  });
+});
+
+describe('pending charges', () => {
+  it('a pending charge that settles keeps its place, id and the person’s category, with the final amount', () => {
+    let state = applyBankSync(baseState(), { itemId: 'item1', result: { added: [plaidTxn({ id: 'p1', pending: true, amount: 20 })], nextCursor: 'c1' } }, newId);
+    const pending = state.transactions[0];
+    expect(pending).toMatchObject({ pending: true, amount: 20, bankTxnId: 'p1' });
+    state = { ...state, transactions: [{ ...pending, category: 'Entertainment', categoryEdited: true }] };
+    const next = applyBankSync(state, {
+      itemId: 'item1',
+      result: { removed: ['p1'], added: [plaidTxn({ id: 'posted1', pendingId: 'p1', amount: 23.4, date: '2026-11-22' })], nextCursor: 'c2' },
+    }, newId);
+    expect(next.transactions).toHaveLength(1);
+    expect(next.transactions[0]).toMatchObject({ id: pending.id, bankTxnId: 'posted1', amount: 23.4, date: '2026-11-22', category: 'Entertainment' });
+    expect(next.transactions[0]).not.toHaveProperty('pending');
+  });
+
+  it('a pending charge matched to one typed by hand stays that one when it settles', () => {
+    const manual = { id: 'm1', type: 'expense', name: 'Coffee', amount: 12.5, date: '2026-11-20', category: 'Food', source: 'manual' };
+    let state = applyBankSync(baseState({ transactions: [manual] }), { itemId: 'item1', result: { added: [plaidTxn({ id: 'p1', pending: true })] } }, newId);
+    expect(state.transactions).toEqual([expect.objectContaining({ id: 'm1', bankTxnId: 'p1' })]);
+    state = applyBankSync(state, { itemId: 'item1', result: { removed: ['p1'], added: [plaidTxn({ id: 'posted1', pendingId: 'p1' })] } }, newId);
+    expect(state.transactions).toEqual([expect.objectContaining({ id: 'm1', name: 'Coffee', bankTxnId: 'posted1', source: 'manual' })]);
+  });
+
+  it('a one-off pending-only read adds only pending charges and keeps the cursor', () => {
+    const start = baseState({ bankLinks: [{ itemId: 'item1', institution: 'Chase', accounts: [], cursor: 'keep', lastSync: 5, status: 'ok' }] });
+    const next = applyBankSync(start, {
+      itemId: 'item1', at: 5,
+      result: { added: [plaidTxn({ id: 'old', name: 'Deleted long ago' }), plaidTxn({ id: 'p2', pending: true, name: 'Gas' })], nextCursor: undefined, pendingOnly: true, pendingAware: true },
+    }, newId);
+    expect(next.transactions.map((t) => t.name)).toEqual(['Gas']);
+    expect(next.bankLinks[0]).toMatchObject({ cursor: 'keep', pendingAware: true, lastSync: 5 });
+  });
+
+  it('remembers when balances were read live and when Plaid was asked to refresh', () => {
+    const next = applyBankSync(baseState(), { itemId: 'item1', result: { added: [], balancesAt: 7, refreshedAt: 8 } }, newId);
+    expect(next.bankLinks[0]).toMatchObject({ lastBalances: 7, lastRefresh: 8 });
   });
 });
