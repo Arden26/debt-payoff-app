@@ -43,7 +43,40 @@ export const MODELS = {
     outPerToken: 75147 / 1e6,
     maxTokens: 700,
   },
+  // Backups (Dec 19 2026): different models run on different machines at Cloudflare, so when the
+  // first one is busy ("3040: capacity") another usually isn't. Both are cheaper than Llama 3.3.
+  scout: {
+    id: '@cf/meta/llama-4-scout-17b-16e-instruct',
+    inPerToken: 24545 / 1e6,
+    outPerToken: 77273 / 1e6,
+    maxTokens: 1200,
+  },
+  // Mistral's model card documents guided_json (a JSON schema to follow) rather than response_format.
+  mistral: {
+    id: '@cf/mistralai/mistral-small-3.1-24b-instruct',
+    inPerToken: 31876 / 1e6,
+    outPerToken: 50488 / 1e6,
+    maxTokens: 1200,
+    format: 'guided_json',
+  },
 };
+
+/**
+ * Which Workers AI models each task tries, in order, when the one before is busy, errors or gives
+ * an unusable answer. Photos only go to models that read images (Mistral's image input isn't
+ * documented on Workers AI, so it isn't trusted with them).
+ */
+export const MODEL_CHAINS = {
+  chat: ['chat', 'scout', 'mistral'],
+  vision: ['vision'],
+  coach: ['coach', 'scout', 'mistral'],
+  categorize: ['categorize', 'scout'],
+};
+
+/** The model entries for a task, first choice first. */
+export function modelChain(task) {
+  return (MODEL_CHAINS[task] || []).map((key) => ({ key, ...MODELS[key] })).filter((m) => m.id);
+}
 
 /** Conservative token estimate: ~3 characters per token (real English text is ~4). */
 export const IMAGE_TOKENS = 1700; // a generous guess per attached photo
