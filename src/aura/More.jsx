@@ -4,7 +4,7 @@ import {
   Sun, List, PieChart, Flag, PiggyBank, CalendarClock, Banknote, RefreshCw, Scale, Divide, Settings2, CalendarCheck, ChevronRight, X,
 } from 'lucide-react';
 
-/** The pages, shared by the styles that bring their own frame (Tide, Envelope). */
+/** The pages, shared by the styles that bring their own frame (Pulse). */
 export const TABS = [
   { id: 'dashboard', label: 'Today', Icon: Sun },
   { id: 'transactions', label: 'Activity', Icon: List },

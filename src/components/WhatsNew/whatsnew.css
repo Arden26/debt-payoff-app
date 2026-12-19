@@ -38,7 +38,6 @@ html[data-theme='pulse'] .wn-root { font-family: var(--ps-font, inherit); }
 .wn-open .wn-sheet { transform: translateY(var(--wn-drag, 0px)); }
 .wn-out .wn-sheet { transform: translateY(calc(100% + 20px)); transition: transform .26s cubic-bezier(.4, 0, .9, .5); }
 
-html[data-theme='envelope'] .wn-sheet { box-shadow: 0 0 0 2px var(--ev-rail, #1d1e22); }
 
 .wn-grab-zone { flex: none; display: flex; justify-content: center; padding: 10px 0 6px; touch-action: none; cursor: grab; }
 .wn-grab { width: 40px; height: 5px; border-radius: 99px; background: color-mix(in srgb, var(--wn-fg) 22%, transparent); }
@@ -104,7 +103,6 @@ html.dark .wn-item-icon { background: color-mix(in srgb, var(--wn-c) 22%, transp
   background: var(--wn-accent); color: var(--wn-accent-fg);
   font: inherit; font-size: 17px; font-weight: 700; cursor: pointer;
 }
-html[data-theme='envelope'] .wn-continue { box-shadow: 0 0 0 2px var(--ev-rail, #1d1e22), 0 4px 0 var(--ev-rail, #1d1e22); }
 .wn-continue:active { transform: scale(.98); }
 @media (min-width: 700px) { .wn-foot { padding-bottom: 22px; } }
 

@@ -44,7 +44,7 @@ notify({ id?, title, text?, tone?: 'done' | 'info' | 'error', icon?, action?: { 
 - Default duration 5000 ms with an action, 4500 ms with a second line or the error tone, 2200 ms
   otherwise; `duration: 0` stays until dismissed.
 - Drawn at the bottom, just above the tab bar (measured from each style's `nav[aria-label="Pages"]`,
-  so it works in Aura, Tide, Envelope and Pulse), 24px from the bottom on a computer, centred past
+  so it works in Aura and Pulse), 24px from the bottom on a computer, centred past
   the sidebar. Never at the top. Solid card in the style's sheet colours (`--ad-*`), countdown
   ring around the icon, swipe down to dismiss (the timer pauses while a finger is on it).
 - A problem caused by one specific control may stay inline next to that control.

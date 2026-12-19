@@ -36,6 +36,15 @@ export const CHANGELOG = [
     ],
   },
   {
+    version: '1.12.1',
+    date: '2026-12-19',
+    title: 'Two styles, done really well',
+    items: [
+      { icon: 'palette', title: 'Aura and Pulse', text: 'We’re focusing on our two favourite styles, so every screen gets more polish, faster.' },
+      { icon: 'sparkles', title: 'Moved to Aura for you', text: 'Were you on Tide or Envelope? You’re now in Aura. Try Pulse anytime in Settings → Appearance.' },
+    ],
+  },
+  {
     version: '1.12.0',
     date: '2026-12-19',
     title: 'Updates, the smooth way',

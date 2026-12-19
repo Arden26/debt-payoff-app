@@ -8,7 +8,7 @@ import { useFreedom, usd, dayName, monthsText } from './useFreedom.js';
 
 /**
  * Money between now and payday: Safe to spend today, the cash-flow forecast and the starter
- * emergency fund. Built from the shared components so it takes on Aura, Tide and Envelope.
+ * emergency fund. Built from the shared components so it takes on Aura and Pulse.
  */
 
 const TONE = { ok: 'text-income', tight: 'text-attention', over: 'text-expense', none: 'text-muted-foreground' };

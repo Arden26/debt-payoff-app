@@ -3,7 +3,7 @@ import { THEMES, DEFAULT_THEME, layoutOf } from '../themes/themes.js';
 import { track } from '../lib/usage.js';
 
 /**
- * Appearance = a style (Aura, Tide or Envelope) + a mode (light, dark, or system).
+ * Appearance = a style (Aura or Pulse) + a mode (light, dark, or system).
  * Saved per device in localStorage; index.html applies them before first paint so there's
  * no flash. Everything is local CSS, so switching works offline.
  */
@@ -79,7 +79,7 @@ export function useTheme() {
   const toggle = useCallback(() => applyTheme({ mode: getSnapshot().resolved === 'dark' ? 'light' : 'dark' }), []);
   return {
     ...state,
-    /** The page layout of the current style: each style has its own (aura, tide, envelope, pulse). */
+    /** The page layout of the current style: each style has its own (aura, pulse). */
     layout: layoutOf(state.style),
     /** Changes whenever anything visual changes — use as an effect dependency for canvases. */
     theme: `${state.style}-${state.resolved}`,
