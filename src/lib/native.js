@@ -106,18 +106,40 @@ function watchKeyboard() {
   };
 
   if (vv) {
-    const update = () => {
-      const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+    // iOS 26 home-screen apps can keep reporting a shrunk viewport after the keyboard has gone,
+    // which looks exactly like a keyboard. So the viewport's size alone never means a keyboard:
+    // only a viewport that actually shrank after a field got focus does (keyboardUp), and it
+    // stays up until focus leaves the fields or the viewport grows back.
+    let keyboardUp = false;
+    let focusAt = 0;     // when a field got focus with no keyboard up
+    let shrankAt = 0;    // when the viewport last got noticeably shorter
+    let lastH = vv.height;
+
+    const close = () => {
+      keyboardUp = false;
+      setVars(0, 0, window.innerHeight);
+      root.classList.remove('kb-open');
+    };
+
+    const update = (e) => {
+      const h = vv.height;
+      if (e?.type === 'resize') {
+        if (h < lastH - 100) shrankAt = Date.now();
+        // The viewport grew back a lot: the keyboard went away, even if the field kept focus.
+        if (h > lastH + 100) keyboardUp = false;
+      }
+      lastH = h;
+      const kb = Math.max(0, Math.round(window.innerHeight - h - vv.offsetTop));
       const active = document.activeElement;
       const typing = isTextField(active);
-      if (kb <= 120 && typing && Date.now() < guessUntil) return; // still sliding up
-      if (!typing || kb <= 120 || !plausibleKb(kb)) {
-        // No field, no keyboard, or a size no keyboard has (iOS 26 can leave the viewport shrunk
-        // after the keyboard has gone): sheets get the whole screen back.
-        setVars(0, 0, window.innerHeight);
-        root.classList.remove('kb-open');
+      if (typing && !keyboardUp && shrankAt > focusAt && kb > 120 && plausibleKb(kb)) keyboardUp = true;
+      if (typing && !keyboardUp && Date.now() < guessUntil) return; // still sliding up
+      if (!typing || !keyboardUp || kb <= 120 || !plausibleKb(kb)) {
+        // No field, no keyboard that came up for it, or a size no keyboard has: sheets get the
+        // whole screen back.
+        close();
       } else {
-        setVars(kb, Math.round(vv.offsetTop), Math.round(vv.height));
+        setVars(kb, Math.round(vv.offsetTop), Math.round(h));
         root.classList.add('kb-open');
         if (opensKeyboard(active) && Math.abs(kb - kbHeight) > 2) {
           kbHeight = kb;
@@ -130,13 +152,17 @@ function watchKeyboard() {
     };
     vv.addEventListener('resize', update);
     vv.addEventListener('scroll', update);
+    document.addEventListener('focusin', (e) => {
+      if (isTextField(e.target) && !keyboardUp) focusAt = Date.now();
+    }, true);
     document.addEventListener('focusout', () => setTimeout(() => {
-      if (!isTextField(document.activeElement)) guessUntil = 0;
+      if (!isTextField(document.activeElement)) { guessUntil = 0; keyboardUp = false; }
       update();
     }, 50));
 
     // A tap on a field in a sheet: move the sheet up with the keyboard, like Messages, using the
-    // keyboard's height from last time (or a typical iPhone one). The real size corrects it.
+    // keyboard's height from last time (or a typical iPhone one). The real size corrects it, and
+    // if no keyboard comes (a field focused by code, a hardware keyboard) the sheet goes back.
     document.addEventListener('focusin', (e) => {
       const el = e.target;
       if (!isIOS() || !isTouch() || window.innerWidth > 700 || !opensKeyboard(el) || !inOverlay(el)) return;
@@ -145,7 +171,6 @@ function watchKeyboard() {
       guessUntil = Date.now() + 900;
       setVars(kb, 0, window.innerHeight - kb);
       root.classList.add('kb-open');
-      // No keyboard after all (a hardware keyboard, say): fall back to the real size.
       setTimeout(update, 950);
     });
   }
