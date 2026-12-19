@@ -25,13 +25,24 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
-    version: '1.13.0',
+    version: '1.14.0',
     date: '2026-12-19',
     title: 'Your month, in review',
     items: [
       { icon: 'bank', title: 'Balances vs your bank', text: 'Once a month your debts are checked against the bank, so your payoff date stays honest.' },
       { icon: 'calendar', title: 'Monthly recap', text: 'See what you paid off, the interest it cost, and where spending went over.' },
       { icon: 'chart', title: 'Next month’s plan', text: 'The recap shows how your debt-free date moved and where the extra money goes next.' },
+    ],
+  },
+  {
+    version: '1.13.0',
+    date: '2026-12-19',
+    title: 'Smoother, clearer, sturdier',
+    items: [
+      { icon: 'shield', title: 'Problems report themselves', text: 'If a screen ever hits a problem, a short report is sent so it gets fixed fast.' },
+      { icon: 'wallet', title: 'Clearer daily number', text: 'Today now reads "$25 a day until payday", so you know exactly what the number means.' },
+      { icon: 'phone', title: 'Nothing hides under tabs', text: 'The page fades out gently behind the tab bar on your phone, so nothing looks cut off.' },
+      { icon: 'zap', title: 'Tidy Split buttons', text: 'The Split buttons now sit neatly on one line, even on small phones.' },
     ],
   },
   {

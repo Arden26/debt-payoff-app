@@ -431,7 +431,7 @@ function shortfallOptions({ state, bills, parts, fund, pay, applied, planned }) 
  * With only one of them known, that one is used.
  *
  * It never says $0: below your essentials floor (essentialsFloor) it shows the floor instead,
- * labelled "For essentials today", and when what you have can't cover the floor and the bills,
+ * labelled "Essentials only today", and when what you have can't cover the floor and the bills,
  * `short` lists trades that would (pay minimums only, skip savings, pause a subscription, move a
  * bill to payday) and the order to pay bills in. Nothing changes until you say yes to a trade
  * (settings.shortPlan, this pay period only).
@@ -579,7 +579,7 @@ export function safeToSpend(state, { today = new Date(), income, payday, onHand,
     onHand: cash,
     floor,
     essentialsOnly,
-    label: essentialsOnly ? 'For essentials today' : 'Safe to spend today',
+    label: essentialsOnly ? 'Essentials only today' : 'Safe to spend today',
     short,
     chosen,
     period,

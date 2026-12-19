@@ -7,6 +7,7 @@ import './index.css';
 import './styles/native.css';
 import './styles/ux.css';
 import { installNative } from './lib/native.js';
+import { installCrashReports } from './lib/crashReport.js';
 import { restoreRoute, startUpdateWatcher } from './lib/updates.js';
 
 // Back where you were after an update reload, then (production only) watch for new builds:
@@ -20,9 +21,12 @@ applyTheme();
 // Behave like an iPhone app: no zooming, keyboard-aware sheets, haptic taps (lib/native.js).
 installNative();
 
+// Crashes report themselves to the owner's feedback inbox (lib/crashReport.js).
+installCrashReports();
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <PageBoundary>
+    <PageBoundary root>
       <App />
     </PageBoundary>
   </React.StrictMode>
