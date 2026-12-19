@@ -12,6 +12,7 @@ import { findCategoryFixes } from '../utils/categorySuggest.js';
 import { buildFreedom } from '../utils/freedom.js';
 import { findMissedBills } from '../utils/missedBills.js';
 import { recurringChecks } from '../utils/recurringLink.js';
+import { upcomingPaydays, expectedToCheck } from '../utils/comingIn.js';
 
 /**
  * One set of numbers for the Aura pages. Everything here comes from the same helpers the
@@ -300,6 +301,18 @@ export function useAuraModel() {
         detail: `Main income is set to ${modeCheck.mode === 'cash' ? 'Cash' : 'Bank'}, so ${money(modeCheck.leftOut)} that came in ${modeCheck.mode === 'cash' ? 'to your bank' : 'as cash'} lately is left out. Switch to Both?`,
         tag: 'Check', tone: 'warn', go: 'settings',
       }] : []),
+      // Paydays set to "Remind me" that came, and expected money that's due or looks like it
+      // arrived (utils/comingIn.js).
+      ...upcomingPaydays(state, { today: todayIso, within: 0 }).filter((p) => p.waiting).map((p) => ({
+        key: `payday-${p.id}`, icon: '💵', title: p.days === 0 ? `Payday: ${p.name}` : `${p.name} came?`,
+        detail: p.days === 0 ? 'Got it? Log what you got.' : `Payday was ${shortDay(p.date)}. Log what you got.`,
+        tag: 'Log it', tone: 'warn', go: 'income',
+      })),
+      ...expectedToCheck(state, { today: todayIso }).slice(0, 2).map(({ e, match }) => ({
+        key: `expected-${e.id}`, icon: '💸', title: match ? `${e.name} came in?` : `Did ${e.name} come in?`,
+        detail: match ? `${money(match.amount)} on ${shortDay(match.date)} looks like it.` : `Expected ${shortDay(e.date)}.`,
+        tag: 'Check', tone: 'warn', go: 'income',
+      })),
       ...((state.bankInbox?.length || 0) > 0 ? [{
         key: 'bank', title: 'Bank deposits to check', detail: `${state.bankInbox.length} waiting: income or not?`, tag: 'Review', tone: 'warn', go: 'transactions',
       }] : []),

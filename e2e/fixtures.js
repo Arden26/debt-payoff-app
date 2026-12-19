@@ -10,7 +10,7 @@ import { CHANGELOG } from '../src/data/changelog.js';
 
 export const NOW = new Date('2026-12-07T12:00:00-08:00');
 export const STYLES = ['aura', 'tide', 'envelope', 'pulse'];
-export const ROUTES = ['', 'transactions', 'budget', 'savings', 'planned', 'subscriptions', 'debt', 'plan', 'split', 'checkin', 'settings'];
+export const ROUTES = ['', 'transactions', 'budget', 'savings', 'income', 'planned', 'subscriptions', 'debt', 'plan', 'split', 'checkin', 'settings'];
 
 const day = (offset) => {
   const d = new Date(NOW);
@@ -121,6 +121,11 @@ export const SCENARIOS = {
       ...PLANNED(),
       { id: 'pl-long', name: 'Replace the whole kitchen countertop and backsplash before the holidays', low: 2400, high: 5200, urgency: 'later', how: 'save', saved: 0, category: 'Housing' },
       { id: 'pl-done', name: 'Glasses', low: 180, urgency: 'soon', how: 'cash', saved: 0, doneAt: day(-20), paid: 210, category: 'Healthcare' },
+    ],
+    expectedIncome: [
+      { id: 'ex-1', name: 'Tax refund', amount: 1400, date: '', createdAt: day(-10) },
+      { id: 'ex-2', name: 'Security deposit back from the old apartment landlord', amount: 650, date: day(12), createdAt: day(-30) },
+      { id: 'ex-3', name: 'Bonus', amount: 500, date: day(-40), createdAt: day(-60), receivedAt: day(-5), received: 480, txnId: 'none' },
     ],
     settings: baseSettings({ onHand: { amount: 900, at: day(-3) } }),
   }),

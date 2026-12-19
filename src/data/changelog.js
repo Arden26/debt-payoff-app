@@ -7,6 +7,17 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-19-coming-in',
+    date: '2026-12-19',
+    title: 'Paydays your way, and money you’re expecting',
+    items: [
+      'New page under More: Money coming in. Your paydays and money you’re expecting, in one place.',
+      'For each payday, choose what happens: Log it for me (added as income on payday), Remind me (Today asks you to log what you got), or Just show it (the date and a rough amount, for planning, and you log the money when you have it).',
+      'Pay that changes each time is fine: tick “The amount changes each time” and the app uses about what you usually get, from the pay you log.',
+      'Add money you know is coming that isn’t a paycheck, like a tax refund or money a friend owes you, with a date or without one. It isn’t counted until it comes in, but you see what it would change and where it would help most. When a deposit looks like it, the app asks.',
+    ],
+  },
+  {
     id: '2026-12-19-day-popup',
     date: '2026-12-19',
     title: 'Tap a day on the month calendar',
