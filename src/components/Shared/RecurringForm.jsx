@@ -98,7 +98,7 @@ export function RecurringForm({ initialValues, onSave, onCancel }) {
       <div className="grid grid-cols-2 gap-3">
         <div className="col-span-2">
           <label className="label" htmlFor="rec-name">Name</label>
-          <input id="rec-name" className={`input ${errors.name ? 'border-red-400' : ''}`} placeholder="Netflix, Rent, Salary…" value={values.name} onChange={set('name')} autoFocus />
+          <input id="rec-name" className={`input ${errors.name ? 'border-red-400' : ''}`} placeholder="Netflix, Rent, Salary…" value={values.name} onChange={set('name')} autoFocus={!initialValues?.id} />
           {errors.name && <p className="text-xs text-red-500 mt-0.5">{errors.name}</p>}
         </div>
 

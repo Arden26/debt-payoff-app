@@ -166,3 +166,32 @@ test('a viewport left shrunk after the keyboard closes gives the sheet its full 
   await expect(page.locator('html')).not.toHaveClass(/kb-open/);
   await expect(sheet.getByRole('heading', { name: 'Edit Debt' })).toBeInViewport();
 });
+
+test('a viewport still shrunk from an earlier keyboard is not taken for a keyboard', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone keyboards only');
+  // iOS 26: the keyboard closed a while ago but the viewport still reports it (Edit Recurring
+  // showed only its top third, ending at Category).
+  await page.addInitScript(() => localStorage.setItem('fos.kbHeight', '336'));
+  const sheet = await openEditDebt(page);
+  const vh = await page.evaluate(() => window.innerHeight);
+  const before = await sheetHeight(sheet);
+  await fakeViewport(page, vh - 336);
+  // A field gets focus but no keyboard comes up (the viewport never changes after it).
+  await sheet.getByLabel('Balance ($)').focus();
+  await page.waitForTimeout(1100);
+  await expect(page.locator('html')).not.toHaveClass(/kb-open/);
+  await expect.poll(() => sheetHeight(sheet)).toBeGreaterThanOrEqual(before - 1);
+  await expect(sheet.getByRole('heading', { name: 'Edit Debt' })).toBeInViewport();
+});
+
+test('the sheet comes back down when the keyboard goes but the field keeps focus', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone keyboards only');
+  const sheet = await openEditDebt(page);
+  const vh = await page.evaluate(() => window.innerHeight);
+  await sheet.getByLabel('Balance ($)').focus();
+  await fakeViewport(page, vh - 336);
+  await expect(page.locator('html')).toHaveClass(/kb-open/);
+  await fakeViewport(page, vh);
+  await expect(page.locator('html')).not.toHaveClass(/kb-open/);
+  await expect(sheet.getByRole('heading', { name: 'Edit Debt' })).toBeInViewport();
+});
