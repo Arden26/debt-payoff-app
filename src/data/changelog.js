@@ -25,6 +25,16 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.16.0',
+    date: '2026-12-19',
+    title: 'Banks that stay current',
+    items: [
+      { icon: 'bank', title: 'New charges right away', text: 'Purchases show up as pending the moment your bank has them, then settle by themselves.' },
+      { icon: 'wallet', title: 'Live balances', text: 'Bank balances refresh straight from your bank every couple of hours, no reconnecting needed.' },
+      { icon: 'refresh', title: 'Sync now checks the bank', text: 'Tapping Sync now asks your bank for anything new instead of waiting for the daily update.' },
+    ],
+  },
+  {
     version: '1.15.0',
     date: '2026-12-19',
     title: 'Reminders that find you',

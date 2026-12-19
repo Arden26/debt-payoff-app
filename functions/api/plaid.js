@@ -5,7 +5,7 @@
  *   config      {}                         → { cap, used, remaining }  (bank links left on the plan)
  *   link_token  { itemId? }                 → { linkToken }   (itemId = reconnect that bank)
  *   exchange    { publicToken, institution } → { itemId, institution }
- *   sync        { itemId, cursor, liabilities? } → { added, modified, removed, accounts, nextCursor, hasMore, liabilities? }
+ *   sync        { itemId, cursor, liabilities?, balances?, refresh? } → { added, modified, removed, accounts, nextCursor, hasMore, liabilities? }
  *   remove      { itemId }                   → { ok }
  *
  * Only accounts allowed by plaidAllowed() (the admin, plus PLAID_ALLOWED_EMAILS) can connect or
@@ -18,7 +18,7 @@
 import {
   plaidConfigured, plaidEnv, plaidAllowed, plaidCall, PlaidError, RELINK_CODES, MAX_ITEMS_PER_SCOPE,
   encryptToken, decryptToken, plaidScope, ensureSchema, countItems, saveItem, getItem, deleteItem,
-  syncTransactions, pickLiabilities, pickHealth,
+  syncTransactions, pickLiabilities, pickHealth, pickAccount,
 } from '../../server/plaid.js';
 import { limitStatus, countNew } from '../../server/bankLimits.js';
 
@@ -152,6 +152,30 @@ export async function onRequestPost({ request, env, data: ctx }) {
           result.liabilities = null;
         }
       }
+      // Live balances straight from the bank (Plaid's sync only has them as of its last
+      // daily update), so the numbers on screen are today's.
+      if (body.balances) {
+        try {
+          const res = await plaidCall(env, '/accounts/balance/get', { access_token: accessToken });
+          const live = new Map((res.accounts || []).map((a) => [a.account_id, pickAccount(a)]));
+          if (!result.accounts?.length) result.accounts = [...live.values()];
+          else result.accounts = result.accounts.map((a) => (live.has(a.id) ? { ...a, ...pickBalances(live.get(a.id)) } : a));
+          result.balancesAt = Date.now();
+        } catch (err) {
+          if (err instanceof PlaidError && RELINK_CODES.has(err.code)) throw err;
+        }
+      }
+      // Ask Plaid to check the bank for new transactions now instead of waiting for its next
+      // daily update. They arrive on a later sync. Not every plan or bank allows it: ignore that.
+      if (body.refresh) {
+        try {
+          await plaidCall(env, '/transactions/refresh', { access_token: accessToken });
+          result.refreshedAt = Date.now();
+        } catch (err) {
+          if (err instanceof PlaidError && RELINK_CODES.has(err.code)) throw err;
+          result.refreshError = err instanceof PlaidError ? err.code : 'error';
+        }
+      }
       // Plaid keeps answering sync with old data when it can't reach the bank: say so.
       try {
         result.health = pickHealth(await plaidCall(env, '/item/get', { access_token: accessToken }));
@@ -182,6 +206,8 @@ export async function onRequestPost({ request, env, data: ctx }) {
     return plaidFailure(err);
   }
 }
+
+const pickBalances = (a) => ({ balance: a.balance, available: a.available, limit: a.limit });
 
 async function countEnvItems(db, envName) {
   const row = await db.prepare('SELECT COUNT(*) AS n FROM plaid_items WHERE env = ?1').bind(envName).first();
