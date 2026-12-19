@@ -195,3 +195,31 @@ test('the sheet comes back down when the keyboard goes but the field keeps focus
   await expect(page.locator('html')).not.toHaveClass(/kb-open/);
   await expect(sheet.getByRole('heading', { name: 'Edit Debt' })).toBeInViewport();
 });
+
+// Arden's laptop showed the Add sheet as an empty strip across Today. A computer has no on-screen
+// keyboard, so a viewport that changes size (a browser panel, a resized window) while a field has
+// focus must not count as one, and the sheet is always as tall as its own content there.
+for (const style of STYLES) {
+  test(`${style}: on a computer the Add sheet is never squeezed into a strip`, async ({ page, isMobile, errors }) => {
+    test.skip(isMobile, 'desktop only');
+    await openApp(page, { style });
+    await page.getByRole('button', { name: /^Add/ }).filter({ visible: true }).first().click();
+    const sheet = page.getByRole('dialog', { name: 'Add a transaction' });
+    await expect(sheet).toBeVisible();
+    await sheet.getByLabel('Description').focus();
+    await page.evaluate(() => {
+      const vv = window.visualViewport;
+      const h = Math.round(window.innerHeight * 0.6); // looks just like a keyboard
+      Object.defineProperty(vv, 'height', { get: () => h, configurable: true });
+      vv.dispatchEvent(new Event('resize'));
+    });
+    await page.waitForTimeout(400);
+    await expect(page.locator('html')).not.toHaveClass(/kb-open/);
+    const { height, content } = await sheet.evaluate((el) => ({ height: el.offsetHeight, content: el.scrollHeight }));
+    expect(height).toBeGreaterThan(400);
+    expect(height).toBeGreaterThanOrEqual(content);
+    await expect(sheet.getByRole('tab', { name: 'Money out' })).toBeInViewport();
+    await expect(sheet.locator('.ad-save')).toBeInViewport();
+    expect(errors).toEqual([]);
+  });
+}

@@ -141,6 +141,9 @@ html.page-locked, html.page-locked body { overscroll-behavior: none; }
 /* ── Shared bottom sheet (Shared/Modal) ───────────────────────────────────────────────────── */
 .sheet-panel { max-height: max(calc(92dvh - var(--kb, 0px)), 40dvh); }
 html.kb-open .sheet-panel { max-height: calc(max(var(--vvh, 100dvh), 40dvh) - 12px); }
+/* On a computer (no on-screen keyboard, no sliding toolbars) size sheets by the window itself:
+   some desktop browsers report a tiny 100dvh, which squeezed sheets into an empty strip. */
+@media (pointer: fine) { .sheet-panel { max-height: calc(100vh - 32px); } }
 .sheet-grab { display: none; }
 @media (max-width: 639px) {
   .sheet-panel {

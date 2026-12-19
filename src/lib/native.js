@@ -122,6 +122,9 @@ function watchKeyboard() {
     };
 
     const update = (e) => {
+      // A mouse-and-trackpad computer has no on-screen keyboard. Its viewport changes (a window
+      // resized, a browser panel opening) must never squeeze a sheet as if one came up.
+      if (!isTouch()) { if (keyboardUp || root.classList.contains('kb-open')) close(); return; }
       const h = vv.height;
       if (e?.type === 'resize') {
         if (h < lastH - 100) shrankAt = Date.now();
