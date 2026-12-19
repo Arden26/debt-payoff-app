@@ -7,6 +7,14 @@
  */
 export const CHANGELOG = [
   {
+    id: '2026-12-19-day-popup',
+    date: '2026-12-19',
+    title: 'Tap a day on the month calendar',
+    items: [
+      'On Today, tap any day or yellow dot on the month calendar to see what’s due that day and what went out, in a small card right above it. Slide your finger across to move day by day.',
+    ],
+  },
+  {
     id: '2026-12-18-bill-many-debts',
     date: '2026-12-18',
     title: 'One bill can pay several debts, and bank payments get checked',
