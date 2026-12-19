@@ -25,13 +25,24 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
-    version: '1.13.0',
+    version: '1.14.0',
     date: '2026-12-19',
     title: 'A steadier, handier assistant',
     items: [
       { icon: 'zap', title: 'Answers when it’s busy', text: 'If the AI is busy, the assistant quietly asks another one, so you get an answer instead of an error.' },
       { icon: 'sparkles', title: 'Change or remove things', text: 'Ask the assistant to change a bill or fix or remove a spending entry. Nothing changes until you tap.' },
       { icon: 'refresh', title: 'Try again', text: 'If an answer still doesn’t come, one tap asks your question again.' },
+    ],
+  },
+  {
+    version: '1.13.0',
+    date: '2026-12-19',
+    title: 'Smoother, clearer, sturdier',
+    items: [
+      { icon: 'shield', title: 'Problems report themselves', text: 'If a screen ever hits a problem, a short report is sent so it gets fixed fast.' },
+      { icon: 'wallet', title: 'Clearer daily number', text: 'Today now reads "$25 a day until payday", so you know exactly what the number means.' },
+      { icon: 'phone', title: 'Nothing hides under tabs', text: 'The page fades out gently behind the tab bar on your phone, so nothing looks cut off.' },
+      { icon: 'zap', title: 'Tidy Split buttons', text: 'The Split buttons now sit neatly on one line, even on small phones.' },
     ],
   },
   {
