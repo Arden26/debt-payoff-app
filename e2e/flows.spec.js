@@ -167,7 +167,7 @@ test('Plan: update what you have now, and the page keeps working', async ({ page
   await input.press('Enter');
   await waitForSave(saves, (s) => Number(s.settings.onHand?.amount) === 725);
   await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
-  await expect(page.getByText(/For essentials today|Safe to spend/).first()).toBeVisible();
+  await expect(page.getByText(/Essentials only today|Safe to spend/).first()).toBeVisible();
   expect(errors).toEqual([]);
 });
 

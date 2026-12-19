@@ -166,7 +166,7 @@ describe('safeToSpend', () => {
     // Never $0: the essentials floor, labelled as such, with the real number kept in raw.
     expect(s.perDay).toBe(15);
     expect(s.essentialsOnly).toBe(true);
-    expect(s.label).toBe('For essentials today');
+    expect(s.label).toBe('Essentials only today');
     expect(s.raw).toBeLessThan(0);
     // Rent first, and it's the one that can't be covered.
     expect(s.short.order[0].name).toBe('Rent');

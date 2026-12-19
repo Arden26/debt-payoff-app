@@ -108,6 +108,7 @@ html[data-theme='aura'] .au .ad-amount { letter-spacing: -0.05em; }
   -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
   box-shadow: 0 0 0 1px var(--au-faint) inset, 0 16px 40px -14px rgb(0 0 0 / .55);
 }
+@media (max-width: 1039px) { .au-tabs, .au-add { background: color-mix(in srgb, var(--st-bg) 86%, transparent); } }
 html[data-theme='aura']:not(.dark) :is(.au-tabs, .au-add) { box-shadow: 0 0 0 1px var(--au-faint) inset, 0 14px 34px -14px rgb(60 40 160 / .35); }
 .au-tabs { position: relative; display: flex; flex: 1; max-width: 340px; min-width: 0; height: 58px; padding: 5px; border-radius: 999px; }
 .au-tabs-ink { position: absolute; top: 5px; bottom: 5px; left: 0; border-radius: 999px; background: var(--au-faint); transition: transform .5s cubic-bezier(.3, 1.3, .4, 1), width .5s cubic-bezier(.3, 1.3, .4, 1), opacity .3s; }
