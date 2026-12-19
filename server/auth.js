@@ -148,11 +148,11 @@ export async function ensureAuthSchema(db) {
 const windowOf = (now) => Math.floor(now / ATTEMPT_WINDOW_MS);
 
 /** True if any of the keys (email, IP) already used up its failed attempts in this window. */
-export async function isLockedOut(db, keys, now = Date.now()) {
+export async function isLockedOut(db, keys, now = Date.now(), max = MAX_FAILED_ATTEMPTS) {
   const win = windowOf(now);
   for (const key of keys) {
     const row = await db.prepare('SELECT count FROM auth_attempts WHERE key = ?1 AND win = ?2').bind(key, win).first();
-    if ((row?.count ?? 0) >= MAX_FAILED_ATTEMPTS) return true;
+    if ((row?.count ?? 0) >= max) return true;
   }
   return false;
 }

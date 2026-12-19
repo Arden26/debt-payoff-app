@@ -25,13 +25,32 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
-    version: '1.16.0',
+    version: '1.18.0',
     date: '2026-12-19',
     title: 'A steadier, handier assistant',
     items: [
       { icon: 'zap', title: 'Answers when it’s busy', text: 'If the AI is busy, the assistant quietly asks another one, so you get an answer instead of an error.' },
       { icon: 'sparkles', title: 'Change or remove things', text: 'Ask the assistant to change a bill or fix or remove a spending entry. Nothing changes until you tap.' },
       { icon: 'refresh', title: 'Try again', text: 'If an answer still doesn’t come, one tap asks your question again.' },
+    ],
+  },
+  {
+    version: '1.17.0',
+    date: '2026-12-19',
+    title: 'Banks that stay current',
+    items: [
+      { icon: 'bank', title: 'New charges right away', text: 'Purchases show up as pending the moment your bank has them, then settle by themselves.' },
+      { icon: 'wallet', title: 'Live balances', text: 'Bank balances refresh straight from your bank every couple of hours, no reconnecting needed.' },
+      { icon: 'refresh', title: 'Sync now checks the bank', text: 'Tapping Sync now asks your bank for anything new instead of waiting for the daily update.' },
+    ],
+  },
+  {
+    version: '1.16.0',
+    date: '2026-12-19',
+    title: 'Back in, even if you forget',
+    items: [
+      { icon: 'shield', title: 'Forgot password', text: 'Locked out? Tap Forgot password on the sign-in screen to get a link and pick a new one.' },
+      { icon: 'heart', title: 'Signed out everywhere else', text: 'A new password signs out every other device, so only you stay in.' },
     ],
   },
   {

@@ -45,7 +45,7 @@ const OWN_TRANSFERS = new Set(['TRANSFER_IN_ACCOUNT_TRANSFER', 'TRANSFER_OUT_ACC
  * paying the card off from checking is a transfer, not more spending.
  */
 export function toAppTransaction(t, ctx = {}) {
-  if (!t || t.pending || typeof t.amount !== 'number' || !t.date) return null;
+  if (!t || typeof t.amount !== 'number' || !t.date) return null;
   if (OWN_TRANSFERS.has(t.detailed)) return null;
 
   // Loan accounts only show interest accruing and payments arriving. Interest is already in the
@@ -79,6 +79,9 @@ export function toAppTransaction(t, ctx = {}) {
     source: 'bank',
     bankTxnId: t.id,
     accountId: t.accountId,
+    // Charges the bank hasn't settled yet count right away (so today's spending is current);
+    // when one settles it's replaced in place by the posted one, keeping any edits.
+    ...(t.pending ? { pending: true } : {}),
     ...withBank(t),
   };
 }
@@ -162,6 +165,10 @@ export function applyBankSync(state, { itemId, result, at = Date.now() }, newId)
 
   // Removed (e.g. a pending charge that settled under a new id, or a reversal)
   const removed = new Set(result.removed || []);
+  // What each removed id was, so a pending charge that settled keeps its place, id and edits.
+  const settledFrom = new Map();
+  for (const t of transactions) if (t.bankTxnId && removed.has(t.bankTxnId)) settledFrom.set(t.bankTxnId, { was: t, inInbox: false });
+  for (const t of inbox) if (t.bankTxnId && removed.has(t.bankTxnId)) settledFrom.set(t.bankTxnId, { was: t, inInbox: true });
   if (removed.size) {
     transactions = transactions
       .filter((t) => !(t.source === 'bank' && removed.has(t.bankTxnId)))
@@ -196,11 +203,35 @@ export function applyBankSync(state, { itemId, result, at = Date.now() }, newId)
   ]);
   const fresh = [];
   const taken = new Set();
-  for (const raw of result.added || []) {
+  const addedRaw = result.pendingOnly ? (result.added || []).filter((r) => r.pending) : (result.added || []);
+  for (const raw of addedRaw) {
     if (known.has(raw.id)) continue;
     known.add(raw.id);
     const txn = toAppTransaction(raw, ctx);
     if (!txn) continue;
+    // A pending charge just settled: same transaction, now with the final amount and date.
+    const prior = raw.pendingId && settledFrom.get(raw.pendingId);
+    if (prior) {
+      const { was, inInbox } = prior;
+      settledFrom.delete(raw.pendingId);
+      const { pending: _p, ...rest } = was;
+      const settled = {
+        ...rest,
+        amount: txn.amount,
+        date: txn.date,
+        bankTxnId: txn.bankTxnId,
+        accountId: txn.accountId,
+        ...withBank(raw),
+        // Keep a category the person chose; otherwise take the bank's settled one.
+        ...(was.categoryEdited || was.categoryConfirmed || was.source !== 'bank' ? {} : { category: txn.category, type: txn.type }),
+      };
+      if (inInbox) inbox = [settled, ...inbox];
+      else {
+        transactions = transactions.filter((t) => t.id !== was.id);
+        fresh.push(settled);
+      }
+      continue;
+    }
     // The same payment already brought in by the other bank service (Plaid ⇄ SimpleFIN).
     if (findOtherServiceMatch(transactions, txn, taken)) continue;
     const match = findManualMatch(transactions, txn, taken);
@@ -243,6 +274,9 @@ export function applyBankSync(state, { itemId, result, at = Date.now() }, newId)
     lastLiabilities: result.liabilities !== undefined ? at : l.lastLiabilities,
     liabilities: result.liabilities ? { ...(l.liabilities || {}), ...result.liabilities } : l.liabilities,
     health: result.health !== undefined ? result.health : l.health,
+    ...(result.pendingAware ? { pendingAware: true } : {}),
+    ...(result.balancesAt ? { lastBalances: result.balancesAt } : {}),
+    ...(result.refreshedAt ? { lastRefresh: result.refreshedAt } : {}),
     ...linkStatusFromResult(result, l),
   }));
 

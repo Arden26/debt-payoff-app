@@ -94,8 +94,11 @@ export function BankConnections() {
 
             {link.status !== 'relink' && link.status !== 'stale' && (
               <div className="flex items-center justify-between gap-3">
-                <p className="text-xs text-muted-foreground">Numbers look old after syncing? Log in to the bank again.</p>
-                <button onClick={() => reconnect(link.itemId)} disabled={busy[link.itemId]} className="btn-secondary !py-1 !px-3 text-xs shrink-0">
+                <p className="text-xs text-muted-foreground">
+                  {link.health?.lastUpdate ? `Bank checked ${ago(link.health.lastUpdate).replace('synced ', '')}. ` : ''}
+                  Stays up to date on its own; new charges show right away as pending.
+                </p>
+                <button onClick={() => reconnect(link.itemId)} disabled={busy[link.itemId]} className="text-xs font-semibold text-muted-foreground hover:text-foreground shrink-0">
                   Reconnect
                 </button>
               </div>
