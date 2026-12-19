@@ -11,7 +11,7 @@
  *   - savings goals with a deadline
  */
 import { billDebtIds } from './billDebts.js';
-import { daysUntil, todayISO } from './formatters.js';
+import { toISODate, todayISO } from './formatters.js';
 import { debtSchedule } from './debtSchedule.js';
 import { hasPromo } from './debtCalc.js';
 
@@ -52,8 +52,12 @@ export function nextDueDateForDay(dueDay) {
  * Each item: { id, kind: 'bill'|'subscription'|'debt'|'savings'|'promo', name,
  *              amount (nullable), dueDate, days }
  */
-export function getUpcomingReminders(state, { withinDays = 14 } = {}) {
+export function getUpcomingReminders(state, { withinDays = 14, today = new Date() } = {}) {
   const items = [];
+  // `today` is a Date whose local date is the person's day. The reminder server passes one built
+  // from the person's time zone (src/utils/pushReminders.js); the app uses the device clock.
+  const todayStr = toISODate(today);
+  const daysUntil = (iso) => Math.round((new Date(`${iso}T00:00:00`) - new Date(`${todayStr}T00:00:00`)) / 86400000);
 
   // Recurring bills & subscriptions (income excluded — nothing to remind about)
   (state.recurringItems || [])
@@ -79,7 +83,7 @@ export function getUpcomingReminders(state, { withinDays = 14 } = {}) {
   (state.debts || [])
     .filter((d) => parseFloat(d.balance) > 0 && !billedDebts.has(d.id))
     .forEach((d) => {
-      const s = debtSchedule(d, state);
+      const s = debtSchedule(d, state, today);
       if (!s) return;
       const dueDate = s.late ? s.dueDate : s.next;
       const days = daysUntil(dueDate);

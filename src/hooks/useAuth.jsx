@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { disablePush } from '../lib/push.js';
 
 /**
  * Sign-in state. The session itself is an HttpOnly cookie the page can't read; this only keeps
@@ -16,6 +17,8 @@ export const LS_CLEAR_ON_SIGNOUT = [
   'financeos_plaid_pending',
   'financeos_split_amount',
   'financeos_notified_reminders',
+  'financeos_push_endpoint', // this device's reminder address (src/lib/push.js)
+  'financeos_push_refreshed',
   LS_ACCOUNT,
 ];
 /** Fired on sign-out so in-memory things (the assistant chat) forget too. */
@@ -59,6 +62,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const signedOut = useCallback(() => {
+    // Signed out elsewhere or expired: drop this device's push address so no reminders follow.
+    disablePush({ server: false }).catch(() => {});
     try { LS_CLEAR_ON_SIGNOUT.forEach((k) => localStorage.removeItem(k)); } catch { /* ignore */ }
     try { window.dispatchEvent(new Event(SIGNED_OUT_EVENT)); } catch { /* ignore */ }
     setAccount(null);
@@ -173,6 +178,8 @@ export function AuthProvider({ children }) {
   }, [accountAction, signedOut]);
 
   const logout = useCallback(async () => {
+    // Stop this account's reminders on this device while the server still knows who we are.
+    await Promise.race([disablePush().catch(() => {}), new Promise((r) => { setTimeout(r, 2500); })]);
     try { await fetch('/api/auth/logout', { method: 'POST' }); } catch { /* signed out locally anyway */ }
     signedOut();
   }, [signedOut]);

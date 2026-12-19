@@ -1,0 +1,23 @@
+# The clock for reminders that arrive when FinanceOS is closed. See index.js and docs/REMINDERS.md.
+name = "financeos-reminders"
+main = "index.js"
+compatibility_date = "2026-06-11"
+workers_dev = false
+
+[vars]
+APP_URL = "https://debt-payoff-app.pages.dev"
+
+# The clock: a Durable Object alarm every 30 minutes (the free plan has no cron triggers left).
+[[durable_objects.bindings]]
+name = "CLOCK"
+class_name = "Clock"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Clock"]
+
+[observability]
+enabled = true
+
+# Secret (wrangler secret put REMINDERS_CRON_SECRET), never in this file: the same value as the
+# Pages project's REMINDERS_CRON_SECRET.
