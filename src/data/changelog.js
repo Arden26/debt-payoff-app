@@ -25,13 +25,23 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
-    version: '1.15.0',
+    version: '1.16.0',
     date: '2026-12-19',
     title: 'A steadier, handier assistant',
     items: [
       { icon: 'zap', title: 'Answers when it’s busy', text: 'If the AI is busy, the assistant quietly asks another one, so you get an answer instead of an error.' },
       { icon: 'sparkles', title: 'Change or remove things', text: 'Ask the assistant to change a bill or fix or remove a spending entry. Nothing changes until you tap.' },
       { icon: 'refresh', title: 'Try again', text: 'If an answer still doesn’t come, one tap asks your question again.' },
+    ],
+  },
+  {
+    version: '1.15.0',
+    date: '2026-12-19',
+    title: 'Reminders that find you',
+    items: [
+      { icon: 'bell', title: 'Reminders when it’s closed', text: 'Bills, debt payments and paydays now pop up on your phone even when FinanceOS isn’t open.' },
+      { icon: 'calendar', title: 'Pick your time', text: 'Choose when reminders arrive in Settings, and get one more nudge on the day something is due.' },
+      { icon: 'phone', title: 'Tap to jump right in', text: 'Tapping a reminder opens the right page, so paying or logging takes seconds.' },
     ],
   },
   {

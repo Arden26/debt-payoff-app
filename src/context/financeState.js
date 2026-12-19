@@ -40,6 +40,7 @@ export const INITIAL_STATE = {
     currency: 'USD',
     notificationsEnabled: false,
     reminderDaysBefore: 3,
+    reminderHour: 9,      // reminders that arrive when the app is closed start at this hour of your day (utils/pushReminders.js)
     aiEnabled: false,     // AI features are opt-in (summaries are sent to Cloudflare Workers AI)
     incomeMode: 'mixed',  // main income: 'cash' | 'bank' | 'mixed' (see utils/incomeSource.js)
   },

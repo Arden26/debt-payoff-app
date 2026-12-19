@@ -79,3 +79,61 @@ self.addEventListener('fetch', (event) => {
   }
   event.respondWith(cacheFirst(request));
 });
+
+// ── Reminders when the app is closed (Web Push, see docs/REMINDERS.md) ─────────
+// The server sends { title, body, tag, url }, encrypted for this device.
+
+self.addEventListener('push', (event) => {
+  let msg = {};
+  try { msg = event.data ? event.data.json() : {}; } catch { msg = { body: event.data?.text() }; }
+  const title = msg.title || 'FinanceOS';
+  // iPhone requires every push to show a notification, so there's always one.
+  event.waitUntil(self.registration.showNotification(title, {
+    body: msg.body || '',
+    tag: msg.tag || undefined,
+    icon: toUrl('icon-192.png'),
+    badge: toUrl('icon-192.png'),
+    data: { url: typeof msg.url === 'string' && msg.url.startsWith('/') ? msg.url : '/' },
+  }));
+});
+
+// Tapping a reminder opens the app on the right page (or brings an open one forward).
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = toUrl(event.notification.data?.url || '/');
+  event.waitUntil((async () => {
+    const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const app = open.find((c) => new URL(c.url).origin === self.location.origin);
+    if (app) {
+      try { await app.focus(); } catch { /* some browsers only allow one of these */ }
+      try { await app.navigate(url); } catch { app.postMessage({ type: 'open', url }); }
+      return;
+    }
+    await self.clients.openWindow(url);
+  })());
+});
+
+// The browser swapped this device's push address: tell the server the new one.
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil((async () => {
+    try {
+      const old = event.oldSubscription;
+      const sub = event.newSubscription || await self.registration.pushManager.subscribe(old?.options || { userVisibleOnly: true });
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      await fetch('/api/push', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'subscribe', subscription: sub.toJSON(), tz }),
+      });
+      if (old && old.endpoint !== sub.endpoint) {
+        await fetch('/api/push', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'unsubscribe', endpoint: old.endpoint }),
+        });
+      }
+    } catch { /* the app re-subscribes next time it opens (src/lib/push.js) */ }
+  })());
+});
