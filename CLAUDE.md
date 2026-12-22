@@ -25,8 +25,9 @@ For every change a person could notice (feature, improvement, fix, visual change
 2. Add an entry at the TOP of `src/data/changelog.js` with the same version, today's date, a short
    upbeat title and 1 to 4 items: item title max 28 characters, text one friendly sentence max
    110 characters, no jargon or internals, only what is live.
-3. Run the tests (they fail if the versions differ or the notes are too long). Deploy; open apps
-   update themselves and show What's new once.
+3. Run the tests (they fail if the versions differ or the notes are too long). Merge to main; the
+   release job on Arden's Mac mini (docs/MINI_RELEASES.md) verifies, deploys and checks it's live.
+   Open apps update themselves and show What's new once.
 
 Purely internal changes (tests, refactors, docs) need no bump.
 
