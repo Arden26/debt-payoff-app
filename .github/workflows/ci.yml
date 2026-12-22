@@ -6,6 +6,11 @@
 #
 # Why the build happens here: the Cloudflare Pages project "debt-payoff-app" is a Direct Upload
 # project (not connected to Git), so Cloudflare never builds it. This job is the only build.
+#
+# Mac mini releases (docs/MINI_RELEASES.md): once the repository variable MINI_RELEASES is "on",
+# the always-on job on the Mac mini tests, deploys and checks every commit on main, so pushes to
+# main skip every job here (0 minutes). Pull requests still get lint, typecheck, build and a
+# preview. A manual run (workflow_dispatch) still deploys from here, as a fallback.
 name: CI and deploy
 
 on:
@@ -36,6 +41,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.event_name != 'push' || vars.MINI_RELEASES != 'on'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -101,7 +107,7 @@ jobs:
   # The Claude connector (workers/mcp) is a separate Worker. Deployed from main only, and only
   # when its code or the app code it bundles changed (or on a manual run).
   deploy-mcp:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.MINI_RELEASES != 'on')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -139,7 +145,7 @@ jobs:
   # The reminders clock (workers/reminders): a tiny Worker whose Durable Object alarm asks the app
   # to send due reminders every 30 minutes. Deployed from main only, when it changed.
   deploy-reminders:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.MINI_RELEASES != 'on')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

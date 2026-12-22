@@ -28,7 +28,9 @@ GitHub Actions minutes are limited, so the cloud only does what has to happen th
 5. `ci.yml` is lint + typecheck + build, then the Cloudflare Pages deploy (Direct Upload, so
    Cloudflare doesn't build it; this is the only build). Don't add tests to it.
 6. `e2e.yml` (unit + E2E in the cloud) runs only on a PR to main with the `run-e2e` label.
-7. If a workflow is failing for a known reason, disable it with a note instead of letting it burn
+7. Releases from `main` ship from the Mac mini ([docs/MINI_RELEASES.md](docs/MINI_RELEASES.md)).
+   With the repository variable `MINI_RELEASES=on`, pushes to main use no Actions minutes.
+8. If a workflow is failing for a known reason, disable it with a note instead of letting it burn
    minutes.
 
 ## Releases

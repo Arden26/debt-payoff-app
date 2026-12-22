@@ -12,7 +12,8 @@ the app goes through one notice system, so they all look and behave the same.
 2. Add an entry at the **top** of `src/data/changelog.js` with the same version, today's date, a
    short upbeat title and 1 to 4 items (writing rules below).
 3. Run `npm run verify`. The unit tests fail if the versions differ or the notes are too long.
-   Deploy; open apps update themselves and show What's new once.
+   Merge to main: the Mac mini release job ([MINI_RELEASES.md](MINI_RELEASES.md)) verifies it
+   again, deploys it and checks it's live. Open apps update themselves and show What's new once.
 
 Purely internal changes (tests, refactors, docs) need no bump.
 
