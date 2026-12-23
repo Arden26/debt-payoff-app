@@ -19,6 +19,7 @@ import { SettingsView } from './components/Settings/SettingsView.jsx';
 import { AdminView } from './components/Admin/AdminView.jsx';
 import { track } from './lib/usage.js';
 import { BankProvider } from './hooks/useBank.jsx';
+import { useWalletTaps } from './hooks/useWalletTaps.js';
 import { Notices } from './components/ux/Notices.jsx';
 import { SaveBanner } from './components/Sync/SaveBanner.jsx';
 import { syncMessage } from './utils/syncStatus.js';
@@ -306,6 +307,7 @@ function AppShell() {
   const { account } = useAuth();
   const { dbStatus } = useFinance();
   useScrolledFlag();
+  useWalletTaps();
 
   // The sync dot is only a colour. Say it in words when it changes to something that matters.
   const lastSync = useRef(dbStatus);

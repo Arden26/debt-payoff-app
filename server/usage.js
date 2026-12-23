@@ -28,6 +28,7 @@ export const FEATURES = {
   'add:quick': 'Quick add',
   'import:csv': 'CSV import',
   'bank:sync': 'Bank sync',
+  'wallet:tap': 'Apple Pay taps logged',
   'ai:coach': 'AI coach',
   'assistant:ask': 'Assistant question',
   'assistant:quick': 'Assistant quick answer',

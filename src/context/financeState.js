@@ -7,6 +7,7 @@ import { generateId, todayISO, nextOccurrence } from '../utils/formatters.js';
 import { DEFAULT_BUDGET_CATEGORIES } from '../utils/categoryConfig.js';
 import { STRATEGIES } from '../utils/debtCalc.js';
 import { applyBankSync, applyBankDetails } from '../utils/bankSync.js';
+import { applyWalletTaps } from '../utils/walletTaps.js';
 import { linkKlarnaPayments, refreshKlarnaBalances, keepKlarnaEdits } from '../utils/klarna.js';
 import { mergeDuplicate, isReviewableIncome } from '../utils/cleanup.js';
 import { recordDebtHistory, syncDebtPlan, makeDebtPlan } from '../utils/debtProgress.js';
@@ -408,6 +409,9 @@ export function reducer(state, action) {
       // Klarna plans pick up their new charges in stampedReducer (refreshDerived).
       return { ...next, debts: linkedDebts, transactions: linkedTxns };
     }
+    // Apple Pay taps from the iPhone Shortcut (utils/walletTaps.js). Purchases, so no debt math.
+    case 'WALLET_TAPS_APPLIED':
+      return applyWalletTaps(state, action.taps, generateId).state;
     case 'BANK_LINK_STATUS':
       return {
         ...state,

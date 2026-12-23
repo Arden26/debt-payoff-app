@@ -193,6 +193,9 @@ async function release(sha, state) {
     return;
   }
 
+  // The Apple Pay tap shortcut: only a Mac can sign it. Never blocks a release (it logs and skips).
+  await run('node', ['scripts/shortcut/sign.mjs', 'dist'], { timeout: 3 * 60 * 1000 });
+
   const built = JSON.parse(readFileSync(join(REPO, 'dist/version.json'), 'utf8'));
   try {
     await must('npx', ['wrangler', 'pages', 'deploy', 'dist', '--project-name=debt-payoff-app', '--branch=main',

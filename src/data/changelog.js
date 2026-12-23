@@ -25,6 +25,15 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.19.0',
+    date: '2026-12-23',
+    title: 'Tap to pay, logged for you',
+    items: [
+      { icon: 'phone', title: 'Apple Pay logs itself', text: 'Pay with Apple Pay and the purchase shows up here on its own, no typing needed.' },
+      { icon: 'bank', title: 'Never counted twice', text: 'When your bank sends the same charge, it fills in the final amount, tip included.' },
+    ],
+  },
+  {
     version: '1.18.1',
     date: '2026-12-19',
     title: 'Smoother on iPhone',

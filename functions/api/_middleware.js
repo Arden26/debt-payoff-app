@@ -23,6 +23,8 @@ export async function onRequest(context) {
   if (url.pathname.startsWith('/api/auth/')) return context.next();
   // The reminder Worker's call: no account, it checks its own secret (reminders-run.js).
   if (url.pathname === '/api/reminders-run') return context.next();
+  // The Apple Pay tap shortcut: no cookie, it sends the account's tap key (wallet-tap.js).
+  if (url.pathname === '/api/wallet-tap') return context.next();
   if (!env.USAGE_DB) return json({ error: 'not_configured' }, 503);
 
   let account = null;
