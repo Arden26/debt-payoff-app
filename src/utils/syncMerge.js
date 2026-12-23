@@ -180,9 +180,16 @@ function mergeSettings(base, local, remote) {
  */
 function dedupeBank(state) {
   const seen = new Set();
+  // An Apple Pay tap added on two devices: keep one, the bank-matched copy if there is one.
+  const tapOnBank = new Set(state.transactions.filter((t) => t.walletTapId && t.bankTxnId).map((t) => t.walletTapId));
+  const tapSeen = new Set();
   let debts = state.debts;
   const transactions = [];
   for (const t of state.transactions) {
+    if (t.walletTapId && !t.bankTxnId) {
+      if (tapOnBank.has(t.walletTapId) || tapSeen.has(t.walletTapId)) continue;
+      tapSeen.add(t.walletTapId);
+    }
     if (t.bankTxnId) {
       if (seen.has(t.bankTxnId)) {
         if (t.debtApplied > 0) debts = reversePayment(debts, t);

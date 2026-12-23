@@ -8,6 +8,7 @@ import { BrandMark } from '../Layout/Brand.jsx';
 import { cn } from '../../lib/utils.js';
 import { PageHeader } from '../ui/layout.jsx';
 import { BankConnections } from '../Bank/BankConnections.jsx';
+import { WalletTaps } from '../Bank/WalletTaps.jsx';
 import { AccountSection } from './AccountSection.jsx';
 import { IncomeModeSection } from './IncomeModeSection.jsx';
 import { WhatsNewButton } from '../WhatsNew/WhatsNew.jsx';
@@ -71,6 +72,8 @@ export function SettingsView({ onNavigate }) {
       </section>
 
       <BankConnections />
+
+      <WalletTaps />
 
       {/* ── AI coach ───────────────────────────────────────────── */}
       <section className="space-y-3">
