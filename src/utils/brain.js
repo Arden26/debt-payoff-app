@@ -10,6 +10,9 @@
  * and on iPhone Safari a model big enough to chat can make the tab reload mid-answer. The big
  * chat AI is still there for everything else, and gets the brain's ranked moves as facts.
  *
+ * Recognising the question: patterns, then a tiny model trained on the phone (intentModel.js).
+ * The model only picks which question it is; every answer and number still comes from this code.
+ *
  * thinkLocally(text, state) → { kind, verdict, text, lines, steps, proposals } | null
  *   verdict: 'yes' | 'tight' | 'no' | 'info'
  *   lines:   [label, value] rows ("How I worked it out")
@@ -17,6 +20,7 @@
  *   proposals: raw assistant proposals (prepareProposal turns them into confirm-first cards)
  */
 import { buildFreedom } from './freedom.js';
+import { classify } from './intentModel.js';
 import { simulatePayoff, aprOn, getPriorityOrder, STRATEGIES, STRATEGY_LABELS } from './debtCalc.js';
 import { compareStrategies, whatIfExtra, underwaterDebts } from './strategyCompare.js';
 import { debtBudget } from './insights.js';
@@ -117,18 +121,30 @@ export function parseAsk(text) {
   if (!t || t.length > 220) return null;
   // Telling us to add or change something is the assistant's job, not a decision.
   if (/^\s*(please\s+)?(add|log|record|remove|delete|cancel|change|update|set|rename|mark)\b/i.test(t)) return null;
-  for (const [kind, re] of INTENTS) {
-    if (!re.test(t)) continue;
-    const amount = amountIn(t) ?? (kind === 'afford' || kind === 'spare' || kind === 'extra' ? bareAmountIn(t) : null);
-    if (kind === 'afford' && amount == null) return null; // "can I afford rent?" needs the AI
-    const out = { kind, amount, thing: kind === 'afford' ? thingIn(t) : null };
-    if (kind === 'extra') {
-      if (amount == null) return null;
-      out.per = PERIOD_MONTHLY.find(([re]) => re.test(t))?.[1] ?? 1;
-    }
-    return out;
+  // The patterns first; wording they don't cover goes to the small trained model (intentModel.js).
+  const kind = INTENTS.find(([, re]) => re.test(t))?.[0] ?? modelKind(t);
+  if (!kind) return null;
+  const amount = amountIn(t) ?? (kind === 'afford' || kind === 'spare' || kind === 'extra' ? bareAmountIn(t) : null);
+  if (kind === 'afford' && amount == null) return null; // "can I afford rent?" needs the AI
+  const out = { kind, amount, thing: kind === 'afford' ? thingIn(t) : null };
+  if (kind === 'extra') {
+    if (amount == null) return null;
+    out.per = PERIOD_MONTHLY.find(([re]) => re.test(t))?.[1] ?? 1;
   }
-  return null;
+  return out;
+}
+
+/** How sure the model must be before the brain answers instead of the chat AI. */
+const MODEL_SURE = 0.85;
+
+/** Asking for a change ("I cancelled Spotify, delete that charge") is the assistant's job. */
+const CHANGE_WORDS = /\b(log|record|remove|delete|cancel+(l?ed)?|update|rename|mark|undo)\b/i;
+
+function modelKind(text) {
+  // A long message or one with several parts says more than one short decision question.
+  if (text.length > 90 || CHANGE_WORDS.test(text) || (text.match(/\d[\d,.]*/g)?.length ?? 0) > 1) return null;
+  const { kind, confidence } = classify(text);
+  return kind !== 'other' && confidence >= MODEL_SURE ? kind : null;
 }
 
 // ── The app's numbers, once ─────────────────────────────────────────────────────

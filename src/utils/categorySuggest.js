@@ -5,6 +5,7 @@
  *
  * Signals, strongest first:
  *   history   the categories you gave the same merchant before (your own choices count most)
+ *   learned   for a merchant that's new to you: words from the ones you've filed (learnedCategory.js)
  *   debts     the name matches one of your debts → Debt Payment
  *   bank      the bank's own category (Plaid personal_finance_category), weighted by its confidence
  *   keywords  well-known merchants and words in the name / description ("payroll", "netflix")
@@ -18,6 +19,7 @@ import { normalizeMerchant } from './insights.js';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from './categoryConfig.js';
 import { EXPENSE_MAP, DETAILED_MAP } from './bankSync.js';
 import { DEBT_CATEGORY, matchDebt } from './debtLink.js';
+import { trainCategoryModel, predictCategory } from './learnedCategory.js';
 
 const EXPENSE_NAMES = new Set(EXPENSE_CATEGORIES.map((c) => c.name));
 const INCOME_NAMES = new Set(INCOME_CATEGORIES.map((c) => c.name));
@@ -168,6 +170,7 @@ const merchantKey = (t) => normalizeMerchant(bankDetails(t).merchant || t.name);
  */
 export function buildCategoryHistory(transactions) {
   const history = new Map();
+  const examples = [];
   for (const t of transactions || []) {
     if (!t || !t.category || t.category === 'Other' || !isOwnChoice(t)) continue;
     const key = merchantKey(t);
@@ -177,7 +180,9 @@ export function buildCategoryHistory(transactions) {
     const cats = history.get(k);
     if (!cats.has(t.category)) cats.set(t.category, new Set());
     cats.get(t.category).add(t.id);
+    examples.push({ type: t.type, key, text: learnText(t), category: t.category });
   }
+  history.learned = trainCategoryModel(examples);
   return history;
 }
 
@@ -201,6 +206,23 @@ function historyVote(history, t) {
     category: best.category,
     confidence: (best.n / total) * certainty,
     why: `You put this merchant in ${best.category} ${best.n === 1 ? 'before' : `${best.n} times`}`,
+  };
+}
+
+const learnText = (t) => {
+  const d = bankDetails(t);
+  return plainText([t.name, d.merchant, d.description].filter(Boolean).join(' '));
+};
+
+/** For a merchant you haven't filed: what similar ones of yours say. */
+function learnedVote(history, t) {
+  const p = predictCategory(history?.learned, { type: t.type, key: merchantKey(t), text: learnText(t) });
+  if (!p || !validFor(t.type, p.category)) return null;
+  return {
+    category: p.category,
+    // One merchant is only a hint (enough to fill in "Other"); three or more is a habit.
+    confidence: p.support >= 3 ? 0.75 : p.support === 2 ? 0.65 : 0.5,
+    why: `It's like other places you put in ${p.category}`,
   };
 }
 
@@ -242,6 +264,8 @@ export function suggestCategory(t, ctx = {}) {
 
   const hist = ctx.history ? historyVote(ctx.history, t) : null;
   if (hist) votes.push({ ...hist, source: 'history' });
+  const learned = !hist && ctx.history ? learnedVote(ctx.history, t) : null;
+  if (learned) votes.push({ ...learned, source: 'learned' });
 
   if (t.type === 'expense' && ctx.debts?.length) {
     const debt = matchDebt({ ...t, debtId: undefined, category: DEBT_CATEGORY }, ctx.debts);
