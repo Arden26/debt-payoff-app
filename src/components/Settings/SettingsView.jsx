@@ -12,6 +12,8 @@ import { WalletTaps } from '../Bank/WalletTaps.jsx';
 import { AccountSection } from './AccountSection.jsx';
 import { IncomeModeSection } from './IncomeModeSection.jsx';
 import { WhatsNewButton } from '../WhatsNew/WhatsNew.jsx';
+import { HolidaySection } from './HolidaySection.jsx';
+import { Switch } from './Switch.jsx';
 
 const MODES = [
   { id: 'light', label: 'Light', Icon: Sun },
@@ -60,6 +62,8 @@ export function SettingsView({ onNavigate }) {
           ))}
         </div>
       </section>
+
+      <HolidaySection />
 
       <IncomeModeSection />
 
@@ -167,28 +171,6 @@ function StyleCard({ theme, selected, onSelect }) {
         <div className="text-sm font-semibold text-foreground">{theme.name}</div>
         <div className="text-xs text-muted-foreground">{theme.description}</div>
       </div>
-    </button>
-  );
-}
-
-function Switch({ checked, onChange, label }) {
-  return (
-    <button
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        'relative w-11 h-6 rounded-full shrink-0 transition-colors border',
-        checked ? 'bg-primary border-primary' : 'bg-muted border-border'
-      )}
-    >
-      <span
-        className={cn(
-          'absolute top-1/2 -translate-y-1/2 w-4 h-4 rounded-full transition-all',
-          checked ? 'left-[calc(100%-1.25rem)] bg-primary-foreground' : 'left-1 bg-muted-foreground'
-        )}
-      />
     </button>
   );
 }

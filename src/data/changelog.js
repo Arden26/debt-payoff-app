@@ -25,6 +25,16 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.21.0',
+    date: '2026-12-24',
+    title: 'Happy holidays from FinanceOS',
+    items: [
+      { icon: 'sparkles', title: 'Holiday looks', text: 'Gentle snow for Christmas, lights for Hanukkah and Diwali, lanterns for Eid, and more through the year.' },
+      { icon: 'palette', title: 'Pick your holidays', text: 'Turn them all off, or choose the ones you celebrate, in Settings. Preview any of them there too.' },
+      { icon: 'calendar', title: 'Your country’s dates', text: 'Mother’s Day, Father’s Day and Thanksgiving land on the right day for where you live.' },
+    ],
+  },
+  {
     version: '1.20.0',
     date: '2026-12-24',
     title: 'A money brain in your pocket',

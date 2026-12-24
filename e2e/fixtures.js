@@ -172,9 +172,13 @@ export async function mockApi(page, data, { account = ACCOUNT, ai } = {}) {
  * `seen` is the last version the person saw What's new for (localStorage); it defaults to the
  * current version so the notice stays out of the way. Pass null to leave it unset.
  */
-export async function openApp(page, { scenario = 'full', data, style = 'aura', mode = 'light', route = '', ai, account, seen = CHANGELOG[0].version } = {}) {
+/**
+ * `now` moves the clock (default NOW, which is during Hanukkah 2026). The holiday hello for the
+ * default date is marked as already seen so it stays out of other tests' notices.
+ */
+export async function openApp(page, { scenario = 'full', data, style = 'aura', mode = 'light', route = '', ai, account, seen = CHANGELOG[0].version, now = NOW } = {}) {
   const payload = data ?? SCENARIOS[scenario]();
-  await page.clock.install({ time: NOW }); // starts at NOW and keeps running
+  await page.clock.install({ time: now }); // starts at NOW and keeps running
   const saves = await mockApi(page, payload, { ai, ...(account ? { account } : {}) });
   await page.addInitScript(([s, m, v]) => {
     if (sessionStorage.getItem('e2e-init')) return; // keep what the test changed across reloads
@@ -182,6 +186,7 @@ export async function openApp(page, { scenario = 'full', data, style = 'aura', m
     localStorage.setItem('financeos_style', s);
     localStorage.setItem('financeos_theme', m);
     if (v) localStorage.setItem('financeos-seen-version', v);
+    localStorage.setItem('financeos-holiday-greeted', 'hanukkah:2026');
   }, [style, mode, seen]);
   await page.goto(`/#/${route}`);
   await page.locator('[aria-label="Add transaction"]').first().waitFor({ state: 'attached' });

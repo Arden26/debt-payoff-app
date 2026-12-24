@@ -4,6 +4,7 @@ import { useTheme } from '../hooks/useTheme.js';
 import { useFinance } from '../context/FinanceContext.jsx';
 import { AskButton } from '../components/AI/Assistant.jsx';
 import { BrandMark } from '../components/Layout/Brand.jsx';
+import { HolidayLayer, HolidayBadge } from '../holidays/HolidayLayer.jsx';
 import { useScrolled } from '../aura/common.jsx';
 import { TABS, MORE, SYNC, MoreSheet } from '../aura/More.jsx';
 import '../aura/sheet.css';
@@ -37,6 +38,7 @@ export function PulseShell({ page, onNavigate, onAdd, children }) {
   return (
     <div className="ps-app">
       <div className="ps-glow" aria-hidden="true"><i /><i /><i /></div>
+      <HolidayLayer />
 
       <aside className="au ps ps-side">
         <button className="ps-brand" onClick={() => go('dashboard')} aria-label="FinanceOS, go to Today">
@@ -51,7 +53,7 @@ export function PulseShell({ page, onNavigate, onAdd, children }) {
             <button key={id} aria-current={page === id || (id === 'settings' && page === 'admin') ? 'page' : undefined} onClick={() => go(id)}><Icon size={18} />{label}</button>
           ))}
         </nav>
-        <div className="ps-side-foot">{sync}<span>{SYNC[dbStatus] ?? 'Offline'}</span>{ask}{mode}</div>
+        <div className="ps-side-foot">{sync}<span>{SYNC[dbStatus] ?? 'Offline'}</span><HolidayBadge />{ask}{mode}</div>
         <button className="ps-side-add" onClick={onAdd}><Plus size={18} strokeWidth={2.6} />Add transaction</button>
       </aside>
 
@@ -59,7 +61,7 @@ export function PulseShell({ page, onNavigate, onAdd, children }) {
         <header className={`au ps ps-top${scrolled ? ' is-scrolled' : ''}`}>
           <button className="ps-brand" onClick={() => go('dashboard')} aria-label="FinanceOS, go to Today"><BrandMark className="ps-mark" /></button>
           <span className="ps-top-title">{here.short ?? here.label}</span>
-          {sync}{ask}{mode}
+          <HolidayBadge className="ps-hol" />{sync}{ask}{mode}
         </header>
         <main className="ps-page">{children}</main>
       </div>
