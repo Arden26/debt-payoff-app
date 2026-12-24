@@ -2,6 +2,10 @@
  * /api/auth/me      GET  → { account } or 401
  * /api/auth/login   POST { login, password }             (login = email or username)
  * /api/auth/signup  POST { email, username, password }   (admin email or invited emails only)
+ *                        → { account, recovery }: the recovery code, shown this once
+ * /api/auth/recover POST { login, code, password }  → { account, recovery }: forgot password with
+ *                    the recovery code: new password, new code, signed out everywhere else
+ * /api/auth/recovery_new POST { password }            (signed in) → { recovery }: replaces the code
  * /api/auth/username POST { username }                 (signed in: choose or change it)
  * /api/auth/logout  POST
  * /api/auth/password       POST { current, password }  (signed in: change it; other devices are signed out)
@@ -18,7 +22,10 @@ import {
   hashPassword, checkLogin, isLockedOut, recordFailure, createSession, endSession,
   sessionCookie, clearCookie, canSignUp, isAdminEmail, newSpaceId, publicAccount,
   endOtherSessions, checkCurrentPassword, setPassword,
+  DEVICE_COOKIE, deviceCookie, readCookie, rememberDevice, isKnownDevice, guessKeys, parseLogin,
+  MAX_FAILED_ALL_ADDRESSES,
 } from '../../../server/auth.js';
+import { newRecoveryCode, redeemRecoveryCode, hasRecoveryCode, ensureRecoverySchema } from '../../../server/recovery.js';
 import { deleteAccount } from '../../../server/account.js';
 import { recordAuthEvent, aiAllowed } from '../../../server/usage.js';
 import {
@@ -26,12 +33,19 @@ import {
   emailConfigured, redeemResetToken, validResetToken,
 } from '../../../server/passwordReset.js';
 
-/** The account the browser sees, plus `ai`: may use the AI assistant (the server checks again). */
-const withAi = async (db, env, a) => ({ ...publicAccount(a, env), ai: await aiAllowed(db, env, a) });
+/**
+ * The account the browser sees, plus `ai` (may use the AI assistant; the server checks again) and
+ * `recovery` (has a recovery code).
+ */
+const withAi = async (db, env, a) => ({
+  ...publicAccount(a, env),
+  ai: await aiAllowed(db, env, a),
+  recovery: await hasRecoveryCode(db, a.email),
+});
 
 const json = (body, status = 200, cookie) => {
-  const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
-  if (cookie) headers['Set-Cookie'] = cookie;
+  const headers = new Headers({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+  for (const c of [cookie].flat()) if (c) headers.append('Set-Cookie', c);
   return new Response(JSON.stringify(body), { status, headers });
 };
 
@@ -44,8 +58,17 @@ async function readBody(request) {
 export async function onRequest({ request, env, params }) {
   const db = env.USAGE_DB;
   if (!db) return json({ error: 'not_configured' }, 503);
-  try { await ensureAuthSchema(db); } catch { return json({ error: 'db' }, 503); }
+  try { await ensureAuthSchema(db); await ensureRecoverySchema(db); } catch { return json({ error: 'db' }, 503); }
   const action = params.action;
+  const device = readCookie(request, DEVICE_COOKIE);
+
+  /** Signs this browser in to the account: the session cookie plus the device one. */
+  const signIn = async (user, extra = {}) => {
+    const token = await createSession(db, user.id);
+    const known = await rememberDevice(db, user.id, device);
+    const account = await withAi(db, env, { email: user.email, username: user.username, role: user.role, sessionId: user.session_id });
+    return json({ account, ...extra }, 200, [sessionCookie(token), deviceCookie(known)]);
+  };
 
   if (action === 'me') {
     const account = await accountFromRequest(db, request);
@@ -85,6 +108,16 @@ export async function onRequest({ request, env, params }) {
     await setPassword(db, account.userId, body.password);
     const ended = await endOtherSessions(db, request, account.userId);
     return json({ ok: true, ended });
+  }
+
+  if (action === 'recovery_new') {
+    const account = await accountFromRequest(db, request);
+    if (!account) return json({ error: 'auth' }, 401);
+    const body = await readBody(request);
+    const ip = request.headers.get('CF-Connecting-IP') || 'local';
+    const bad = await checkCurrentPassword(db, account.userId, body?.password, ip);
+    if (bad) return json({ error: bad }, bad === 'locked' ? 429 : 403);
+    return json({ ok: true, recovery: await newRecoveryCode(db, account.userId) });
   }
 
   if (action === 'signout_others') {
@@ -141,23 +174,34 @@ export async function onRequest({ request, env, params }) {
     if (!validPassword(password)) return json({ error: 'weak_password' }, 400);
     const user = await redeemResetToken(db, body.token, password);
     if (!user) { await recordFailure(db, keys); return json({ error: 'bad_link' }, 400); }
-    const token = await createSession(db, user.id);
+    await db.prepare('DELETE FROM known_devices WHERE user_id = ?1').bind(user.id).run();
     await recordAuthEvent(db, user.id, 'login');
-    return json({
-      account: await withAi(db, env, { email: user.email, username: user.username, role: user.role, sessionId: user.session_id }),
-    }, 200, sessionCookie(token));
+    return signIn(user);
+  }
+
+  // Forgot password, with the recovery code.
+  if (action === 'recover') {
+    const who = parseLogin(body?.login);
+    if (!who) return json({ error: 'bad_code' }, 400);
+    if (!validPassword(password)) return json({ error: 'weak_password' }, 400);
+    const { near, wide, keys } = guessKeys(`recover:${who.field}:${who.value}`, ip);
+    if (await isLockedOut(db, near)) return json({ error: 'locked' }, 429);
+    const found = await findAccount(db, body.login);
+    if (await isLockedOut(db, [wide], Date.now(), MAX_FAILED_ALL_ADDRESSES)
+      && !(found && await isKnownDevice(db, found.id, device))) return json({ error: 'locked' }, 429);
+    const user = found ? await redeemRecoveryCode(db, found.id, body.code, password) : null;
+    if (!user) { await recordFailure(db, keys); return json({ error: 'bad_code' }, 400); }
+    await recordAuthEvent(db, user.id, 'login');
+    return signIn(user, { recovery: await newRecoveryCode(db, user.id) });
   }
 
   if (action === 'login') {
     // One box for "email or username".
-    const { user, error } = await checkLogin(db, body?.login ?? body?.email, password, ip);
+    const { user, error } = await checkLogin(db, body?.login ?? body?.email, password, ip, device);
     if (error === 'locked') return json({ error: 'locked' }, 429);
     if (error) return json({ error: 'wrong' }, 401);
-    const token = await createSession(db, user.id);
     await recordAuthEvent(db, user.id, 'login');
-    return json({
-      account: await withAi(db, env, { email: user.email, username: user.username, role: user.role, sessionId: user.session_id }),
-    }, 200, sessionCookie(token));
+    return signIn(user);
   }
 
   if (action === 'signup') {
@@ -189,9 +233,9 @@ export async function onRequest({ request, env, params }) {
       return json({ error: 'username_taken' }, 409);
     }
     await db.prepare('DELETE FROM invites WHERE email = ?1').bind(email).run();
-    const token = await createSession(db, id);
     await recordAuthEvent(db, id, 'signup');
-    return json({ account: await withAi(db, env, { email, username, role: admin ? 'admin' : 'user', sessionId: spaceId }) }, 200, sessionCookie(token));
+    const recovery = await newRecoveryCode(db, id);
+    return signIn({ id, email, username, role: admin ? 'admin' : 'user', session_id: spaceId }, { recovery });
   }
 
   return json({ error: 'not_found' }, 404);

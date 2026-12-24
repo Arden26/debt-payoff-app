@@ -139,15 +139,19 @@ test('switch style and colour mode in Settings, and it sticks after reload', asy
   const html = page.locator('html');
   await expect(html).toHaveAttribute('data-theme', 'aura');
   for (const style of ['Pulse', 'Aura']) {
+    // goto reloads; let Settings finish asking for its files first (WebKit gotcha).
+    await page.waitForLoadState('networkidle');
     await page.goto('/#/settings');
     await page.getByRole('radio', { name: new RegExp(`Add ${style} `) }).click();
     await expect(html).toHaveAttribute('data-theme', style.toLowerCase());
     await page.waitForTimeout(400);
     expect(errors, `${style}: ${errors.join('\n')}`).toEqual([]);
   }
+  await page.waitForLoadState('networkidle');
   await page.goto('/#/settings');
   await page.getByRole('radio', { name: 'Dark', exact: true }).click();
   await expect(html).toHaveClass(/dark/);
+  await page.waitForLoadState('networkidle'); // Settings asks for files as it opens (WebKit gotcha)
   await page.reload();
   await expect(html).toHaveClass(/dark/);
   await expect(html).toHaveAttribute('data-theme', 'aura');

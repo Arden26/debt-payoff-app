@@ -296,11 +296,27 @@ export function reducer(state, action) {
     // Debts
     // `paidByRecurringId` (from the debt form): the recurring payment that pays this debt, or ''
     // for none. Stored on the recurring item (debtId), not on the debt.
+    // The answer to "Did you pay this?" (utils/payCheck.js).
+    case 'CONFIRM_DEBT_DUE': {
+      const { debtId, due, answer, amount } = action;
+      const debt = state.debts.find((d) => d.id === debtId);
+      if (!debt) return state;
+      const mark = answer === 'missed' ? { missedDue: debt.missedDue || due } : { payConfirmed: due };
+      const marked = { ...state, debts: state.debts.map((d) => (d.id === debtId ? { ...d, ...mark } : d)) };
+      // A missed date keeps the oldest one, so this newer answer needs remembering too.
+      if (answer === 'missed') marked.debts = marked.debts.map((d) => (d.id === debtId ? { ...d, payConfirmed: due } : d));
+      if (answer !== 'log') return marked;
+      return reducer(marked, {
+        type: 'ADD_TRANSACTION',
+        payload: { name: `Debt Payment: ${debt.name}`, type: 'expense', category: 'Debt Payment', amount, date: due, debtId },
+      });
+    }
+
     case 'ADD_DEBT': {
       const { paidByRecurringId, ...payload } = action.payload;
       const bal = parseFloat(payload.balance) || 0;
       const id = generateId();
-      const next = { ...state, debts: [...state.debts, { ...payload, id, originalBalance: bal }] };
+      const next = { ...state, debts: [...state.debts, { createdAt: todayISO(), ...payload, id, originalBalance: bal }] };
       return paidByRecurringId ? { ...next, recurringItems: setBillDebt(state.recurringItems, { recurringId: paidByRecurringId, debtId: id, onlyFor: id }) } : next;
     }
     // Move a debt up or down the list (the list order is the "Your order" strategy).

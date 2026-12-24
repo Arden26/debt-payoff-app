@@ -63,7 +63,8 @@ test('a Plaid bank that stopped sending data shows Reconnect', async ({ page, er
     itemId: 'item-boa', institution: 'Bank of America', accounts: [], cursor: 'c', lastSync: Date.now(), status: 'stale',
     error: 'Bank of America hasn’t sent new transactions since Dec 7. Reconnect to get it syncing again.', ignoredAccounts: [],
   }];
-  await openApp(page, { data, route: 'settings', account: { sessionId: 'e2e-session', email: 'tester@example.com', username: 'tester', admin: true, plaid: true, ai: true } });
+  // The sync itself stays unanswered: a mocked "ok" would clear the warning.
+  await openApp(page, { data, route: 'settings', hang: ['plaid'], account: { sessionId: 'e2e-session', email: 'tester@example.com', username: 'tester', admin: true, plaid: true, ai: true } });
   await expect(page.getByText('hasn’t sent new transactions since Dec 7')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Reconnect' })).toBeVisible();
   expect(errors).toEqual([]);

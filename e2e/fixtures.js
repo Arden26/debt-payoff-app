@@ -136,7 +136,7 @@ export const ACCOUNT = { sessionId: 'e2e-session', email: 'tester@example.com', 
  * Mock every /api call. `data` is what /api/load returns. Saves land in `saves` and become the
  * cloud copy, like the real server.
  */
-export async function mockApi(page, data, { account = ACCOUNT, ai } = {}) {
+export async function mockApi(page, data, { account = ACCOUNT, ai, hang = [] } = {}) {
   const saves = [];
   const aiCalls = [];
   let cloud = { ...data, updatedAt: NOW.getTime() - 60_000 };
@@ -144,6 +144,7 @@ export async function mockApi(page, data, { account = ACCOUNT, ai } = {}) {
     const url = new URL(route.request().url());
     const path = url.pathname.replace(/^\/api\//, '');
     const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (hang.includes(path)) return undefined; // never answered
     if (path === 'auth/me') return json({ account });
     if (path === 'load') return json({ data: cloud });
     if (path === 'save') {
@@ -176,10 +177,10 @@ export async function mockApi(page, data, { account = ACCOUNT, ai } = {}) {
  * `now` moves the clock (default NOW, which is during Hanukkah 2026). The holiday hello for the
  * default date is marked as already seen so it stays out of other tests' notices.
  */
-export async function openApp(page, { scenario = 'full', data, style = 'aura', mode = 'light', route = '', ai, account, seen = CHANGELOG[0].version, now = NOW } = {}) {
+export async function openApp(page, { scenario = 'full', data, style = 'aura', mode = 'light', route = '', ai, account, hang, seen = CHANGELOG[0].version, now = NOW } = {}) {
   const payload = data ?? SCENARIOS[scenario]();
   await page.clock.install({ time: now }); // starts at NOW and keeps running
-  const saves = await mockApi(page, payload, { ai, ...(account ? { account } : {}) });
+  const saves = await mockApi(page, payload, { ai, hang, ...(account ? { account } : {}) });
   await page.addInitScript(([s, m, v]) => {
     if (sessionStorage.getItem('e2e-init')) return; // keep what the test changed across reloads
     sessionStorage.setItem('e2e-init', '1');

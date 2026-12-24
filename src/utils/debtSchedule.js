@@ -2,6 +2,7 @@ import { billPays, billShareFor, billDebtIds } from './billDebts.js';
 import { addDays, addMonths, toISODate, nextOccurrence } from './formatters.js';
 import { parseKlarnaKey, klarnaChargesFor } from './klarna.js';
 import { debtPaidStats } from './debtLink.js';
+import { isMissed } from './payCheck.js';
 
 /**
  * When each debt is paid and how much each time. One place for it, read by billsBetween
@@ -118,6 +119,10 @@ export function debtSchedule(debt, state, today = new Date()) {
   if (!day) return null;
   const amount = round2(Math.min(num(debt.minPayment), balance));
   if (amount <= 0) return null;
+  // A payment they said they missed comes first, until it's made up.
+  if (isMissed(debt, state?.transactions)) {
+    return { frequency: 'monthly', amount, next: todayIso, late: true, dueDate: debt.missedDue, source: 'dueDay' };
+  }
   let next = dueDayIn(day, todayIso, 0);
   if (next < todayIso) next = dueDayIn(day, todayIso, 1);
   else if (debtPaidStats(debt, state?.transactions, new Date(`${todayIso}T00:00:00`)).minMet) next = dueDayIn(day, todayIso, 1);
@@ -135,6 +140,7 @@ export function debtDueDates(debt, state, from, to) {
   if (s.source === 'dueDay') {
     // The same three months billsBetween always looked at, skipping this month once it's paid.
     const day = parseInt(debt.dueDay, 10);
+    if (s.late && s.next <= to) out.push({ date: s.next, amount: s.amount, frequency: 'monthly', late: true, dueDate: s.dueDate });
     for (let m = 0; m < 3; m++) {
       const d = dueDayIn(day, from, m);
       if (d < from || d > to || d < s.next) continue;

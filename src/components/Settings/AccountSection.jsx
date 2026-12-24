@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { LogOut, Loader2, ShieldCheck, MessageSquarePlus, ChevronRight, KeyRound, MonitorSmartphone, Trash2 } from 'lucide-react';
+import { CircleHelp, LogOut, Loader2, ShieldCheck, MessageSquarePlus, ChevronRight, KeyRound, LifeBuoy, MonitorSmartphone, Trash2 } from 'lucide-react';
 import { FeedbackSheet } from '../Feedback/FeedbackSheet.jsx';
+import { InstallLink, installPlatform } from '../Install/InstallSteps.jsx';
+import { GuideSheet } from '../Guide/GuideSheet.jsx';
 import { useAuth } from '../../hooks/useAuth.jsx';
 
 /**
@@ -12,6 +14,7 @@ export function AccountSection({ onNavigate }) {
   const { account, logout, offline } = useAuth();
   const isAdmin = account?.role === 'admin';
   const [feedback, setFeedback] = useState(false);
+  const [guide, setGuide] = useState(false);
 
   return (
     <section className="space-y-3">
@@ -36,6 +39,9 @@ export function AccountSection({ onNavigate }) {
         </div>
         {!offline && <UsernameRow />}
         {!offline && <SecurityRows />}
+        {installPlatform() && (
+          <div className="px-4 py-3 text-sm"><InstallLink /></div>
+        )}
         {account?.admin && (
           <RowLink
             Icon={ShieldCheck}
@@ -45,12 +51,19 @@ export function AccountSection({ onNavigate }) {
           />
         )}
         <RowLink
+          Icon={CircleHelp}
+          title="How it works"
+          sub="What each page does, in a few lines"
+          onClick={() => setGuide(true)}
+        />
+        <RowLink
           Icon={MessageSquarePlus}
           title="Send feedback"
           sub="Report a problem or suggest an idea"
           onClick={() => setFeedback(true)}
         />
       </div>
+      {guide && <GuideSheet onClose={() => setGuide(false)} onNavigate={onNavigate} />}
       {feedback && <FeedbackSheet onClose={() => setFeedback(false)} />}
     </section>
   );
@@ -119,7 +132,7 @@ function UsernameRow() {
 /** Change password, sign out other devices, delete account. One opens at a time. */
 function SecurityRows() {
   const { account } = useAuth();
-  const [open, setOpen] = useState(null); // 'password' | 'devices' | 'delete'
+  const [open, setOpen] = useState(null); // 'password' | 'recovery' | 'devices' | 'delete'
   const [note, setNote] = useState('');
   const toggle = (k) => { setOpen((o) => (o === k ? null : k)); setNote(''); };
   const done = (msg) => { setOpen(null); setNote(msg); };
@@ -127,6 +140,13 @@ function SecurityRows() {
     <>
       <RowLink Icon={KeyRound} title="Change password" sub="Your other devices will be signed out" onClick={() => toggle('password')} />
       {open === 'password' && <PasswordForm onDone={done} onCancel={() => toggle('password')} />}
+      <RowLink
+        Icon={LifeBuoy}
+        title="Recovery code"
+        sub={account?.recovery === false ? 'Not set up yet: get one now' : 'Gets you back in if you forget your password'}
+        onClick={() => toggle('recovery')}
+      />
+      {open === 'recovery' && <RecoveryForm onDone={() => done('')} onCancel={() => toggle('recovery')} />}
       <RowLink Icon={MonitorSmartphone} title="Sign out other devices" sub="Keeps you signed in here only" onClick={() => toggle('devices')} />
       {open === 'devices' && <SignOutOthers onDone={done} onCancel={() => toggle('devices')} />}
       {!account?.admin && (
@@ -170,6 +190,36 @@ function PasswordForm({ onDone, onCancel }) {
       <div className="flex gap-2">
         <button type="submit" disabled={busy || !current || !next} className="btn-primary text-sm flex items-center gap-1.5">
           {busy && <Loader2 className="w-4 h-4 animate-spin" />} Change password
+        </button>
+        <button type="button" onClick={onCancel} className="text-xs text-muted-foreground px-2">Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+function RecoveryForm({ onDone, onCancel }) {
+  const { newRecovery } = useAuth();
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function go(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    const err = await newRecovery(password);
+    setBusy(false);
+    if (err) setError(err); else onDone();
+  }
+  return (
+    <form onSubmit={go} className="p-4 space-y-2">
+      <p className="text-xs text-muted-foreground">A new code replaces any you saved before.</p>
+      <label htmlFor="rec-password" className="block text-xs font-semibold text-foreground">Your password</label>
+      <input id="rec-password" type="password" autoComplete="current-password" className="input w-full text-sm" value={password}
+        onChange={(e) => { setPassword(e.target.value); setError(''); }} />
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+      <div className="flex gap-2">
+        <button type="submit" disabled={busy || !password} className="btn-primary text-sm flex items-center gap-1.5">
+          {busy && <Loader2 className="w-4 h-4 animate-spin" />} Show my new code
         </button>
         <button type="button" onClick={onCancel} className="text-xs text-muted-foreground px-2">Cancel</button>
       </div>

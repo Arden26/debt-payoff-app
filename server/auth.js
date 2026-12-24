@@ -5,7 +5,9 @@
  * - Sessions: a random 32-byte token in an HttpOnly, Secure, SameSite=Lax cookie. Only its
  *   SHA-256 hash is stored, so a database leak doesn't hand out logins.
  * - Sign-up is invite-only: the ADMIN_EMAIL secret, or an email the admin has invited.
- * - Failed sign-ins are limited per email and per IP (10 per 15 minutes).
+ * - Failed sign-ins are limited per account from one address and per address (10 per 15 minutes).
+ *   A much higher limit counts every address together (50), and a browser that has signed in to
+ *   the account before is exempt from it, so a stranger's wrong guesses can't lock the owner out.
  * - Each account owns one data space (the old "sync code"), resolved on the server for every
  *   request, so a code typed into the browser no longer grants access to anything.
  */
@@ -14,10 +16,15 @@ import { plaidAllowed } from './plaid.js';
 import { tellerConfigured } from './teller.js';
 
 export const COOKIE = 'fos_session';
+/** Marks a browser that has signed in here before. It grants nothing on its own. */
+export const DEVICE_COOKIE = 'fos_device';
+const DEVICE_DAYS = 365;
+const MAX_DEVICES = 20;
 export const SESSION_DAYS = 60;
 const PBKDF2_ITERATIONS = 100000;
 const ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
 export const MAX_FAILED_ATTEMPTS = 10;
+export const MAX_FAILED_ALL_ADDRESSES = 50;
 
 const enc = new TextEncoder();
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -100,6 +107,7 @@ export function readCookie(request, name = COOKIE) {
 export function sessionCookie(token, maxAgeSeconds = SESSION_DAYS * 86400) {
   return `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
 }
+export const deviceCookie = (token) => `${DEVICE_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${DEVICE_DAYS * 86400}`;
 export const clearCookie = () => `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 
 // ── Storage ───────────────────────────────────────────────────────────────────
@@ -130,6 +138,12 @@ const SCHEMA = [
     count INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (key, win)
   )`,
+  `CREATE TABLE IF NOT EXISTS known_devices (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  )`,
+  'CREATE INDEX IF NOT EXISTS known_devices_user ON known_devices (user_id)',
 ];
 
 const schemaReady = new WeakSet(); // per database binding
@@ -165,20 +179,55 @@ export async function recordFailure(db, keys, now = Date.now()) {
   if (Math.random() < 0.05) await db.prepare('DELETE FROM auth_attempts WHERE win < ?1').bind(win - 1).run();
 }
 
+/** True when this browser's device token belongs to the account. */
+export async function isKnownDevice(db, userId, token) {
+  if (!token || !/^[0-9a-f]{64}$/.test(token)) return false;
+  const row = await db.prepare('SELECT 1 AS ok FROM known_devices WHERE token_hash = ?1 AND user_id = ?2')
+    .bind(await hashToken(token), userId).first();
+  return Boolean(row);
+}
+
+/** Remembers this browser for the account. Returns the token for its cookie (kept if already known). */
+export async function rememberDevice(db, userId, current, now = Date.now()) {
+  if (await isKnownDevice(db, userId, current)) return current;
+  const token = randomToken();
+  await db.batch([
+    db.prepare('INSERT INTO known_devices (token_hash, user_id, created_at) VALUES (?1, ?2, ?3)')
+      .bind(await hashToken(token), userId, now),
+    db.prepare(`DELETE FROM known_devices WHERE user_id = ?1 AND token_hash NOT IN
+                (SELECT token_hash FROM known_devices WHERE user_id = ?1 ORDER BY created_at DESC LIMIT ?2)`)
+      .bind(userId, MAX_DEVICES),
+  ]);
+  return token;
+}
+
 /**
- * Checks an email-or-username and password, with the per-email/username and per-IP lockout.
+ * The counters for guessing at one account from one address. `keys` are all counted on a failure;
+ * `near` (this address) locks everyone on it, `wide` (all addresses) only unknown browsers.
+ */
+export function guessKeys(account, ip) {
+  const near = [`${account}|${ip}`, `ip:${ip}`];
+  const wide = `all:${account}`;
+  return { near, wide, keys: [...near, wide] };
+}
+
+/**
+ * Checks an email-or-username and password, with the lockout above. `device` is the browser's
+ * device cookie, if it sent one.
  * Returns { user } (id, email, username, role, session_id) or { error: 'wrong' | 'locked' }.
  * Used by the app's sign-in and by the Claude connector's sign-in page (workers/mcp).
  */
-export async function checkLogin(db, identifier, password, ip = 'local') {
+export async function checkLogin(db, identifier, password, ip = 'local', device = null) {
   const who = parseLogin(identifier);
   if (!who || typeof password !== 'string' || password.length > 200) return { error: 'wrong' };
-  const keys = [`${who.field}:${who.value}`, `ip:${ip}`];
-  if (await isLockedOut(db, keys)) return { error: 'locked' };
+  const { near, wide, keys } = guessKeys(`${who.field}:${who.value}`, ip);
+  if (await isLockedOut(db, near)) return { error: 'locked' };
   const user = await db
     .prepare(`SELECT id, pw, email, username, role, session_id FROM users WHERE ${who.field === 'email' ? 'email' : 'username'} = ?1`)
     .bind(who.value)
     .first();
+  if (await isLockedOut(db, [wide], Date.now(), MAX_FAILED_ALL_ADDRESSES)
+    && !(user && await isKnownDevice(db, user.id, device))) return { error: 'locked' };
   const ok = user ? await verifyPassword(password, user.pw) : (await burnTime(password), false);
   if (!ok) {
     await recordFailure(db, keys);

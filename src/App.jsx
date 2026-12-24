@@ -1,21 +1,10 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useTheme } from './hooks/useTheme.js';
 import { useScrolledFlag, reducedMotion } from './lib/motion.js';
 import { Loader2, ArrowRight, ShieldCheck, MailCheck } from 'lucide-react';
 import { FinanceProvider, useFinance } from './context/FinanceContext.jsx';
 import { notify } from './lib/notify.js';
-import { TransactionsView } from './components/Transactions/TransactionsView.jsx';
-import { SavingsView } from './components/Savings/SavingsView.jsx';
-import { PlannedView } from './components/Planned/PlannedView.jsx';
-import { ComingInView } from './components/ComingIn/ComingInView.jsx';
-import { SubscriptionsView } from './components/Subscriptions/SubscriptionsView.jsx';
-import { DebtView } from './components/Debt/DebtView.jsx';
-import { CheckInView } from './components/Freedom/CheckInView.jsx';
-import { MonthEndView } from './components/MonthEnd/MonthEndView.jsx';
-import { SplitView } from './components/Split/SplitView.jsx';
-import { PlanView } from './components/Split/IncomePlan.jsx';
-import { SettingsView } from './components/Settings/SettingsView.jsx';
 import { track } from './lib/usage.js';
 import { BankProvider } from './hooks/useBank.jsx';
 import { useWalletTaps } from './hooks/useWalletTaps.js';
@@ -26,6 +15,9 @@ import { syncMessage } from './utils/syncStatus.js';
 import { PaycheckPrompt, offerSplit } from './components/Split/Paycheck.jsx';
 import { WhatsNewOnUpdate } from './components/WhatsNew/WhatsNew.jsx';
 import { AuthProvider, useAuth, resetTokenFromHash } from './hooks/useAuth.jsx';
+import { Tour } from './components/Guide/Tour.jsx';
+import { RecoveryCodeSheet } from './components/Auth/RecoveryCodeSheet.jsx';
+import { InstallLink } from './components/Install/InstallSteps.jsx';
 import { Button } from './components/ui/button.jsx';
 import { Input } from './components/ui/input.jsx';
 import { Card, CardContent } from './components/ui/card.jsx';
@@ -39,16 +31,27 @@ import { useAuraModel } from './aura/model.js';
 import { PulseShell } from './pulse/PulseShell.jsx';
 import { Today as PulseToday, Budget as PulseBudget, DebtHero as PulseDebtHero } from './pulse/Pulse.jsx';
 import { PageBoundary } from './components/ux/PageBoundary.jsx';
+import { page as lazyPage, preloadPages } from './lib/pages.jsx';
 import { Assistant } from './components/AI/Assistant.jsx';
-
-// Only the owner opens the admin panel, so its code is loaded when asked for.
-const AdminView = lazy(() => import('./components/Admin/AdminView.jsx').then((m) => ({ default: m.AdminView })));
 
 // ─── Sign-in screen ───────────────────────────────────────────────────────────
 
+const TransactionsView = lazyPage(() => import('./components/Transactions/TransactionsView.jsx'), 'TransactionsView');
+const SavingsView = lazyPage(() => import('./components/Savings/SavingsView.jsx'), 'SavingsView');
+const PlannedView = lazyPage(() => import('./components/Planned/PlannedView.jsx'), 'PlannedView');
+const ComingInView = lazyPage(() => import('./components/ComingIn/ComingInView.jsx'), 'ComingInView');
+const SubscriptionsView = lazyPage(() => import('./components/Subscriptions/SubscriptionsView.jsx'), 'SubscriptionsView');
+const DebtView = lazyPage(() => import('./components/Debt/DebtView.jsx'), 'DebtView');
+const CheckInView = lazyPage(() => import('./components/Freedom/CheckInView.jsx'), 'CheckInView');
+const MonthEndView = lazyPage(() => import('./components/MonthEnd/MonthEndView.jsx'), 'MonthEndView');
+const SplitView = lazyPage(() => import('./components/Split/SplitView.jsx'), 'SplitView');
+const PlanView = lazyPage(() => import('./components/Split/IncomePlan.jsx'), 'PlanView');
+const SettingsView = lazyPage(() => import('./components/Settings/SettingsView.jsx'), 'SettingsView');
+const AdminView = lazyPage(() => import('./components/Admin/AdminView.jsx'), 'AdminView');
+
 function LoginPage() {
   const { login, signup } = useAuth();
-  const [mode, setMode] = useState('login'); // 'login' | 'signup' | 'forgot'
+  const [mode, setMode] = useState('login'); // 'login' | 'signup' | 'recover' | 'forgot'
   const [identifier, setIdentifier] = useState(''); // email or username (sign in) / email (sign up)
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -71,6 +74,7 @@ function LoginPage() {
   const switchMode = () => { setMode(mode === 'login' ? 'signup' : 'login'); setError(''); };
   const typing = (set) => (e) => { set(e.target.value); setError(''); };
 
+  if (mode === 'recover') return <RecoverAccount initial={identifier.trim()} onBack={() => { setMode('login'); setError(''); }} onNoCode={() => setMode('forgot')} />;
   if (mode === 'forgot') return <ForgotPassword initial={identifier.includes('@') ? identifier.trim() : ''} onBack={() => { setMode('login'); setError(''); }} />;
 
   return (
@@ -116,7 +120,7 @@ function LoginPage() {
                 <div className="flex items-baseline justify-between gap-2">
                   <label htmlFor="password" className="text-sm font-medium text-foreground">Password</label>
                   {mode === 'login' && (
-                    <button type="button" onClick={() => { setMode('forgot'); setError(''); }} className="text-xs font-semibold text-primary hover:underline">
+                    <button type="button" onClick={() => { setMode('recover'); setError(''); }} className="text-xs font-semibold text-primary hover:underline">
                       Forgot password?
                     </button>
                   )}
@@ -170,6 +174,8 @@ function AuthFrame({ children }) {
           <CardContent className="pt-5">{children}</CardContent>
         </Card>
 
+        <p className="text-center text-xs"><InstallLink /></p>
+
         <p className="text-center text-xs text-muted-foreground flex items-center justify-center gap-1.5">
           <ShieldCheck className="w-3.5 h-3.5 text-income" /> Private. No ads, no third-party tracking.
         </p>
@@ -178,7 +184,62 @@ function AuthFrame({ children }) {
   );
 }
 
-/** "Forgot password?": emails a one-time link. Never says whether the account exists. */
+/** "Forgot password?": the recovery code gets you back in, with no email needed. */
+function RecoverAccount({ initial, onBack, onNoCode }) {
+  const { recover } = useAuth();
+  const [login, setLogin] = useState(initial);
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const ready = login.trim() && code.trim() && password.length >= 10;
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    if (!ready) return;
+    setLoading(true);
+    setError('');
+    const err = await recover(login.trim(), code.trim(), password);
+    if (err) { setError(err); setLoading(false); return; }
+    notify({ id: 'password-reset', title: 'New password saved.', text: 'You’re signed in here and signed out everywhere else.' });
+  }
+
+  const typing = (set) => (e) => { set(e.target.value); setError(''); };
+  const plain = { autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false };
+
+  return (
+    <AuthFrame>
+      <form onSubmit={handleSubmit} className="space-y-3">
+        <h2 className="text-base font-semibold text-foreground">Forgot your password?</h2>
+        <p className="text-sm text-muted-foreground">Use the recovery code you saved to choose a new one.</p>
+        <div className="space-y-1.5">
+          <label htmlFor="recover-login" className="text-sm font-medium text-foreground">Email or username</label>
+          <Input id="recover-login" autoComplete="username" {...plain} autoFocus value={login} onChange={typing(setLogin)} />
+        </div>
+        <div className="space-y-1.5">
+          <label htmlFor="recover-code" className="text-sm font-medium text-foreground">Recovery code</label>
+          <Input id="recover-code" autoComplete="off" {...plain} placeholder="XXXX-XXXX-XXXX-XXXX" className="font-mono uppercase" value={code} onChange={typing(setCode)} />
+        </div>
+        <div className="space-y-1.5">
+          <label htmlFor="recover-password" className="text-sm font-medium text-foreground">New password</label>
+          <Input id="recover-password" type="password" autoComplete="new-password" minLength={10} value={password} onChange={typing(setPassword)} />
+          <p className="text-xs text-muted-foreground">At least 10 characters.</p>
+        </div>
+        {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+        <Button type="submit" className="w-full" size="lg" disabled={loading || !ready}>
+          {loading ? <><Loader2 className="w-4 h-4 animate-spin" /> One moment…</> : <>Save and sign in <ArrowRight className="w-4 h-4" /></>}
+        </Button>
+        <p className="text-center text-xs text-muted-foreground">
+          <button type="button" onClick={onNoCode} className="font-semibold text-primary hover:underline">No code?</button>
+          {' · '}
+          <button type="button" onClick={onBack} className="font-semibold text-primary hover:underline">Back to sign in</button>
+        </p>
+      </form>
+    </AuthFrame>
+  );
+}
+
+/** No recovery code: emails a one-time link. Never says whether the account exists. */
 function ForgotPassword({ initial, onBack }) {
   const { forgotPassword } = useAuth();
   const [login, setLogin] = useState(initial);
@@ -308,6 +369,9 @@ const pageFromHash = () => {
   return PAGES.includes(id) ? id : 'dashboard';
 };
 
+/** Holds the page's place for the moment its code takes to arrive. */
+const PageLoading = () => <div className="min-h-[70vh]" aria-busy="true" />;
+
 function AppShell() {
   const [page, setPage] = useState(pageFromHash);
   const [quickAdd, setQuickAdd] = useState(false);
@@ -316,6 +380,7 @@ function AppShell() {
   const { dbStatus } = useFinance();
   useScrolledFlag();
   useWalletTaps();
+  useEffect(() => { preloadPages(); }, []);
 
   // The sync dot is only a colour. Say it in words when it changes to something that matters.
   const lastSync = useRef(dbStatus);
@@ -333,6 +398,23 @@ function AppShell() {
       icon: dbStatus === 'connected' ? undefined : 'cloud-off',
     });
   }, [dbStatus]);
+
+  // Accounts from before recovery codes: say so once on this device.
+  useEffect(() => {
+    if (account?.recovery !== false) return;
+    try {
+      if (localStorage.getItem('financeos_recovery_nudged')) return;
+      localStorage.setItem('financeos_recovery_nudged', '1');
+    } catch { return; }
+    notify({
+      id: 'recovery',
+      title: 'Save a recovery code',
+      text: 'It gets you back in if you forget your password.',
+      tone: 'info',
+      duration: 9000,
+      action: { label: 'Make one', onClick: () => { window.location.hash = '/settings'; } },
+    });
+  }, [account?.recovery]);
 
   // The admin panel is only for the owner (the server checks too); anyone else lands on Settings.
   const shown = page === 'admin' && !account?.admin ? 'settings' : page;
@@ -410,7 +492,7 @@ function AuraApp({ page, navigate, quickAdd, setQuickAdd, views }) {
     : views[page];
   return (
     <AuraShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)} tone={tone}>
-      <div key={page} className={`au-view au-view-${page}`}><PageBoundary>{view}</PageBoundary></div>
+      <div key={page} className={`au-view au-view-${page}`}><PageBoundary><Suspense fallback={<PageLoading />}>{view}</Suspense></PageBoundary></div>
       {quickAdd && (
         <div className="au">
           <AddSheet
@@ -435,7 +517,7 @@ function PulseApp({ page, navigate, quickAdd, setQuickAdd, views }) {
     : views[page];
   return (
     <PulseShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)}>
-      <div key={page} className={`ps-view ps-view-${page}`}><PageBoundary>{view}</PageBoundary></div>
+      <div key={page} className={`ps-view ps-view-${page}`}><PageBoundary><Suspense fallback={<PageLoading />}>{view}</Suspense></PageBoundary></div>
       {quickAdd && (
         <div className="au">
           <AddSheet
@@ -471,6 +553,8 @@ function AppRouter() {
   return (
     <FinanceProvider>
       <BankProvider><AppShell /></BankProvider>
+      <RecoveryCodeSheet />
+      <Tour />
     </FinanceProvider>
   );
 }

@@ -123,13 +123,6 @@ export function startUpdateWatcher() {
   // Remember the page before an update reload.
   onBeforeReload(() => { try { sessionStorage.setItem(ROUTE_KEY, window.location.hash); } catch { /* private mode */ } });
 
-  // A lazily loaded file from the old build is gone after a deploy: reload into the new one
-  // instead of showing a broken screen.
-  window.addEventListener('vite:preloadError', (e) => {
-    e.preventDefault();
-    applyUpdate();
-  });
-
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js', { scope: '/' })
       .then((r) => { registration = r; })

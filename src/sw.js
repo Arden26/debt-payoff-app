@@ -62,7 +62,9 @@ async function cacheFirst(request) {
   const hit = await cache.match(request);
   if (hit) return hit;
   const res = await fetch(request);
-  if (res.ok && new URL(request.url).pathname.startsWith('/assets/')) cache.put(request, res.clone());
+  // A missing file can come back as the app's HTML page with a 200; never keep that as an asset.
+  const html = res.headers.get('Content-Type')?.includes('text/html');
+  if (res.ok && !html && new URL(request.url).pathname.startsWith('/assets/')) cache.put(request, res.clone());
   return res;
 }
 

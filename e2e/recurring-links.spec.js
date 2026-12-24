@@ -12,6 +12,10 @@ test('a recurring bill can pay a debt, and the Debt page shows it', async ({ pag
   await page.getByLabel('Amount ($)').fill('310');
   await page.getByRole('group', { name: 'Pays which debts?' }).getByRole('button', { name: /Car loan/ }).click();
   await expect(page.getByText(/Car loan’s payment is \$310 a month/)).toBeVisible();
+  // Put the keyboard away and let the sheet settle, so the tap can't miss (as in flows.spec.js).
+  await page.getByLabel('Amount ($)').evaluate((el) => el.blur());
+  await expect(page.locator('html')).not.toHaveClass(/kb-open/);
+  await page.getByRole('dialog').evaluate((el) => Promise.all(el.parentElement.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {}))));
   await page.getByRole('button', { name: 'Add Recurring' }).click();
   await waitForSave(saves, (s) => s.recurringItems.some((r) => r.name === 'Car payment' && r.debtId === 'debt-car' && r.category === 'Debt Payment'));
   await expect(page.getByText('Pays Car loan')).toBeVisible();
