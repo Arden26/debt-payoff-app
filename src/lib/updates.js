@@ -123,11 +123,12 @@ export function startUpdateWatcher() {
   // Remember the page before an update reload.
   onBeforeReload(() => { try { sessionStorage.setItem(ROUTE_KEY, window.location.hash); } catch { /* private mode */ } });
 
-  // A lazily loaded file from the old build is gone after a deploy: reload into the new one
-  // instead of showing a broken screen.
-  window.addEventListener('vite:preloadError', (e) => {
-    e.preventDefault();
-    applyUpdate();
+  // A lazily loaded file didn't arrive, perhaps because a deploy replaced it. Look for a new
+  // build; no reload here, as this also happens offline and while files are fetched in the
+  // background (a page someone is opening handles its own failure, src/lib/pages.jsx).
+  window.addEventListener('vite:preloadError', () => {
+    if (navigator.onLine === false) return;
+    checkForUpdate(true).then((found) => { if (found) whenFound(false); }).catch(() => {});
   });
 
   if ('serviceWorker' in navigator) {

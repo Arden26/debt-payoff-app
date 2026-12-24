@@ -1,5 +1,6 @@
 import { Check, X } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
+import { InstallLink } from '../Install/InstallSteps.jsx';
 
 /**
  * A short "get set up" list on Today for a new account, until it's done. Safe to spend, the plan
@@ -30,6 +31,7 @@ export function SetupCard({ go, onAdd }) {
           </li>
         ))}
       </ol>
+      <InstallLink className="ux-setup-install" />
     </section>
   );
 }

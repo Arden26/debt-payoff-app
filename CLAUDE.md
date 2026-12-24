@@ -49,6 +49,8 @@ Purely internal changes (tests, refactors, docs) need no bump.
 
 ## Rules
 
+- "How it works" (`src/data/guide.js`): a change to what a page does updates its section in the same release.
+
 - No one-off toasts or banners: every short message goes through `notify()` (`src/lib/notify.js`).
   A problem caused by one specific control may stay inline next to that control.
 - The service worker (`src/sw.js`) must never cache `/version.json`.

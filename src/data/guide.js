@@ -1,0 +1,78 @@
+/**
+ * "How it works" (Settings) and the first-time tour. All the words live here.
+ *
+ * Keep it true: a change to what a page does updates its section in the same release.
+ * `page` is the address its "Open" button goes to; `aiOnly` shows only with the assistant.
+ */
+export const GUIDE = [
+  {
+    id: 'today', page: 'dashboard', title: 'Today',
+    tips: [
+      'Safe to spend is what’s left after bills, debt payments and money you’ve set aside.',
+      'Debt payments lists what to pay from each paycheck, due-soon ones first.',
+      'If a due date passes with nothing logged, you’ll be asked “Did you pay this?”.',
+    ],
+  },
+  {
+    id: 'add', page: 'transactions', title: 'Logging money',
+    tips: [
+      'Tap the + button to log money in or out.',
+      'Activity lists everything. You can search it, and import a bank statement as a CSV file.',
+      'Swipe a row on a phone to edit or delete it. Deleting offers Undo.',
+    ],
+  },
+  {
+    id: 'budget', page: 'budget', title: 'Budget',
+    tips: ['Set a limit for each category and see what’s left this month.'],
+  },
+  {
+    id: 'debt', page: 'debt', title: 'Debt',
+    tips: [
+      'Add each debt with its balance, interest rate, minimum and due day.',
+      'See your debt-free date, and try paying a little extra to watch it move.',
+      'Snowball pays the smallest balance first. Avalanche pays the highest rate first.',
+    ],
+  },
+  {
+    id: 'plan', page: 'plan', title: 'Your plan and Split',
+    tips: [
+      'Your plan shows what you can afford and where spare money should go.',
+      'The Split calculator divides a paycheck the way your plan says.',
+    ],
+  },
+  {
+    id: 'bills', page: 'subscriptions', title: 'Recurring, planned and coming in',
+    tips: [
+      'Recurring holds bills and subscriptions. A bill can pay a debt.',
+      'Planned expenses are future costs you can save for bit by bit.',
+      'Money coming in keeps your paydays and money you’re expecting.',
+    ],
+  },
+  {
+    id: 'checkin', page: 'checkin', title: 'Check-in and recap',
+    tips: [
+      'The weekly check-in takes five minutes: confirm payments and see progress.',
+      'The monthly recap compares balances with your bank and shows how the month went.',
+    ],
+  },
+  {
+    id: 'assistant', aiOnly: true, title: 'Assistant',
+    tips: ['Tap ✦ to ask about your money or add things by typing. Nothing saves until you say so.'],
+  },
+  {
+    id: 'account', page: 'settings', title: 'Your account',
+    tips: [
+      'Keep your recovery code safe: it gets you back in if you forget your password.',
+      'Add FinanceOS to your home screen to get reminders on your phone.',
+      'Settings has your look, reminders, bank connections and backups.',
+    ],
+  },
+];
+
+/** The first-time tour, shown once after creating an account. */
+export const TOUR = [
+  { title: 'Welcome to FinanceOS', text: 'It shows what’s safe to spend and when you’ll be out of debt.' },
+  { title: 'Start with three things', text: 'What you have now, your pay and your debts. “Get set up” on Today walks you through them.' },
+  { title: 'Log as you go', text: 'Tap + whenever money moves. Today and your debt-free date update by themselves.' },
+  { title: 'Stuck? Look here', text: 'Settings → How it works explains every page.' },
+];

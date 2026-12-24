@@ -41,6 +41,7 @@ test('a save that gets a 500 says the server is unavailable, not Offline, and re
 test('a load that gets 503 (DB not configured) does not say Offline', async ({ page, errors }) => {
   await openApp(page);
   await page.route('**/api/load', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"DB not configured"}' }));
+  await page.waitForLoadState('networkidle'); // the pages fetched in the background (WebKit gotcha)
   await page.reload();
   await expect(notice(page, SERVER)).toBeVisible();
   await expect(notice(page, OFFLINE)).toHaveCount(0);

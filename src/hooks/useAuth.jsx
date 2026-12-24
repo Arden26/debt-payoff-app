@@ -19,6 +19,8 @@ export const LS_CLEAR_ON_SIGNOUT = [
   'financeos_notified_reminders',
   'financeos_push_endpoint', // this device's reminder address (src/lib/push.js)
   'financeos_push_refreshed',
+  'financeos_tour',
+  'financeos_recovery_nudged', // the next account on this device gets its own reminder
   LS_ACCOUNT,
 ];
 /** Fired on sign-out so in-memory things (the assistant chat) forget too. */
@@ -38,6 +40,7 @@ const ERRORS = {
   delete_failed: 'Couldn’t delete everything just now. Nothing was removed from your account; try again.',
   offline: 'Can’t reach the server. Check your connection.',
   bad_link: 'This reset link has expired or was already used. Ask for a new one.',
+  bad_code: 'That email or username and recovery code don’t match. A code works only once.',
 };
 /** Where a password reset link puts its one-time token: /#reset=<64 hex>. */
 export const resetTokenFromHash = (hash = window.location.hash) => (/^#reset=([0-9a-f]{64})$/.exec(hash) || [])[1] || null;
@@ -53,6 +56,8 @@ export function AuthProvider({ children }) {
   const [status, setStatus] = useState('loading');
   const [account, setAccount] = useState(null);
   const [offline, setOffline] = useState(false);
+  // A recovery code just made, waiting to be saved. Only ever in memory.
+  const [recoveryCode, setRecoveryCode] = useState(null);
 
   const signedIn = useCallback((acc) => {
     try { localStorage.setItem(LS_ACCOUNT, JSON.stringify(acc)); } catch { /* ignore */ }
@@ -67,6 +72,7 @@ export function AuthProvider({ children }) {
     try { LS_CLEAR_ON_SIGNOUT.forEach((k) => localStorage.removeItem(k)); } catch { /* ignore */ }
     try { window.dispatchEvent(new Event(SIGNED_OUT_EVENT)); } catch { /* ignore */ }
     setAccount(null);
+    setRecoveryCode(null);
     setStatus('signedOut');
   }, []);
 
@@ -101,6 +107,8 @@ export function AuthProvider({ children }) {
     }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return ERRORS[data.error] || 'Something went wrong. Please try again.';
+    if (data.recovery) setRecoveryCode(data.recovery);
+    if (action === 'signup') { try { localStorage.setItem('financeos_tour', '1'); } catch { /* no tour then */ } }
     signedIn(data.account);
     return null;
   }, [signedIn]);
@@ -110,6 +118,9 @@ export function AuthProvider({ children }) {
   const signup = useCallback((email, username, password) => submit('signup', { email, username, password }), [submit]);
   /** Set a new password from a reset link; signs in here. Resolves to an error message, or null. */
   const resetPassword = useCallback((token, password) => submit('reset', { token, password }), [submit]);
+
+  /** Forgot password, with the recovery code. Resolves to an error message, or null. */
+  const recover = useCallback((login, code, password) => submit('recover', { login, code, password }), [submit]);
 
   /** Ask for a reset link by email. Returns { error } or { email } (false: email isn't set up). */
   const forgotPassword = useCallback(async (login) => {
@@ -177,6 +188,16 @@ export function AuthProvider({ children }) {
     return null;
   }, [accountAction, signedOut]);
 
+  /** Replace the recovery code (needs the password). Returns an error message, or null. */
+  const newRecovery = useCallback(async (password) => {
+    const res = await accountAction('recovery_new', { password });
+    if (res.error) return res.error;
+    setRecoveryCode(res.recovery);
+    signedIn({ ...account, recovery: true });
+    return null;
+  }, [accountAction, account, signedIn]);
+  const dismissRecovery = useCallback(() => setRecoveryCode(null), []);
+
   const logout = useCallback(async () => {
     // Stop this account's reminders on this device while the server still knows who we are.
     await Promise.race([disablePush().catch(() => {}), new Promise((r) => { setTimeout(r, 2500); })]);
@@ -194,7 +215,7 @@ export function AuthProvider({ children }) {
   const tellerReady = Boolean(account?.teller);
 
   return (
-    <AuthContext.Provider value={{ status, account, offline, canConnectBanks, tellerReady, login, signup, forgotPassword, resetPassword, logout, expired, setUsername, changePassword, signOutOthers, deleteAccount }}>
+    <AuthContext.Provider value={{ status, account, offline, canConnectBanks, tellerReady, login, signup, forgotPassword, resetPassword, recover, recoveryCode, newRecovery, dismissRecovery, logout, expired, setUsername, changePassword, signOutOthers, deleteAccount }}>
       {children}
     </AuthContext.Provider>
   );

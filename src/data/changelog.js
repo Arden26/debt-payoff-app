@@ -25,6 +25,17 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.23.0',
+    date: '2026-12-24',
+    title: 'Safer, quicker, clearer',
+    items: [
+      { icon: 'shield', title: 'Recovery codes', text: 'Forgot your password? A saved code gets you back in. Make yours in Settings.' },
+      { icon: 'card', title: 'Did you pay this?', text: 'Missed a due date? We ask instead of guessing, and put anything unpaid first.' },
+      { icon: 'search', title: 'How it works', text: 'A short guide in Settings, a tour for new people and home screen steps for phones.' },
+      { icon: 'zap', title: 'Opens faster', text: 'The app now loads what you need first and the rest in the background.' },
+    ],
+  },
+  {
     version: '1.22.0',
     date: '2026-12-24',
     title: 'Smarter right on your phone',
