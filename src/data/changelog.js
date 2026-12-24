@@ -25,6 +25,17 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.23.0',
+    date: '2026-12-24',
+    title: 'More like a real iPhone app',
+    items: [
+      { icon: 'phone', title: 'A proper launch screen', text: 'Opening from your Home Screen now shows the FinanceOS mark instead of a blank screen.' },
+      { icon: 'sparkles', title: 'iPhone-style questions', text: 'Restore, import and delete now ask with a sheet from the bottom, not a web pop-up.' },
+      { icon: 'wallet', title: 'Exports use Share', text: 'Save backups and reports to Files, AirDrop or Mail from the iPhone share sheet.' },
+      { icon: 'refresh', title: 'Tabs keep your place', text: 'Switch tabs and come back to the same spot, just like other iPhone apps.' },
+    ],
+  },
+  {
     version: '1.22.0',
     date: '2026-12-24',
     title: 'Smarter right on your phone',

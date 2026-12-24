@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { formatCurrency, STRATEGY_LABELS } from '../utils/debtCalc.js';
 import { track } from '../lib/usage.js';
+import { saveFile } from '../lib/saveFile.js';
+import { notify } from '../lib/notify.js';
 
 export function ExportButtons({ results, debts, income, strategy }) {
   const [exporting, setExporting] = useState(null);
@@ -26,7 +28,7 @@ export function ExportButtons({ results, debts, income, strategy }) {
       buildPDF(jsPDF, autoTable, results, debts, income, strategy);
     } catch (err) {
       console.error('PDF export failed:', err);
-      alert('PDF export failed. Try CSV instead.');
+      notify({ id: 'export', tone: 'error', title: 'PDF export failed', text: 'Try CSV instead.' });
     } finally {
       setExporting(null);
     }
@@ -218,19 +220,11 @@ function buildPDF(jsPDF, autoTable, results, debts, income, strategy) {
     );
   }
 
-  doc.save('debt-payoff-plan.pdf');
+  saveFile(doc.output('blob'), 'debt-payoff-plan.pdf');
 }
 
 // ── Util ─────────────────────────────────────────────────────────────────────
 
 function downloadFile(content, mimeType, filename) {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  saveFile(new Blob([content], { type: mimeType }), filename);
 }

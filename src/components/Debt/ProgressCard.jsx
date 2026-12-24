@@ -7,6 +7,7 @@ import { useTheme } from '../../hooks/useTheme.js';
 import { chartTheme, withAlpha } from '../../lib/chartTheme.js';
 import { CardHead } from '../ui/layout.jsx';
 import { cn } from '../../lib/utils.js';
+import { confirmSheet } from '../../lib/confirm.js';
 import '../PayoffChart.jsx'; // registers the line chart pieces
 
 const monthLabel = (ym) => new Date(`${ym}-01T00:00:00`).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
@@ -85,10 +86,12 @@ export function ProgressCard({ className }) {
       ? `About ${plural(months, 'month')} behind.`
       : '';
 
-  function startOver() {
-    if (window.confirm('Start a new plan from today? Progress will be measured from your balances and monthly amount as they are now.')) {
-      dispatch({ type: 'RESET_DEBT_PLAN' });
-    }
+  async function startOver() {
+    const yes = await confirmSheet({
+      message: 'Start a new plan from today? Progress will be measured from your balances and monthly amount as they are now.',
+      confirmLabel: 'Start a new plan',
+    });
+    if (yes) dispatch({ type: 'RESET_DEBT_PLAN' });
   }
 
   return (
