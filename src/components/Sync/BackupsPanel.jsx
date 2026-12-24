@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { History, Loader2 } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { MAX_SAVE_BYTES } from '../../hooks/useStorage.js';
+import { confirmSheet } from '../../lib/confirm.js';
 
 const mb = (bytes) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 const when = (ms) => new Date(ms).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -51,7 +52,12 @@ export function BackupsPanel() {
   }, []);
 
   async function restore(b) {
-    if (!window.confirm(`Go back to your data as it was on ${when(b.createdAt)}? Everything since then is replaced. What you have now is kept as a backup first.`)) return;
+    const yes = await confirmSheet({
+      message: `Go back to your data as it was on ${when(b.createdAt)}? Everything since then is replaced. What you have now is kept as a backup first.`,
+      confirmLabel: 'Restore this backup',
+      destructive: true,
+    });
+    if (!yes) return;
     setBusy(b.day);
     try {
       const res = await fetch(`/api/backups?day=${encodeURIComponent(b.day)}`);

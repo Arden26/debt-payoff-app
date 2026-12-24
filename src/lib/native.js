@@ -10,7 +10,7 @@ import { APP_VERSION } from './version.js';
 const isTouch = () => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
 // iOS slides the screen for the keyboard instead of resizing the page (Android resizes it, which
 // the viewport tag asks for), so the keyboard tricks below are for iOS only.
-const isIOS = () => typeof navigator !== 'undefined' &&
+export const isIOS = () => typeof navigator !== 'undefined' &&
   (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 const isTextField = (el) =>
   el instanceof HTMLElement &&

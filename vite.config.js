@@ -57,7 +57,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         // Fonts ship with the app for every style. Precache the Latin files; other scripts
         // (Cyrillic, Greek, Vietnamese...) are fetched and cached the first time they're needed.
-        globIgnores: ['**/*-{cyrillic,cyrillic-ext,greek,greek-ext,vietnamese,latin-ext}-*.woff2', 'sw.js'],
+        // Launch screens are read by iOS itself, one per phone: no need to hold all of them.
+        globIgnores: ['**/*-{cyrillic,cyrillic-ext,greek,greek-ext,vietnamese,latin-ext}-*.woff2', 'sw.js', 'splash/**'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       },
       devOptions: {

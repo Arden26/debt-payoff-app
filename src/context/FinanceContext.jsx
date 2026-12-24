@@ -1,3 +1,6 @@
+import { saveFile } from '../lib/saveFile.js';
+import { confirmSheet } from '../lib/confirm.js';
+import { notify } from '../lib/notify.js';
 import { createContext, useContext, useReducer, useEffect, useCallback, useMemo, useRef, useState } from 'react';
 import { todayISO } from '../utils/formatters.js';
 import { useStorage } from '../hooks/useStorage.js';
@@ -202,12 +205,7 @@ export function FinanceProvider({ children }) {
       [JSON.stringify({ ...state, exportedAt: new Date().toISOString(), version: 1 }, null, 2)],
       { type: 'application/json' }
     );
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `financeos-backup-${todayISO()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    saveFile(blob, `financeos-backup-${todayISO()}.json`);
   }, [state]);
 
   /** Export transactions as a CSV file */
@@ -225,12 +223,7 @@ export function FinanceProvider({ children }) {
     ].join(','));
     const csv = [header.join(','), ...rows].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `financeos-transactions-${todayISO()}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    saveFile(blob, `financeos-transactions-${todayISO()}.csv`);
   }, [state.transactions]);
 
   /** Import data from a JSON backup file (prompts file picker) */
@@ -242,15 +235,20 @@ export function FinanceProvider({ children }) {
       const file = e.target.files?.[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = (ev) => {
+      reader.onload = async (ev) => {
         try {
           const parsed = JSON.parse(ev.target.result);
           const { exportedAt, version, ...data } = parsed; // eslint-disable-line no-unused-vars
           const when = exportedAt ? ` from ${new Date(exportedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : '';
-          if (!window.confirm(`Replace all your data with this backup${when}? What you have now is kept in Settings → Backups for 30 days.`)) return;
+          const yes = await confirmSheet({
+            message: `Replace all your data with this backup${when}? What you have now is kept in Settings → Backups for 30 days.`,
+            confirmLabel: 'Replace my data',
+            destructive: true,
+          });
+          if (!yes) return;
           replaceAll(data);
         } catch {
-          alert('Invalid backup file. Please select a valid FinanceOS .json backup.');
+          notify({ id: 'import', tone: 'error', title: 'That file didn’t open', text: 'Choose a FinanceOS .json backup.' });
         }
       };
       reader.readAsText(file);
