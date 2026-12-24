@@ -15,6 +15,12 @@ html {
   overscroll-behavior: none;
 }
 body { overscroll-behavior-y: none; }
+/*
+ * iOS 26 can leave a home screen app shorter than the screen by the height of the status bar
+ * (the auto screen reports: 894 of 956). Asking for the whole screen on <html> is the workaround
+ * others found (checked by them in the iOS simulator, not by us on a phone).
+ */
+html.ios.standalone { height: 100vh; }
 *, *::before, *::after { -webkit-tap-highlight-color: transparent; }
 
 /*

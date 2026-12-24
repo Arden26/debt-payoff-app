@@ -1,10 +1,9 @@
-import { useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { DebtForm } from '../DebtForm.jsx';
 import { DebtList } from '../DebtList.jsx';
 import { IncomeSettings } from '../IncomeSettings.jsx';
 import { StrategyPanel } from '../StrategyPanel.jsx';
-import { PayoffChart } from '../PayoffChart.jsx';
 import { TimelineTable } from '../TimelineTable.jsx';
 import { Summary } from '../Summary.jsx';
 import { ExportButtons } from '../ExportButtons.jsx';
@@ -13,12 +12,15 @@ import { Modal } from '../Shared/Modal.jsx';
 import { DebtSuggestions } from '../Bank/DebtSuggestions.jsx';
 import { isTrackedKlarna, klarnaFormValues, klarnaFormResult } from '../../utils/klarna.js';
 import { PageHeader, CardHead } from '../ui/layout.jsx';
-import { ProgressCard } from './ProgressCard.jsx';
 import { DebtTools } from '../Freedom/DebtTools.jsx';
 import { JumpNav } from '../ux/JumpNav.jsx';
 import { useUndo } from '../../hooks/useUndo.js';
 import { todayISO } from '../../utils/formatters.js';
 import { debtBudget } from '../../utils/insights.js';
+
+// The chart library is large and only this page draws charts, so it loads with them.
+const PayoffChart = lazy(() => import('../PayoffChart.jsx').then((m) => ({ default: m.PayoffChart })));
+const ProgressCard = lazy(() => import('./ProgressCard.jsx').then((m) => ({ default: m.ProgressCard })));
 
 const TABS = [
   { id: 'chart', label: 'Chart' },
@@ -132,7 +134,7 @@ export function DebtView({ header } = {}) {
           {results ? (
             <>
               <div data-jump="Progress" className="space-y-4"><Summary results={results} monthlyBudget={monthlyBudget} totalDebt={totalBalance} />
-              <ProgressCard /></div>
+              <Suspense fallback={null}><ProgressCard /></Suspense></div>
               <div className="card" data-jump="Chart">
                 <div className="flex items-center gap-1 p-3 border-b border-border flex-wrap">
                   {TABS.map((tab) => (
@@ -145,7 +147,7 @@ export function DebtView({ header } = {}) {
                   </div>
                 </div>
                 <div className="p-4 md:p-5 overflow-x-auto">
-                  {activeTab === 'chart' && <PayoffChart results={results} debts={debts} />}
+                  {activeTab === 'chart' && <Suspense fallback={<div className="h-64" />}><PayoffChart results={results} debts={debts} /></Suspense>}
                   {activeTab === 'timeline' && <TimelineTable results={results} debts={debts} />}
                   {activeTab === 'payoff-order' && <PayoffOrderPanel results={results} debts={debts} />}
                 </div>

@@ -25,6 +25,15 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.21.1',
+    date: '2026-12-24',
+    title: 'Quicker to open',
+    items: [
+      { icon: 'zap', title: 'A lighter start', text: 'Charts now load only when you need them, so the app has less to open.' },
+      { icon: 'phone', title: 'iPhone screen fit', text: 'A new try at stopping the home screen app from sitting short of the bottom after typing.' },
+    ],
+  },
+  {
     version: '1.21.0',
     date: '2026-12-24',
     title: 'Happy holidays from FinanceOS',

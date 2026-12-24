@@ -236,6 +236,13 @@ for (const style of STYLES) {
 const asHomeScreenApp = (page) => page.addInitScript(() => {
   Object.defineProperty(Navigator.prototype, 'standalone', { configurable: true, get: () => true });
 });
+test('on an iPhone home screen the page asks for the whole screen', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'iPhone only');
+  await asHomeScreenApp(page);
+  await openApp(page);
+  expect(await page.evaluate(() => document.documentElement.offsetHeight)).toBe(page.viewportSize().height);
+});
+
 async function openEditRecurring(page, style = 'aura') {
   await openApp(page, { route: 'subscriptions', mode: 'dark', style });
   await page.getByRole('button', { name: /^Edit/ }).first().evaluate((b) => b.click());
