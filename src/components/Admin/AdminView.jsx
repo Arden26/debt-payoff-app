@@ -8,6 +8,7 @@ import { PageHeader, StatTile } from '../ui/layout.jsx';
 import { FEEDBACK_KINDS } from '../Feedback/FeedbackSheet.jsx';
 import { haptic } from '../../lib/native.js';
 import { cn } from '../../lib/utils.js';
+import { confirmSheet } from '../../lib/confirm.js';
 
 /**
  * The owner's admin panel (#/admin): who has an account, sign-ins and sign-ups, which parts of
@@ -580,7 +581,7 @@ function FeedbackInbox({ items, post }) {
                     )}
                   <button
                     disabled={busy}
-                    onClick={() => { if (window.confirm('Delete this feedback?')) act(f.id, { action: 'feedback_delete' }); }}
+                    onClick={async () => { if (await confirmSheet({ message: 'Delete this feedback?', confirmLabel: 'Delete', destructive: true })) act(f.id, { action: 'feedback_delete' }); }}
                     aria-label="Delete"
                     className="w-9 h-9 flex items-center justify-center rounded-full text-muted-foreground hover:text-destructive"
                   >

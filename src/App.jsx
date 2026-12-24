@@ -21,6 +21,7 @@ import { track } from './lib/usage.js';
 import { BankProvider } from './hooks/useBank.jsx';
 import { useWalletTaps } from './hooks/useWalletTaps.js';
 import { Notices } from './components/ux/Notices.jsx';
+import { ConfirmSheet } from './components/ux/ConfirmSheet.jsx';
 import { SaveBanner } from './components/Sync/SaveBanner.jsx';
 import { syncMessage } from './utils/syncStatus.js';
 import { PaycheckPrompt, offerSplit } from './components/Split/Paycheck.jsx';
@@ -292,6 +293,11 @@ function ResetPassword({ token, onDone }) {
 // Each page has its own address (#/debt, #/budget…) so refresh keeps your place and the
 // browser / swipe-back gesture moves between pages.
 const PAGES = ['dashboard', 'transactions', 'budget', 'savings', 'income', 'planned', 'subscriptions', 'debt', 'plan', 'split', 'checkin', 'recap', 'settings', 'admin'];
+// The tab bar's pages. Like an iPhone app's tabs, each keeps its place, and in the home-screen app
+// switching to one adds no history, so swiping back doesn't walk through every tab you tapped.
+const TAB_PAGES = ['dashboard', 'transactions', 'budget', 'debt'];
+const isTouchDevice = () => document.documentElement.classList.contains('touch');
+const inHomeScreenApp = () => isTouchDevice() && document.documentElement.classList.contains('standalone');
 // Old addresses that moved: What you can afford is now part of the Plan page.
 const MOVED = { afford: 'plan' };
 const pageFromHash = () => {
@@ -332,15 +338,23 @@ function AppShell() {
   // Count page visits for the owner's "most used" list (page names only).
   useEffect(() => { if (shown !== 'admin') track(`page:${shown}`); }, [shown]);
 
+  const scrolls = useRef({});
+  const current = useRef(page);
   useEffect(() => {
     const onHash = () => {
-      const go = () => { setPage(pageFromHash()); window.scrollTo({ top: 0 }); };
+      const next = pageFromHash();
+      scrolls.current[current.current] = window.scrollY;
+      current.current = next;
+      const top = isTouchDevice() && TAB_PAGES.includes(next) ? scrolls.current[next] ?? 0 : 0;
+      const scroll = () => window.scrollTo({ top, behavior: 'instant' });
+      // Again a frame later: a page can still be growing to its full height as it appears.
+      const go = () => { flushSync(() => setPage(next)); scroll(); if (top) requestAnimationFrame(scroll); };
       // Pages morph into each other (the header band reshapes, the content slides) where the
       // browser supports view transitions.
       if (document.documentElement.dataset.theme && document.startViewTransition && !reducedMotion()) {
         // Tapping tabs quickly skips the transition still running. That's expected, so its
         // promises' "Transition was skipped" rejections are not errors.
-        const vt = document.startViewTransition(() => flushSync(go));
+        const vt = document.startViewTransition(go);
         const ignore = () => {};
         vt.ready?.catch(ignore);
         vt.finished?.catch(ignore);
@@ -369,13 +383,16 @@ function AppShell() {
 
   function navigate(id) {
     if (id === page) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-    window.location.hash = id === 'dashboard' ? '' : `/${id}`; // hashchange updates the page
+    const hash = id === 'dashboard' ? '' : `/${id}`;
+    // hashchange updates the page either way
+    if (inHomeScreenApp() && TAB_PAGES.includes(id)) window.location.replace(`#${hash}`);
+    else window.location.hash = hash;
   }
 
   const props = { page: shown, navigate, quickAdd, setQuickAdd, views };
   const app = layout === 'pulse' ? <PulseApp {...props} />
     : <AuraApp {...props} />;
-  return <>{app}<Assistant page={shown} /><SaveBanner /><PaycheckPrompt /><WhatsNewOnUpdate /><Notices /></>;
+  return <>{app}<Assistant page={shown} /><SaveBanner /><PaycheckPrompt /><WhatsNewOnUpdate /><ConfirmSheet /><Notices /></>;
 }
 
 /** The app in the Aura style: its own frame, its own Today, Budget and Debt hero, its own add sheet. */
