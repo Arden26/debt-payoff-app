@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { APP_VERSION } from './version.js';
 
 /**
  * Make the web app behave like an iPhone app (see styles/native.css for the CSS half):
@@ -139,7 +140,7 @@ const viewportFacts = () => {
   return {
     ih: window.innerHeight, ch: document.documentElement.clientHeight, full: fullHeight(),
     vh: Math.round(vv?.height ?? 0), vt: Math.round(vv?.offsetTop ?? 0), pt: Math.round(vv?.pageTop ?? 0),
-    sy: Math.round(window.scrollY), sw: window.screen?.width, sh: window.screen?.height,
+    sy: Math.round(window.scrollY), hh: document.documentElement.offsetHeight, sw: window.screen?.width, sh: window.screen?.height,
     lock: pageLocks, app: isStandalone(), kb: kbHeight,
   };
 };
@@ -155,7 +156,7 @@ function reportStuck(fixedBy, before) {
     fetch('/api/feedback', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind: 'bug', message: message.slice(0, 1900), page: 'screen' }),
+      body: JSON.stringify({ kind: 'bug', message: message.slice(0, 1900), page: 'screen', version: APP_VERSION }),
       keepalive: true,
     }).catch(() => { /* offline */ });
   } catch { /* fine */ }

@@ -462,7 +462,7 @@ function AppShell() {
     checkin:       <CheckInView onNavigate={(id) => navigate(id)} />,
     recap:         <MonthEndView onNavigate={(id) => navigate(id)} />,
     settings:      <SettingsView onNavigate={(id) => navigate(id)} />,
-    admin:         <AdminView onBack={() => navigate('settings')} />,
+    admin:         <Suspense fallback={null}><AdminView onBack={() => navigate('settings')} /></Suspense>,
   };
 
   function navigate(id) {

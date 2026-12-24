@@ -1,0 +1,18 @@
+/** Code that loads only when needed still arrives: the debt charts, the PDF export. */
+import { readFile } from 'node:fs/promises';
+import { test, expect, openApp, STYLES } from './fixtures.js';
+
+for (const style of STYLES) {
+  test(`${style}: the debt charts draw and the PDF report downloads`, async ({ page, errors }) => {
+    await openApp(page, { style, route: 'debt' });
+    await expect(page.locator('[data-jump="Chart"] canvas')).toBeVisible();
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTitle('Export as PDF report').click(),
+    ]);
+    const pdf = await readFile(await download.path());
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(pdf.length).toBeGreaterThan(3000);
+    expect(errors).toEqual([]);
+  });
+}

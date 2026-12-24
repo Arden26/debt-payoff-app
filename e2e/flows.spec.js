@@ -34,6 +34,10 @@ async function addTransaction(page, { type = 'expense', amount, name, category }
   for (const k of String(amount)) await sheet.getByRole('button', { name: k, exact: true }).click();
   if (name) await sheet.getByLabel('Description').fill(name);
   if (category) await sheet.getByRole('option', { name: category === 'Debt Payment' ? 'Debt' : category, exact: true }).click();
+  // Put the keyboard away and let the sheet finish moving back down, so the tap can't miss.
+  await sheet.getByLabel('Description').evaluate((el) => el.blur());
+  await expect(page.locator('html')).not.toHaveClass(/kb-open/);
+  await sheet.evaluate((el) => Promise.all(el.parentElement.getAnimations({ subtree: true }).map((anim) => anim.finished.catch(() => {}))));
   await sheet.getByRole('button', { name: /^Add (money in|money out|payment)$/ }).click();
   await expect(sheet).toBeHidden({ timeout: 5_000 });
 }
