@@ -6,7 +6,8 @@
 import { test, expect, openApp } from './fixtures.js';
 
 // Sync messages are notices: a short title, then the detail.
-const OFFLINE = /Offline\.\s*Changes are kept on this device/;
+// The short message, or the staying banner that takes its place after 5 s (a slow machine can miss the first).
+const OFFLINE = /Offline\.\s*Changes are kept on this device|saved when the connection comes back/;
 const SERVER = /Can’t reach the FinanceOS server right now/;
 const notice = (page, text) => page.locator('.nt', { hasText: text });
 

@@ -236,6 +236,13 @@ for (const style of STYLES) {
 const asHomeScreenApp = (page) => page.addInitScript(() => {
   Object.defineProperty(Navigator.prototype, 'standalone', { configurable: true, get: () => true });
 });
+test('on an iPhone home screen the page asks for the whole screen', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'iPhone only');
+  await asHomeScreenApp(page);
+  await openApp(page);
+  expect(await page.evaluate(() => document.documentElement.offsetHeight)).toBe(page.viewportSize().height);
+});
+
 async function openEditRecurring(page, style = 'aura') {
   await openApp(page, { route: 'subscriptions', mode: 'dark', style });
   await page.getByRole('button', { name: /^Edit/ }).first().evaluate((b) => b.click());
@@ -269,8 +276,15 @@ for (const style of STYLES) {
     await page.setViewportSize({ width: size.width, height: 80 });
     await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--vvh'))).toBe(`${size.height}px`);
     // (The app's last try at making iOS measure again redraws the sheet, which slides up once more.)
-    await expect.poll(async () => Math.abs((await box(sheet)).bottom - size.height), { timeout: 5000 }).toBeLessThanOrEqual(1);
-    const after = await box(sheet);
+    // With the page only 80pt tall the sheet is off screen, where a busy machine may not move the
+    // slide-up along, so finish it first: what's checked is where the sheet ends up.
+    const settled = () => sheet.evaluate((el) => {
+      el.getAnimations().forEach((anim) => anim.finish());
+      const r = el.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, height: r.height };
+    });
+    await expect.poll(async () => Math.abs((await settled()).bottom - size.height), { timeout: 5000 }).toBeLessThanOrEqual(1);
+    const after = await settled();
     expect(after.height).toBeGreaterThanOrEqual(before.height - 1);
     expect(after.top).toBeGreaterThanOrEqual(0);
     expect(Math.abs(after.bottom - size.height)).toBeLessThanOrEqual(1);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useTheme } from './hooks/useTheme.js';
 import { useScrolledFlag, reducedMotion } from './lib/motion.js';
@@ -16,7 +16,6 @@ import { MonthEndView } from './components/MonthEnd/MonthEndView.jsx';
 import { SplitView } from './components/Split/SplitView.jsx';
 import { PlanView } from './components/Split/IncomePlan.jsx';
 import { SettingsView } from './components/Settings/SettingsView.jsx';
-import { AdminView } from './components/Admin/AdminView.jsx';
 import { track } from './lib/usage.js';
 import { BankProvider } from './hooks/useBank.jsx';
 import { useWalletTaps } from './hooks/useWalletTaps.js';
@@ -41,6 +40,9 @@ import { PulseShell } from './pulse/PulseShell.jsx';
 import { Today as PulseToday, Budget as PulseBudget, DebtHero as PulseDebtHero } from './pulse/Pulse.jsx';
 import { PageBoundary } from './components/ux/PageBoundary.jsx';
 import { Assistant } from './components/AI/Assistant.jsx';
+
+// Only the owner opens the admin panel, so its code is loaded when asked for.
+const AdminView = lazy(() => import('./components/Admin/AdminView.jsx').then((m) => ({ default: m.AdminView })));
 
 // ─── Sign-in screen ───────────────────────────────────────────────────────────
 
@@ -378,7 +380,7 @@ function AppShell() {
     checkin:       <CheckInView onNavigate={(id) => navigate(id)} />,
     recap:         <MonthEndView onNavigate={(id) => navigate(id)} />,
     settings:      <SettingsView onNavigate={(id) => navigate(id)} />,
-    admin:         <AdminView onBack={() => navigate('settings')} />,
+    admin:         <Suspense fallback={null}><AdminView onBack={() => navigate('settings')} /></Suspense>,
   };
 
   function navigate(id) {
