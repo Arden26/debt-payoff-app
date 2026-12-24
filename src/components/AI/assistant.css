@@ -150,3 +150,27 @@ html.kb-open .as-chips { display: none; }
 }
 
 /* The Undo toast sits above the sheet's input while the assistant is open. */
+
+/* The money brain's working: ranked steps and "How I worked it out". */
+.as-brain { display: grid; gap: 8px; margin-top: 2px; }
+.as-steps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; counter-reset: as-step; }
+.as-steps li {
+  counter-increment: as-step; position: relative; display: grid; gap: 2px;
+  padding: 10px 12px 10px 40px; border-radius: 14px; background: var(--ad-bg);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ad-fg) 10%, transparent);
+}
+.as-steps li::before {
+  content: counter(as-step); position: absolute; left: 12px; top: 10px;
+  width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 12px; font-weight: 700; background: var(--ad-accent); color: var(--ad-accent-fg);
+}
+.as-steps b { display: flex; justify-content: space-between; gap: 10px; font-size: 14.5px; font-weight: 650; }
+.as-step-amt { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.as-steps span:not(.as-step-amt) { font-size: 13.5px; color: var(--ad-muted); line-height: 1.35; }
+.as-working { font-size: 13.5px; }
+.as-working summary { cursor: pointer; color: var(--ad-accent); font-weight: 600; padding: 4px 0; min-height: 32px; display: flex; align-items: center; }
+.as-working dl { display: grid; gap: 4px; margin: 6px 0 0; }
+.as-working dl > div { display: flex; justify-content: space-between; gap: 12px; }
+.as-working dt { color: var(--ad-muted); }
+.as-working dd { margin: 0; flex: none; white-space: nowrap; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.as-brain-note, .as-brain-tag { margin: 0; font-size: 12.5px; color: var(--ad-muted); }

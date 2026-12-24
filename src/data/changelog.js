@@ -25,6 +25,17 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.20.0',
+    date: '2026-12-24',
+    title: 'A money brain in your pocket',
+    items: [
+      { icon: 'sparkles', title: 'Can I afford it?', text: 'Ask the assistant about any purchase and get a clear yes, tight or not yet, with the numbers behind it.' },
+      { icon: 'wallet', title: 'Where spare money goes', text: 'Got a bonus or refund? See the best order to use it, from bills behind to the debt that costs most.' },
+      { icon: 'chart', title: 'Your next best moves', text: 'Tap “What should I do next?” for the few things that matter most right now, ranked for you.' },
+      { icon: 'shield', title: 'Works on your device', text: 'These answers are worked out right on your device, instantly, even offline, and nothing is sent.' },
+    ],
+  },
+  {
     version: '1.19.0',
     date: '2026-12-23',
     title: 'Tap to pay, logged for you',
