@@ -8,8 +8,9 @@ import { showUndo } from '../../lib/undo.js';
 import { track } from '../../lib/usage.js';
 import { shrinkPhoto, MAX_PHOTOS } from '../../lib/photos.js';
 import {
-  buildAssistantFacts, QUICK_QUESTIONS, matchQuick, localAnswer, prepareProposal,
+  buildAssistantFacts, QUICK_QUESTIONS, matchQuick, localAnswer, prepareProposal, money,
 } from '../../utils/assistant.js';
+import { thinkLocally, movesForAi, BRAIN_QUESTIONS } from '../../utils/brain.js';
 import './assistant.css';
 
 /**
@@ -17,6 +18,9 @@ import './assistant.css';
  * fills in the details for you to confirm. Opens from the ✦ button in every style's header.
  *
  * - Quick questions are answered by the app itself (no AI, work offline).
+ * - Decisions ("can I afford…", "where should $500 go", "pay off or save") are worked out on the
+ *   phone by the money brain (utils/brain.js) from the app's own maths, offline, with the
+ *   numbers shown.
  * - Anything else goes to the AI with a summary of your numbers and recent activity.
  * - Photos (receipts, bills, statements) can be attached; they're shrunk on the phone, sent with
  *   that message only, and kept in memory for this chat (never saved or synced).
@@ -151,7 +155,7 @@ function AssistantSheet({ page, onClose }) {
     }
   }
 
-  async function ask(question, quickId) {
+  async function ask(question, quickId, brainId) {
     const q = String(question || '').trim();
     const sending = quickId ? [] : photos;
     if ((!q && !sending.length) || loading) return;
@@ -163,7 +167,14 @@ function AssistantSheet({ page, onClose }) {
     const userMsg = { role: 'user', content: q, ...(images.length ? { images } : {}) };
     const history = [...messages, userMsg];
     add(userMsg);
-    const facts = buildAssistantFacts(state, { page });
+    // Decisions first: worked out on this phone, no AI, nothing sent anywhere.
+    const decided = images.length || (quickId && !brainId) ? null : thinkLocally(q, state);
+    if (decided) {
+      track('assistant:brain');
+      setTimeout(() => add({ role: 'assistant', content: decided.text, local: true, brain: decided, proposals: (decided.proposals || []).map((p) => ({ raw: p, status: 'new' })) }), 120);
+      return;
+    }
+    const facts = { ...buildAssistantFacts(state, { page }), moves: movesForAi(state) };
 
     const quick = images.length ? null : quickId ?? matchQuick(q);
     if (quick) {
@@ -269,6 +280,7 @@ function AssistantSheet({ page, onClose }) {
               ) : (
                 <div key={m.id} className="as-msg is-bot">
                   {m.content && <p>{m.content}</p>}
+                  {m.brain && <BrainWorking brain={m.brain} />}
                   {m.proposals?.map((p, i) => (
                     <ProposalCard key={i} p={p} state={state}
                       onAdd={(prepared) => apply(m.id, i, prepared)}
@@ -289,6 +301,9 @@ function AssistantSheet({ page, onClose }) {
         <div className="as-chips" data-no-swipe role="group" aria-label="Quick questions">
           {QUICK_QUESTIONS.map((q) => (
             <button key={q.id} className="ad-chip" onClick={() => ask(q.text, q.id)} disabled={loading}>{q.text}</button>
+          ))}
+          {BRAIN_QUESTIONS.map((q) => (
+            <button key={q.id} className="ad-chip" onClick={() => ask(q.text, null, q.id)} disabled={loading}>{q.text}</button>
           ))}
         </div>
         {(photos.length > 0 || photoNote) && (
@@ -353,6 +368,36 @@ function AssistantSheet({ page, onClose }) {
           </button>
         </form>
       </div>
+    </div>
+  );
+}
+
+/** The money brain's working: ranked steps and the numbers behind the answer. */
+function BrainWorking({ brain }) {
+  const steps = brain.steps || [];
+  const lines = brain.lines || [];
+  return (
+    <div className="as-brain">
+      {steps.length > 0 && (
+        <ol className="as-steps">
+          {steps.map((s) => (
+            <li key={s.id}>
+              <b>{s.title}{s.amount != null && <span className="as-step-amt">{money(s.amount)}</span>}</b>
+              <span>{s.detail}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {lines.length > 0 && (
+        <details className="as-working">
+          <summary>How I worked it out</summary>
+          <dl>
+            {lines.map(([k, v], i) => <div key={i}><dt>{k}</dt><dd>{v}</dd></div>)}
+          </dl>
+        </details>
+      )}
+      {brain.note && <p className="as-brain-note">{brain.note}</p>}
+      <p className="as-brain-tag">Worked out on this device from your numbers. Nothing was sent anywhere.</p>
     </div>
   );
 }

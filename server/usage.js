@@ -32,6 +32,7 @@ export const FEATURES = {
   'ai:coach': 'AI coach',
   'assistant:ask': 'Assistant question',
   'assistant:quick': 'Assistant quick answer',
+  'assistant:brain': 'Assistant decision (on device)',
   'assistant:apply': 'Assistant change saved',
   'assistant:photo': 'Assistant photo sent',
   'export:file': 'Export',

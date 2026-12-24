@@ -287,3 +287,38 @@ test('a busy moment is retried quietly; if it stays busy, Try again sends the qu
   await expect(sheet.getByRole('alert')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('the money brain answers decisions on the device, shows its working, and saves only on tap (Dec 24 2026)', async ({ page, errors }) => {
+  const data = SCENARIOS.full();
+  data.settings.aiEnabled = true;
+  const { saves, aiCalls } = await openApp(page, { data, ai: async () => ({ chat: { reply: 'AI reply', proposals: [] } }) });
+  const sheet = await openAssistant(page);
+  const last = () => sheet.locator('.as-msg.is-bot').last();
+
+  await sheet.getByLabel('Message the assistant').fill('Can I afford $40 for dinner tonight?');
+  await sheet.getByRole('button', { name: 'Send' }).click();
+  await expect(last()).toContainText(/^(Yes|Not|Only)/);
+  await expect(last()).toContainText('Worked out on this device');
+  await last().getByText('How I worked it out').click();
+  await expect(last()).toContainText('Spare until payday');
+
+  await sheet.getByRole('button', { name: 'What should I do next?' }).click();
+  await expect(last()).toContainText(/matters? most right now|Nothing needs you/);
+
+  await sheet.getByLabel('Message the assistant').fill('What if I paid $100 more a month?');
+  await sheet.getByRole('button', { name: 'Send' }).click();
+  await expect(last()).toContainText(/sooner|debt-free/);
+  const card = last().locator('.as-card').filter({ hasText: 'Extra toward debt each month' });
+  await expect(card).toContainText('$50 → $150');
+  await card.getByRole('button', { name: 'Save' }).click();
+  await waitForSave(saves, (s) => s.settings.extraDebtPayment === 150);
+
+  // None of that went to the AI. An open question still does, with the brain's moves.
+  expect(aiCalls).toHaveLength(0);
+  await sheet.getByLabel('Message the assistant').fill('Where does most of my money go?');
+  await sheet.getByRole('button', { name: 'Send' }).click();
+  await expect(sheet.getByText('AI reply')).toBeVisible();
+  expect(aiCalls).toHaveLength(1);
+  expect(Array.isArray(aiCalls[0].facts.moves)).toBe(true);
+  expect(errors).toEqual([]);
+});
