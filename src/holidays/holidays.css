@@ -1,0 +1,113 @@
+/* Holiday looks (HolidayLayer.jsx). Light on purpose: few particles, transform/opacity only,
+   faded out before the tab bar, never in the way of a tap, gone with Reduce Motion. */
+
+.hol-layer {
+  position: fixed; inset: 0; z-index: 26; pointer-events: none; overflow: hidden; contain: strict;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 42%, transparent 82%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 42%, transparent 82%);
+  /* a noticeable hello when the app opens, then it settles down */
+  animation: hol-in 1.2s ease both, hol-settle 2.5s ease 9s forwards;
+  --hol-o: .8;
+}
+html.dark .hol-layer { --hol-o: .7; }
+@keyframes hol-in { from { opacity: 0; } }
+@keyframes hol-settle { to { opacity: .55; } }
+
+.hol-p { position: absolute; left: var(--x); top: 0; width: var(--s); height: var(--s); color: var(--c); will-change: transform, opacity; }
+.hol-p svg { display: block; width: 100%; height: 100%; fill: currentColor; }
+.hol-p i { display: block; width: 100%; height: 100%; border-radius: 50%; background: currentColor; }
+
+/* ── Moves ── */
+[data-move='fall'] .hol-p { animation: hol-fall var(--t) linear var(--d) infinite; }
+@keyframes hol-fall {
+  0% { transform: translate3d(0, -6vh, 0) rotate(0deg); opacity: 0; }
+  8% { opacity: var(--hol-o); }
+  50% { transform: translate3d(var(--dx), 45vh, 0) rotate(calc(var(--r) / 2)); }
+  92% { opacity: var(--hol-o); }
+  100% { transform: translate3d(0, 96vh, 0) rotate(var(--r)); opacity: 0; }
+}
+[data-move='rise'] .hol-p { top: auto; bottom: 0; animation: hol-rise var(--t) ease-in-out var(--d) infinite; }
+@keyframes hol-rise {
+  0% { transform: translate3d(0, 4vh, 0) scale(.7); opacity: 0; }
+  15% { opacity: var(--hol-o); }
+  50% { transform: translate3d(var(--dx), -48vh, 0) scale(1); }
+  85% { opacity: calc(var(--hol-o) * .8); }
+  100% { transform: translate3d(0, -104vh, 0) scale(.9); opacity: 0; }
+}
+[data-move='twinkle'] .hol-p { top: var(--y); animation: hol-twinkle var(--t) ease-in-out var(--d) infinite; }
+@keyframes hol-twinkle {
+  0%, 100% { transform: scale(.4) rotate(0deg); opacity: .1; }
+  50% { transform: scale(1) rotate(45deg); opacity: var(--hol-o); }
+}
+[data-move='fly'] .hol-p { left: 0; top: calc(var(--y) * .7); animation: hol-fly var(--t) linear var(--d) infinite; }
+@keyframes hol-fly {
+  0% { transform: translate3d(-12vw, 0, 0) scaleY(1); opacity: 0; }
+  10% { opacity: var(--hol-o); }
+  25% { transform: translate3d(20vw, -14px, 0) scaleY(.6); }
+  50% { transform: translate3d(52vw, 10px, 0) scaleY(1); }
+  75% { transform: translate3d(84vw, -10px, 0) scaleY(.6); }
+  90% { opacity: var(--hol-o); }
+  100% { transform: translate3d(112vw, 0, 0) scaleY(1); opacity: 0; }
+}
+[data-move='puff'] .hol-p { top: calc(var(--y) - 10%); margin-left: calc(var(--s) / -2); animation: hol-puff var(--t) ease-in-out var(--d) infinite; }
+[data-move='puff'] .hol-p i { filter: blur(34px); }
+@keyframes hol-puff {
+  0%, 100% { transform: scale(.5); opacity: 0; }
+  50% { transform: scale(1); opacity: calc(var(--hol-o) * .45); }
+}
+
+/* fireworks: a few bursts high on the screen, each twelve sparks flying out */
+.hol-burst { position: absolute; left: var(--x); top: calc(var(--y) * .6 + 4%); width: 0; height: 0; }
+.hol-burst i {
+  position: absolute; left: 0; top: 0; width: var(--s); height: var(--s); border-radius: 50%; background: var(--c);
+  box-shadow: 0 0 6px var(--c); opacity: 0; animation: hol-burst var(--t) ease-out var(--d) infinite;
+}
+.hol-burst i:nth-child(odd) { background: var(--hol-2, var(--c)); }
+@keyframes hol-burst {
+  0% { transform: rotate(var(--a)) translateX(0); opacity: 0; }
+  4% { opacity: 1; }
+  28% { transform: rotate(var(--a)) translateX(46px); opacity: var(--hol-o); }
+  40% { transform: rotate(var(--a)) translateX(52px) translateY(6px); opacity: 0; }
+  100% { transform: rotate(var(--a)) translateX(52px); opacity: 0; }
+}
+
+/* ── Looks ── */
+[data-effect='snow'] .hol-p { color: #9DB5D8; }
+html.dark [data-effect='snow'] .hol-p { color: #fff; }
+[data-effect='snow'] .hol-p i { box-shadow: 0 0 4px currentColor; }
+[data-effect='lights'] .hol-p i { background: radial-gradient(circle, #fff 0 18%, currentColor 40%, transparent 72%); transform: scale(1.6); }
+[data-effect='lights'][data-light='blue'] .hol-p:nth-child(3n) { color: #fff; }
+html:not(.dark) [data-effect='lights'][data-light='blue'] .hol-p:nth-child(3n) { color: #A9C4F5; }
+[data-effect='lanterns'] .hol-p i { border-radius: 38% 38% 30% 30%; height: 128%; background: linear-gradient(currentColor, color-mix(in srgb, currentColor 70%, #000)); box-shadow: 0 0 12px 2px color-mix(in srgb, currentColor 60%, transparent); }
+[data-effect='stars'] .hol-p svg { filter: drop-shadow(0 0 3px currentColor); }
+[data-effect='confetti'] .hol-p i { border-radius: 2px; height: 55%; }
+[data-effect='bats'] .hol-p { color: #3A2A4F; }
+html.dark [data-effect='bats'] .hol-p { color: #B9A3E0; }
+[data-effect='leaves'] .hol-p svg path, [data-effect='petals'] .hol-p svg path { stroke: color-mix(in srgb, currentColor 70%, #000); stroke-width: .6; }
+
+/* ── The style's glow takes the holiday's colours ── */
+/* Aura's glow also shows how the month is going (--a1), so the holiday only takes half of it */
+html[data-holiday] .au-ambient i:first-child { background: radial-gradient(circle at 30% 60%, color-mix(in srgb, var(--hol-1) 55%, var(--a1)), transparent 60%); }
+html[data-holiday] .au-ambient i:last-child { background: radial-gradient(circle at 70% 55%, var(--hol-2), transparent 60%); }
+html[data-holiday] .au-orb i:last-child { background: radial-gradient(circle at 68% 62%, color-mix(in srgb, var(--hol-1) 75%, var(--a2)), transparent 62%); }
+html[data-holiday] .au-brand .au-mark { box-shadow: 0 0 16px -2px color-mix(in srgb, var(--hol-1) 75%, transparent); }
+html[data-holiday] .ps-glow i:nth-child(1) { background: color-mix(in srgb, var(--hol-1) 38%, var(--ps-glow-1)); }
+html[data-holiday] .ps-glow i:nth-child(2) { background: color-mix(in srgb, var(--hol-2) 38%, var(--ps-glow-2)); }
+
+/* ── Top-bar icon ── */
+.hol-badge {
+  width: 40px; height: 40px; display: grid; place-items: center; border-radius: 999px; flex: none;
+  color: var(--hol-1); background: color-mix(in srgb, var(--hol-1) 12%, transparent);
+  animation: hol-badge-in .7s cubic-bezier(.2, 1.4, .4, 1) both;
+}
+.hol-badge svg { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--hol-1) 55%, transparent)); }
+.hol-badge:active { transform: scale(.92); }
+@keyframes hol-badge-in { from { transform: scale(.3) rotate(-30deg); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .hol-layer { display: none; }
+  .hol-badge { animation: none; }
+}
+
+/* Pulse's top bar has no room for it on the smallest phones; the glow and layer still show. */
+@media (max-width: 359px) { .ps-top .hol-badge { display: none; } }

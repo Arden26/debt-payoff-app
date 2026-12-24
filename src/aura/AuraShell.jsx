@@ -7,6 +7,7 @@ import { useTheme } from '../hooks/useTheme.js';
 import { useFinance } from '../context/FinanceContext.jsx';
 import { useSwipeToClose } from '../lib/native.js';
 import { AskButton } from '../components/AI/Assistant.jsx';
+import { HolidayLayer, HolidayBadge } from '../holidays/HolidayLayer.jsx';
 import './aura.css';
 import './sheet.css';
 import './aura-app.css';
@@ -68,11 +69,13 @@ export function AuraShell({ page, onNavigate, onAdd, tone = 'ok', children }) {
   return (
     <div className="au-app" data-tone={tone}>
       <div className="au-ambient" aria-hidden="true"><i /><i /></div>
+      <HolidayLayer />
 
       <header className="au au-head">
         <button className="au-brand" onClick={() => go('dashboard')} aria-label="FinanceOS, go to Today">
           <BrandMark className="au-mark" />FinanceOS
         </button>
+        <HolidayBadge />
         <span className="au-sync" data-status={dbStatus} title={SYNC[dbStatus] ?? 'Offline'} aria-label={`Sync: ${SYNC[dbStatus] ?? 'Offline'}`} />
         <AskButton className="au-icon-btn au-ask" size={17} />
         <button className="au-icon-btn" onClick={toggle} aria-label={`Switch to ${resolved === 'dark' ? 'light' : 'dark'} mode`}>

@@ -97,6 +97,6 @@ test('signing out leaves no money data on this device', async ({ page }) => {
   expect(before).toContain('financeos_v1');
   await page.getByRole('button', { name: 'Sign out' }).first().click();
   // Only device preferences stay: style, light/dark, the Activity view, and which release notes
-  // this device has shown (a version number, no money data).
-  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => !['financeos_style', 'financeos_theme', 'financeos_activity_view', 'financeos-seen-version'].includes(k)))).toEqual([]);
+  // this device has shown (a version number, no money data), and which holiday hello it has shown.
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => !['financeos_style', 'financeos_theme', 'financeos_activity_view', 'financeos-seen-version', 'financeos-holiday-greeted'].includes(k)))).toEqual([]);
 });
