@@ -123,14 +123,6 @@ export function startUpdateWatcher() {
   // Remember the page before an update reload.
   onBeforeReload(() => { try { sessionStorage.setItem(ROUTE_KEY, window.location.hash); } catch { /* private mode */ } });
 
-  // A lazily loaded file didn't arrive, perhaps because a deploy replaced it. Look for a new
-  // build; no reload here, as this also happens offline and while files are fetched in the
-  // background (a page someone is opening handles its own failure, src/lib/pages.jsx).
-  window.addEventListener('vite:preloadError', () => {
-    if (navigator.onLine === false) return;
-    checkForUpdate(true).then((found) => { if (found) whenFound(false); }).catch(() => {});
-  });
-
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js', { scope: '/' })
       .then((r) => { registration = r; })
