@@ -2,6 +2,22 @@
 
 - Before every push: `npm run verify` (see CONTRIBUTING.md for the CI cost rules).
 
+## Keep usage low
+
+These override skill and plugin habits that would cost more than they save.
+
+- Small or clear asks: just do them. Don't use the superpowers process skills (brainstorming,
+  writing-plans, test-driven-development, subagent-driven-development, code review) or the design,
+  engineering and data plugin skills unless Arden asks.
+- Helpers (only these two, and only when they save work): `Explore` (Haiku) for broad searches,
+  `hard-problem` (Opus) when a fix already failed once or a mistake would lose data.
+- While working, run only the tests you touched (`npx vitest run <file>`,
+  `npm run e2e -- <spec> --project=iphone`). Run the full `npm run verify` once, before the push.
+- Don't read these whole (7k to 18k tokens each): `src/utils/freedom.js`, `src/context/financeState.js`,
+  `src/utils/assistant.js`, `src/utils/brain.js`, `src/pulse/Pulse.jsx`, `src/aura/aura.css`,
+  `src/pulse/pulse.css`. Find the lines first (`grep -n "^export" <file>`), then read only those.
+- Cap long output (`| tail -40`, `grep -m 20`).
+
 ## iPhone checks (free, no real device needed)
 
 `npm run e2e` (part of verify) runs every test three ways: iPhone in Chromium, desktop, and
