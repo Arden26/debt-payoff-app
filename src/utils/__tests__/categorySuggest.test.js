@@ -149,3 +149,24 @@ describe('with real bank details (server/plaid.js → bankSync)', () => {
     expect(fixes[0]).toMatchObject({ from: 'Shopping', to: 'Food' });
   });
 });
+
+describe('learning from your own categories', () => {
+  const own = (id, name, category) => ({ id, type: 'expense', name, category, source: 'manual', amount: 20 });
+  const mine = [own(1, 'Paws Vet', 'Personal'), own(2, 'City Vet Hospital', 'Personal'), own(3, 'Corner Books', 'Shopping')];
+  const history = buildCategoryHistory(mine);
+
+  it('files a new merchant like your similar ones', () => {
+    const s = suggestCategory({ type: 'expense', name: 'SQ *LAKESIDE VET 0042' }, { history });
+    expect(s.category).toBe('Personal');
+    expect(s.sources).toContain('learned');
+  });
+
+  it('says nothing about words it has never seen, or payment noise', () => {
+    expect(suggestCategory({ type: 'expense', name: 'POS PURCHASE ZORBLAT' }, { history })).toBeNull();
+  });
+
+  it('stays quiet when your own choices disagree about a word', () => {
+    const mixed = buildCategoryHistory([own(1, 'Blue Heron', 'Food'), own(2, 'Blue Lagoon', 'Personal')]);
+    expect(suggestCategory({ type: 'expense', name: 'Blue Qwerty' }, { history: mixed })).toBeNull();
+  });
+});
