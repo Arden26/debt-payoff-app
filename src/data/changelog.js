@@ -25,6 +25,15 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.22.0',
+    date: '2026-12-24',
+    title: 'Smarter right on your phone',
+    items: [
+      { icon: 'sparkles', title: 'Learns your categories', text: 'New places now get sorted the way you sorted similar ones before.' },
+      { icon: 'zap', title: 'Ask it your way', text: 'The assistant now gets many more ways of asking money questions, instantly.' },
+    ],
+  },
+  {
     version: '1.21.0',
     date: '2026-12-24',
     title: 'Happy holidays from FinanceOS',
