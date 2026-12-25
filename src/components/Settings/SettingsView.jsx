@@ -12,6 +12,7 @@ import { WalletTaps } from '../Bank/WalletTaps.jsx';
 import { AccountSection } from './AccountSection.jsx';
 import { IncomeModeSection } from './IncomeModeSection.jsx';
 import { WhatsNewButton } from '../WhatsNew/WhatsNew.jsx';
+import { AgentApps } from './AgentApps.jsx';
 import { HolidaySection } from './HolidaySection.jsx';
 import { Switch } from './Switch.jsx';
 
@@ -78,6 +79,8 @@ export function SettingsView({ onNavigate }) {
       <BankConnections />
 
       <WalletTaps />
+
+      <AgentApps />
 
       {/* ── AI coach ───────────────────────────────────────────── */}
       <section className="space-y-3">

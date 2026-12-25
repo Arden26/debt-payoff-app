@@ -62,6 +62,13 @@ export const GUIDE = [
     tips: ['Tap ✦ to ask about your money or add things by typing. Nothing saves until you say so.'],
   },
   {
+    id: 'agents', page: 'settings', title: 'Agent apps',
+    tips: [
+      'Connect Claude or Muse in Settings, then ask it to pay a bill or tell you what’s due.',
+      'It uses the bill’s pay link and checks with you before paying. Then it marks the bill paid here.',
+    ],
+  },
+  {
     id: 'account', page: 'settings', title: 'Your account',
     tips: [
       'Keep your recovery code safe: it gets you back in if you forget your password.',

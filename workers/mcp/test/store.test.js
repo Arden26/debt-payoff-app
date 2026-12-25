@@ -86,3 +86,34 @@ describe('allowlist', () => {
     expect(await accountFor({ MCP_ALLOWED_USER_IDS: 'b', USAGE_DB: db }, 'a')).toBeNull();
   });
 });
+
+describe("through the app's own load and save (no database keys on the Worker)", () => {
+  const stmt = { bind: () => stmt, run: async () => ({}), first: async () => null };
+  const appEnv = { APP_URL: 'https://app.test', USAGE_DB: { prepare: () => stmt, batch: async () => {} } };
+
+  it('sends a short-lived token, and works the change out again when another device saved first', async () => {
+    let cloud = { updatedAt: 1, transactions: [] };
+    const calls = [];
+    let saves = 0;
+    vi.stubGlobal('fetch', async (url, init) => {
+      const u = new URL(url);
+      calls.push(`${u.host}${u.pathname}`);
+      expect(init.headers.Authorization).toMatch(/^Connector [0-9a-f]{64}$/);
+      if (u.pathname === '/api/load') return Response.json({ data: cloud });
+      saves += 1;
+      if (saves === 1) cloud = { updatedAt: 2, transactions: [{ id: 'phone', type: 'expense', name: 'Bus', amount: 3, date: '2026-12-05', category: 'Transport' }] };
+      const body = JSON.parse(init.body);
+      if (body.baseAt !== cloud.updatedAt) return Response.json({ ok: false, conflict: true }, { status: 409 });
+      cloud = body.data;
+      return Response.json({ ok: true });
+    });
+    await mutate(appEnv, account, 'add_transaction', add('Lunch'));
+    expect(cloud.transactions.map((t) => t.name).sort()).toEqual(['Bus', 'Lunch']);
+    expect(new Set(calls)).toEqual(new Set(['app.test/api/load', 'app.test/api/save']));
+  });
+
+  it('a failed load is an error, never an empty account', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ error: 'db' }, { status: 503 }));
+    await expect(loadData(appEnv, account)).rejects.toThrow('db');
+  });
+});

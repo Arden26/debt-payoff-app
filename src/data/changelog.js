@@ -25,6 +25,16 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.26.0',
+    date: '2026-12-24',
+    title: 'Ask an agent to pay a bill',
+    items: [
+      { icon: 'zap', title: 'Connect Claude or Muse', text: 'Tap Connect in Settings, allow it, and your agent can see which bills are due.' },
+      { icon: 'card', title: 'Pay by asking', text: 'It opens the bill’s pay link, checks with you before paying, then marks it paid here.' },
+      { icon: 'shield', title: 'You stay in charge', text: 'It never gets your FinanceOS password, and you can disconnect it any time.' },
+    ],
+  },
+  {
     version: '1.25.0',
     date: '2026-12-24',
     title: 'Pay with one tap',

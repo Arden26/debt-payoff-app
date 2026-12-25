@@ -1,5 +1,5 @@
 /**
- * FinanceOS's remote MCP server (Claude custom connector), at https://<host>/mcp.
+ * FinanceOS's remote MCP server for agent apps (Claude, Claude Duet, Muse), at https://<host>/mcp.
  *
  * OAuth 2.1 with PKCE and dynamic client registration (@cloudflare/workers-oauth-provider);
  * MCP over Streamable HTTP (createMcpHandler from the Cloudflare Agents SDK). See README.md for
@@ -9,7 +9,8 @@ import { OAuthProvider } from '@cloudflare/workers-oauth-provider';
 import { createMcpHandler } from 'agents/mcp/server';
 import { env as moduleEnv } from 'cloudflare:workers';
 import { createServer } from './server.js';
-import { authorize, connections, revokeAll } from './pages.js';
+import { checkApp } from '../../../server/connector.js';
+import { authorize, connections, revokeAll, revokeApp, start } from './pages.js';
 import { isAllowed } from './store.js';
 
 const resource = moduleEnv.MCP_RESOURCE || 'https://financeos-mcp.spotterlink.app/mcp';
@@ -33,6 +34,13 @@ const apiHandler = {
       if (typeof userId === 'string' && userId) ctx.waitUntil(revokeAll(env, userId).catch(() => {}));
       return unauthorized();
     }
+    // Disconnected in FinanceOS (Settings → Agent apps): this connection is over.
+    let on;
+    try { on = await checkApp(env.USAGE_DB, userId, ctx.props.appId); } catch { return new Response('Try again', { status: 503 }); }
+    if (!on) {
+      ctx.waitUntil(revokeApp(env, userId, ctx.props.appId).catch(() => {}));
+      return unauthorized();
+    }
     return mcp(request, env, ctx);
   },
 };
@@ -41,6 +49,7 @@ const defaultHandler = {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
     if (pathname === '/authorize') return authorize(request, env);
+    if (pathname === '/start') return start(request, env);
     if (pathname === '/connections') return connections(request, env);
     if (pathname === '/' && request.method === 'GET') {
       return new Response('FinanceOS MCP server. Add https://' + host + '/mcp in Claude → Settings → Connectors.\n', {

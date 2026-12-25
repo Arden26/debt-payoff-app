@@ -29,6 +29,7 @@ export const FEATURES = {
   'import:csv': 'CSV import',
   'bank:sync': 'Bank sync',
   'wallet:tap': 'Apple Pay taps logged',
+  'agent:connect': 'Agent app connect tapped',
   'ai:coach': 'AI coach',
   'assistant:ask': 'Assistant question',
   'assistant:quick': 'Assistant quick answer',

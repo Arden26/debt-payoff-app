@@ -1,16 +1,36 @@
-# FinanceOS MCP server (Claude connector)
+# FinanceOS MCP server (agent apps: Claude, Claude Duet, Muse)
 
-Lets Claude read and edit **your own** FinanceOS data: cash income and expenses, categories, and
+Lets an agent app see what bills are due, open their pay links and mark them paid, and read and edit **your own** FinanceOS data: cash income and expenses, categories, and
 money owed between you and friends.
 
-**Server URL** (Claude → Settings → Connectors → Add custom connector):
+## Connecting (Settings → Agent apps in FinanceOS)
+
+- **Connect Claude** opens Claude's own Add connector window, already filled in
+  ([install link](https://claude.com/docs/connectors/building/directory-vs-custom)): Add, Connect,
+  Allow. Claude always asks for Add and Connect itself; a link can't skip them. Connected apps in
+  Claude also work in Claude Duet.
+- **Connect Muse** copies a ready message and opens Muse, which has no such link: paste, send, Allow.
+- ChatGPT takes custom servers only on Business, Enterprise and Edu (web), so it has no button.
+  "Copy link for another app" gives the server URL below.
+
+The Allow page knows who you are without a password: the app puts a one-time, ten-minute ticket on
+the button's link, `/start` swaps it for a 15-minute cookie on this host, and Allow uses that up
+(`server/connector.js`). It only works when access goes to a known agent app
+(`src/apps.js`); anything else, or another browser, asks for the password as before.
+
+FinanceOS never pays anything. The agent opens the pay link in its own browser, where the person
+signs in to the biller, and the server instructions tell it to ask before the final pay button and
+to call `mark_bill_paid` only once the page confirms.
+
+**Server URL**:
 
 ```
 https://financeos-mcp.spotterlink.app/mcp
 ```
 
 A separate Cloudflare Worker (`financeos-mcp`), next to the Pages app. It reads and writes the
-same data as the app: the account's Supabase `sessions` row, and the `users` table in D1.
+same data as the app: the account's money data through the app's own `/api/load` and `/api/save`
+(a one-minute token for that one account, in the shared D1), and the `users` table in D1.
 
 ## How auth works
 
@@ -45,6 +65,8 @@ Deleting a transaction is a soft delete: it moves to `deletedTransactions` with 
 | --- | --- |
 | `list_transactions(start_date?, end_date?, type?, category?, query?, limit?, offset?, include_deleted?)` | read |
 | `get_summary(start_date, end_date)`: totals by type and category, net cash flow | read |
+| `list_bills(days?, query?, today?)`: bills and debt payments due, with their pay links | read |
+| `mark_bill_paid(bill_id, due_date, amount, paid_on, confirmation?)`: once per due date | write |
 | `list_debts(status?)`: friend debts, direction, balance, history | read |
 | `list_categories()` | read |
 | `add_transaction(date, amount, type, category, description, notes?, payment_method = "cash", idempotency_key?)` | write |
@@ -60,8 +82,9 @@ money owed *to* you never counts in the payoff plan.
 
 ## How to revoke access
 
-- **Fastest:** open <https://financeos-mcp.spotterlink.app/connections>, sign in, press
-  *Disconnect Claude*. Every grant, access token and refresh token for your account stops working
+- **One app:** FinanceOS → Settings → Agent apps → Disconnect. Its next request is refused.
+- **All of them:** open <https://financeos-mcp.spotterlink.app/connections>, sign in, press
+  *Disconnect all*. Every grant, access token and refresh token for your account stops working
   at once.
 - Removing the connector in Claude also stops it from being used.
 - Taking your id off `MCP_ALLOWED_USER_IDS` (below) shuts the door for good: requests are
@@ -85,8 +108,9 @@ An empty list lets nobody in.
 | Name | What | Set with |
 | --- | --- | --- |
 | `MCP_ALLOWED_USER_IDS` | Who may connect (above) | `wrangler secret put` |
-| `SUPABASE_URL` | Same value as the Pages app | `wrangler secret put` |
-| `SUPABASE_KEY` | Same value as the Pages app (server key) | `wrangler secret put` |
+| `APP_URL` | The app, whose load and save this Worker uses | – (`wrangler.toml`) |
+| `SUPABASE_URL` | Optional: go straight to Supabase instead. Same value as the Pages app | `wrangler secret put` |
+| `SUPABASE_KEY` | With `SUPABASE_URL`: same value as the Pages app (server key) | `wrangler secret put` |
 | `SUPABASE_ANON_KEY`, `SUPABASE_JWT_SECRET` | Optional, for row-level security (below). When both are set, `SUPABASE_KEY` isn't used | `wrangler secret put` |
 | `MCP_RESOURCE` | The `/mcp` URL, in `wrangler.toml` | – |
 | `MCP_ACCESS_TOKEN_TTL` | Optional, seconds (default 900, minimum 60) | var |
