@@ -29,6 +29,7 @@ export const GUIDE = [
     id: 'debt', page: 'debt', title: 'Debt',
     tips: [
       'Add each debt with its balance, interest rate, minimum and due day.',
+      'Add its payment website and a Pay online button takes you straight there.',
       'See your debt-free date, and try paying a little extra to watch it move.',
       'Snowball pays the smallest balance first. Avalanche pays the highest rate first.',
     ],
@@ -44,6 +45,7 @@ export const GUIDE = [
     id: 'bills', page: 'subscriptions', title: 'Recurring, planned and coming in',
     tips: [
       'Recurring holds bills and subscriptions. A bill can pay a debt.',
+      'Give a bill its payment website to pay early or retry a failed charge in one tap.',
       'Planned expenses are future costs you can save for bit by bit.',
       'Money coming in keeps your paydays and money you’re expecting.',
     ],

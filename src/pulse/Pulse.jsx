@@ -14,6 +14,7 @@ import { haptic } from '../lib/native.js';
 import { CatIcon, hueOf, pctText, useMounted, smoothPath, sample } from '../aura/common.jsx';
 import { money, budgetOf } from '../aura/model.js';
 import { SafeStrip } from '../components/ux/SafeStrip.jsx';
+import { PayLink } from '../components/Shared/PayLink.jsx';
 import { DebtPayments } from '../components/ux/DebtPayments.jsx';
 import { PayCheck } from '../components/ux/PayCheck.jsx';
 import { SetupCard } from '../components/ux/SetupCard.jsx';
@@ -327,6 +328,7 @@ export function Today({ model, go, onAdd }) {
                 <span className="ps-date"><b>{r.dateNum}</b><small>{r.monthShort}</small></span>
                 <span className="ps-row-main"><b>{r.name}</b><small>{r.when}</small></span>
                 <span className="ps-amt">{r.amount != null ? money(r.amount) : ''}</span>
+                <PayLink recurringId={r.recurringId} debtId={r.debtId} name={r.name} label="Pay" />
               </div>
             ))}
           </Group>

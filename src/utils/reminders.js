@@ -67,6 +67,7 @@ export function getUpcomingReminders(state, { withinDays = 14, today = new Date(
       if (days <= withinDays) {
         items.push({
           id: `recurring-${r.id}`,
+          recurringId: r.id,
           kind: r.type === 'subscription' ? 'subscription' : 'bill',
           name: r.name,
           amount: r.amount,
@@ -90,6 +91,7 @@ export function getUpcomingReminders(state, { withinDays = 14, today = new Date(
       if (days <= withinDays) {
         items.push({
           id: `debt-${d.id}`,
+          debtId: d.id,
           kind: 'debt',
           name: d.name,
           // Never more than what's left (a pay-in-4 plan with one payment to go).

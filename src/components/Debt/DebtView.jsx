@@ -1,5 +1,6 @@
 import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import { useFinance } from '../../context/FinanceContext.jsx';
+import { PayLink } from '../Shared/PayLink.jsx';
 import { DebtForm } from '../DebtForm.jsx';
 import { DebtList } from '../DebtList.jsx';
 import { IncomeSettings } from '../IncomeSettings.jsx';
@@ -214,6 +215,8 @@ function DebtPaymentForm({ debt, onSave, onCancel }) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      <PayLink debtId={debt.id} name={debt.name} label="Pay on their website" className="text-primary" />
+
       {/* Remaining balance info */}
       <div className="bg-slate-50 rounded-xl p-3 space-y-2">
         <div className="flex justify-between text-sm">

@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useFinance } from '../context/FinanceContext.jsx';
 import { FREQ_LABELS } from '../utils/formatters.js';
 import { billPays, billDebtIds } from '../utils/billDebts.js';
+import { PayLinkField } from './Shared/PayLink.jsx';
+import { cleanPayLink } from '../utils/payLink.js';
 import { perMonthFrom, FREQ_TEXT } from '../utils/debtSchedule.js';
 
 const DEFAULT_VALUES = {
@@ -17,6 +19,7 @@ const DEFAULT_VALUES = {
   payFrequency: 'monthly',
   payAmount: '',
   nextDue: '',
+  payLink: '',
 };
 
 // Suggested debt types for quick fill
@@ -71,6 +74,7 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false, n
       if (isNaN(p) || p < 0 || p > 100) errs.promoApr = '0–100%';
       if (!/^\d{4}-\d{2}-\d{2}$/.test(values.promoEnd || '')) errs.promoEnd = 'Pick the date it ends';
     }
+    if (values.payLink?.trim() && !cleanPayLink(values.payLink)) errs.payLink = 'That doesn’t look like a website';
     return errs;
   };
 
@@ -83,6 +87,8 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false, n
     }
     onSave({
       ...values,
+      // '' clears it (kept as a field, so removing a link syncs to your other devices).
+      payLink: cleanPayLink(values.payLink),
       balance: parseFloat(values.balance),
       apr: parseFloat(values.apr),
       // minPayment stays monthly for the payoff math; a weekly or yearly debt also keeps what it
@@ -264,6 +270,8 @@ export function DebtForm({ initialValues, onSave, onCancel, isEditing = false, n
             </p>
           </div>
         )}
+
+        <PayLinkField id="debt-pay-link" value={values.payLink ?? ''} onChange={set('payLink')} error={errors.payLink} />
 
         {/* How often it's paid */}
         <div className="col-span-2">
