@@ -25,6 +25,15 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.27.0',
+    date: '2026-12-25',
+    title: 'Purchases from your email',
+    items: [
+      { icon: 'zap', title: 'Bank alerts, added fast', text: 'Connect your email in Settings and bank alerts land here as they arrive.' },
+      { icon: 'shield', title: 'Never counted twice', text: 'When your bank sync brings the same purchase, the two become one.' },
+    ],
+  },
+  {
     version: '1.26.1',
     date: '2026-12-25',
     title: 'Pay buttons on every bill',

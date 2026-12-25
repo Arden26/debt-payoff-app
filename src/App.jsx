@@ -8,6 +8,7 @@ import { notify } from './lib/notify.js';
 import { track } from './lib/usage.js';
 import { BankProvider } from './hooks/useBank.jsx';
 import { useWalletTaps } from './hooks/useWalletTaps.js';
+import { useEmailAlerts } from './hooks/useEmailAlerts.js';
 import { Notices } from './components/ux/Notices.jsx';
 import { ConfirmSheet } from './components/ux/ConfirmSheet.jsx';
 import { SaveBanner } from './components/Sync/SaveBanner.jsx';
@@ -380,6 +381,7 @@ function AppShell() {
   const { dbStatus } = useFinance();
   useScrolledFlag();
   useWalletTaps();
+  useEmailAlerts();
   useEffect(() => { preloadPages(); }, []);
 
   // The sync dot is only a colour. Say it in words when it changes to something that matters.

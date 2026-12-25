@@ -11,6 +11,7 @@ import { plaidConfigured, plaidEnv, plaidScope, plaidCall, decryptToken, ensureS
 import { simplefinScope } from './simplefin.js';
 import { tellerScope } from './teller.js';
 import { deletePushData } from './push.js';
+import { deleteMailData } from './mail/store.js';
 
 async function deleteSupabaseRow(env, sessionId, fetchImpl = fetch) {
   if (!env.SUPABASE_URL || !env.SUPABASE_KEY) return;
@@ -63,6 +64,7 @@ export async function deleteAccount(env, account, { fetchImpl = fetch } = {}) {
   for (const table of ['agent_apps', 'agent_links', 'agent_data_tokens']) await del(db, `DELETE FROM ${table} WHERE user_id = ?1`, userId); // connected agent apps
   await del(db, 'DELETE FROM ai_access WHERE email = ?1', email);
   try { await deletePushData(db, userId); } catch { /* reminder devices: the run skips accounts that are gone */ }
+  try { await deleteMailData(db, userId); } catch { /* no mail tables yet */ }
   await del(db, 'DELETE FROM known_devices WHERE user_id = ?1', userId);
   await del(db, 'DELETE FROM recovery_codes WHERE user_id = ?1', userId);
   await db.prepare('DELETE FROM auth_sessions WHERE user_id = ?1').bind(userId).run();

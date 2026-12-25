@@ -70,6 +70,13 @@ export const GUIDE = [
     ],
   },
   {
+    id: 'email', page: 'settings', title: 'Bank emails',
+    tips: [
+      'Turn on transaction alerts at your bank, then connect your email in Settings.',
+      'Purchases show up from the alert. When the bank sync brings the same one, it isn’t counted twice.',
+    ],
+  },
+  {
     id: 'account', page: 'settings', title: 'Your account',
     tips: [
       'Keep your recovery code safe: it gets you back in if you forget your password.',
