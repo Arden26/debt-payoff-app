@@ -443,3 +443,28 @@ test('Admin: a made-up question has to pass before the assistant uses your serve
   expect(errors).toEqual([]);
 });
 
+
+test('spending mentioned with a question is counted and offered to log, even if the AI forgets it (Dec 25 2026)', async ({ page, errors }) => {
+  const data = SCENARIOS.full();
+  data.settings.aiEnabled = true;
+  const { aiCalls, saves } = await openApp(page, { data, ai: async () => ({ chat: { reply: 'You’re fine until payday.', proposals: [] } }) });
+  const sheet = await openAssistant(page);
+  const send = async (q) => {
+    await sheet.getByLabel('Message the assistant').fill(q);
+    await sheet.getByRole('button', { name: 'Send' }).click();
+  };
+  await send('I spent 23.50 at Chipotle, am I ok until payday?');
+  await expect(sheet.getByText('Tap Add to log the $23.50 at Chipotle.')).toBeVisible();
+  await expect(sheet.getByText('Log spending: Chipotle')).toBeVisible();
+  expect(aiCalls[0].messages.at(-1).content).toBe('I spent 23.50 at Chipotle, am I ok until payday?');
+  expect(saves.some((s) => s.transactions.some((t) => t.name === 'Chipotle' && t.amount === 23.5))).toBe(false);
+  await sheet.locator('.as-card').filter({ hasText: 'Chipotle' }).getByRole('button', { name: 'Add' }).click();
+  await waitForSave(saves, (s) => s.transactions.some((t) => t.name === 'Chipotle' && t.amount === 23.5 && t.type === 'expense'));
+
+  // Answered on the phone: the spending is taken off first, and nothing goes to the AI.
+  await send('I spent 18.25 at Walgreens, what can I spend today?');
+  await expect(sheet.getByText(/Tap Add to log (it|the \$18\.25 at Walgreens)\./)).toBeVisible();
+  await expect(sheet.getByText('Log spending: Walgreens')).toBeVisible();
+  expect(aiCalls).toHaveLength(1);
+  expect(errors).toEqual([]);
+});

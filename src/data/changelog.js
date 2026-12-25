@@ -25,6 +25,14 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.30.1',
+    date: '2026-12-25',
+    title: 'Mention it, log it',
+    items: [
+      { icon: 'wallet', title: 'Catches your spending', text: 'Say “I spent $12 at CVS, am I ok?” and the assistant answers and offers to log it.' },
+    ],
+  },
+  {
     version: '1.30.0',
     date: '2026-12-25',
     title: 'Your data, your choice',

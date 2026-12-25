@@ -127,6 +127,9 @@ export function parseAsk(text, { patternsOnly = false } = {}) {
   if (!kind) return null;
   const amount = amountIn(t) ?? (kind === 'afford' || kind === 'spare' || kind === 'extra' ? bareAmountIn(t) : null);
   if (kind === 'afford' && amount == null) return null; // "can I afford rent?" needs the AI
+  // "I paid 60 for groceries. Can I afford $200 shoes?": two amounts, one already spent
+  // (spendingReport.js takes out the plain cases first).
+  if (kind === 'afford' && /\b(spent|paid|bought)\b[^?]*\d/i.test(t)) return null;
   const out = { kind, amount, thing: kind === 'afford' ? thingIn(t) : null };
   if (kind === 'extra') {
     if (amount == null) return null;
