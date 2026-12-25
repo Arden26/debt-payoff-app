@@ -11,6 +11,7 @@ function aprLabel(debt) {
   return `${debt.apr}%`;
 }
 import { useFinance } from '../context/FinanceContext.jsx';
+import { PayLink } from './Shared/PayLink.jsx';
 import { debtPaidStats } from '../utils/debtLink.js';
 import { FREQ_LABELS, fmt } from '../utils/formatters.js';
 import { billPays, billDebtIds, billShareFor } from '../utils/billDebts.js';
@@ -112,6 +113,8 @@ export function DebtList({ debts, onEdit, onDelete, onPay }) {
                   }}
                 />
               </div>
+
+              {!isFullyPaid && <PayLink debtId={debt.id} name={debt.name} className="mt-1.5 text-primary" />}
 
               <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-400 mt-1">
                 <span className="whitespace-nowrap">

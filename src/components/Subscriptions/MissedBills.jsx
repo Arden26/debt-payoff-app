@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useFinance } from '../../context/FinanceContext.jsx';
+import { PayLink } from '../Shared/PayLink.jsx';
 import { Modal } from '../Shared/Modal.jsx';
 import { fmt, todayISO, FREQ_LABELS, monthlyEquivalent } from '../../utils/formatters.js';
 import { findMissedBills } from '../../utils/missedBills.js';
@@ -56,6 +57,7 @@ export function MissedBills() {
                   {m.debt ? `Add ${fmt.currency(m.owed)} to debt` : 'Add as debt'}
                 </button>
               )}
+              <PayLink recurringId={m.id} name={m.name} className="text-primary" />
               <button onClick={() => settle(m, 'paid')} className="btn-secondary !py-1.5 !px-3 text-xs">
                 I paid {m.count === 1 ? 'it' : 'these'}
               </button>
@@ -95,6 +97,7 @@ export function PayBackSheet({ debt, billName, onClose }) {
         <p className="text-sm text-muted-foreground">
           {fmt.currency(balance)} left on {debt.name}. This is recorded as a payment on that debt, so it shows on the Debt page too.
         </p>
+        <PayLink debtId={debt.id} name={billName} label="Pay on their website" className="text-primary" />
         <div>
           <label htmlFor="payback-amount" className="label">Amount</label>
           <input id="payback-amount" className="input" type="number" inputMode="decimal" step="0.01" min="0.01" max={balance}

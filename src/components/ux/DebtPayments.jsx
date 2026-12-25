@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { ChevronRight, ChevronDown, Sparkles } from 'lucide-react';
 import { money } from '../../aura/model.js';
+import { PayLink } from '../Shared/PayLink.jsx';
+import { useFinance } from '../../context/FinanceContext.jsx';
+import { payLinkFor } from '../../utils/payLink.js';
 
 /**
  * Debt payments on Today, in every style: what to pay from each paycheck. Due-soon payments
@@ -24,6 +27,9 @@ function otherTitle(w) {
 }
 
 function Group({ w, go }) {
+  const { state } = useFinance();
+  // The bills folded into one "2 bills" row that have a payment website get a line each.
+  const linkedBills = w.due.filter((d) => !d.isDebt && payLinkFor(state, d));
   const empty = w.debtDue.length === 0 && w.extras.length === 0 && w.toStarter < 0.5 && w.otherCount === 0;
   return (
     <li className="ux-pay-group">
@@ -34,7 +40,7 @@ function Group({ w, go }) {
       {empty ? <p className="ux-pay-none">Nothing due.</p> : (
         <ul>
           {w.debtDue.map((d) => (
-            <li key={d.id} className={d.late ? 'is-late' : d.early ? 'is-early' : ''}>
+            <li key={d.id} className={`${d.late ? 'is-late' : d.early ? 'is-early' : ''}${payLinkFor(state, d) ? ' has-link' : ''}`}>
               <button type="button" onClick={() => go('debt')}>
                 <span className="ux-pay-main">
                   <b>{d.name}</b>
@@ -46,6 +52,7 @@ function Group({ w, go }) {
                 <em className="ux-pay-often">{d.late ? 'Late' : OFTEN[d.often] ?? d.often}</em>
                 <span className="ux-pay-amt">{money(d.amount, { cents: d.amount % 1 !== 0 })}</span>
               </button>
+              <PayLink debtId={d.debtId} recurringId={d.recurringId} name={d.name} label="Pay" />
             </li>
           ))}
           {w.otherCount > 0 && (
@@ -59,6 +66,11 @@ function Group({ w, go }) {
               </button>
             </li>
           )}
+          {linkedBills.map((d) => (
+            <li key={`link-${d.id}`} className="is-link">
+              <PayLink recurringId={d.recurringId} label={`Pay ${d.name}`} />
+            </li>
+          ))}
           {w.toStarter >= 0.5 && (
             <li className="is-extra">
               <button type="button" onClick={() => go('savings')}>
@@ -103,11 +115,12 @@ export function DebtPayments({ model, go, className = '' }) {
         <button type="button" onClick={() => go('debt')}>Plan<ChevronRight size={15} aria-hidden="true" /></button>
       </header>
       {next ? (
-        <p className={`ux-pay-next${next.late ? ' is-late' : ''}`}>
+        <div className={`ux-pay-next${next.late ? ' is-late' : ''}`}>
           <small>{next.late ? 'Pay now' : 'Next up'}</small>
           <b>{next.name} <span>{money(next.amount, { cents: next.amount % 1 !== 0 })}</span></b>
           <span>{next.late ? `It was due ${dayShort(next.dueDate)}` : `Due ${day(next.date)}`}</span>
-        </p>
+          <PayLink debtId={next.debtId} recurringId={next.recurringId} name={next.name} />
+        </div>
       ) : (
         <p className="ux-pay-next is-clear"><small>Next up</small><b>Nothing due for a while</b>{p.focus && <span>Extra goes on {p.focus.name}</span>}</p>
       )}
