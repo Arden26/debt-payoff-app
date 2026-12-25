@@ -6,7 +6,8 @@ import {
 } from '../../../server/connector.js';
 import { onRequest as agents } from '../../../functions/api/agents.js';
 import { onRequest as middleware } from '../../../functions/api/_middleware.js';
-import { ensureAuthSchema, createSession, COOKIE } from '../../../server/auth.js';
+import { onRequest as connect } from '../../../functions/api/auth/connect.js';
+import { ensureAuthSchema, createSession, hashPassword, COOKIE } from '../../../server/auth.js';
 
 let DatabaseSync = null;
 try { ({ DatabaseSync } = createRequire(import.meta.url)('node:sqlite')); } catch { /* older Node */ }
@@ -54,6 +55,7 @@ withDb('connections', () => {
     expect(await checkApp(db, 'u1', id, T + 5)).toBe(true);
     expect(await checkApp(db, 'u2', id, T)).toBe(false);
     expect(await checkApp(db, 'u1', undefined, T)).toBe(false);
+    await addApp(db, 'u1', 'Never came back', T); // Allow, but the agent app didn't finish
     expect(await listApps(db, 'u1', T + 6)).toEqual([{ id, name: 'Claude', connectedAt: T, lastUsed: T + 5 }]);
     await removeAllApps(db, 'u1');
     expect(await checkApp(db, 'u1', id, T)).toBe(false);
@@ -84,6 +86,7 @@ withDb('/api/agents', () => {
     const id = await addApp(db, 'u1', 'Claude');
     await call('/api/agents', { method: 'POST', headers: other, body: { action: 'disconnect', id } });
     expect(await checkApp(db, 'u1', id)).toBe(true);
+    expect((await (await call('/api/agents', { headers: owner })).json()).apps.map((a) => a.id)).toEqual([id]);
     expect((await (await call('/api/agents', { method: 'POST', headers: owner, body: { action: 'disconnect', id } })).json()).apps).toEqual([]);
     expect(await checkApp(db, 'u1', id)).toBe(false);
   });
@@ -99,5 +102,34 @@ withDb("the connector's data token", () => {
     const old = await createDataToken(db, 'u2', Date.now() - 61000);
     expect((await call('/api/load', { headers: { Authorization: old } })).status).toBe(401);
     expect((await call('/api/load', { headers: { Authorization: `Connector ${'f'.repeat(64)}` } })).status).toBe(401);
+  });
+});
+
+withDb('signing in on the way to Allow', () => {
+  const Q = 'client_id=abc&state=x%26y';
+  const go = (init) => connect({ request: new Request(`https://app.test/api/auth/connect?q=${encodeURIComponent(Q)}`, init), env: { USAGE_DB: db } });
+  const form = (login, password) => ({ method: 'POST', body: new URLSearchParams({ login, password }) });
+  const checkBack = async (res) => {
+    expect(res.status).toBe(303);
+    const to = new URL(res.headers.get('Location'));
+    expect(to.origin + to.pathname).toBe('https://financeos-mcp.spotterlink.app/start');
+    expect(to.searchParams.get('to')).toBe('authorize');
+    expect(to.searchParams.get('q')).toBe(Q);
+    expect(await spendLink(db, to.searchParams.get('ticket'), 'ticket')).toBe('u1');
+  };
+
+  it('goes straight back when this browser is signed in', async () => {
+    await checkBack(await go({ headers: await cookie('u1') }));
+  });
+  it('asks for the password otherwise, keeps the email after a typo, and signs this browser in', async () => {
+    await db.prepare('UPDATE users SET pw = ?1').bind(await hashPassword('correct horse battery')).run();
+    expect(await (await go()).text()).toContain('autocomplete="current-password"');
+    const wrong = await go(form('u1@example.com', 'nope'));
+    expect(wrong.status).toBe(401);
+    expect(await wrong.text()).toContain('value="u1&#64;example.com"'.replace('&#64;', '@'));
+    const right = await go(form('u1@example.com', 'correct horse battery'));
+    expect(right.headers.getSetCookie().some((c) => c.startsWith(`${COOKIE}=`))).toBe(true);
+    await checkBack(right);
+    expect((await go(form('u2@example.com', 'correct horse battery'))).status).toBe(403); // owner only
   });
 });

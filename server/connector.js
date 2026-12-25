@@ -50,6 +50,8 @@ const TOUCH_MS = 3600000;
 
 const isToken = (t) => typeof t === 'string' && /^[0-9a-f]{64}$/.test(t);
 
+export const CONNECTOR_URL = 'https://financeos-mcp.spotterlink.app';
+
 /** A one-tap sign-in token of `kind` ('ticket' or 'browser') for the account. */
 export async function createLink(db, userId, kind, now = Date.now()) {
   await ensureConnectorSchema(db);
@@ -100,10 +102,11 @@ export async function checkApp(db, userId, id, now = Date.now()) {
   return true;
 }
 
+/** Apps that finished connecting: one that never came back after Allow isn't connected. */
 export async function listApps(db, userId, now = Date.now()) {
   await ensureConnectorSchema(db);
   const { results } = await db.prepare(
-    'SELECT id, name, connected_at, last_used FROM agent_apps WHERE user_id = ?1 AND connected_at > ?2 ORDER BY connected_at DESC LIMIT 20',
+    'SELECT id, name, connected_at, last_used FROM agent_apps WHERE user_id = ?1 AND connected_at > ?2 AND last_used IS NOT NULL ORDER BY connected_at DESC LIMIT 20',
   ).bind(userId, now - CONNECTION_MS).all();
   return (results || []).map((r) => ({ id: r.id, name: r.name, connectedAt: r.connected_at, lastUsed: r.last_used ?? null }));
 }

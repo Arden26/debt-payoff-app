@@ -171,13 +171,16 @@ function AssistantSheet({ page, onClose }) {
     const images = sending.map(({ type, data, url }) => ({ type, data, url }));
     const userMsg = { role: 'user', content: q, ...(images.length ? { images } : {}) };
     const history = [...messages, userMsg];
-    add(userMsg);
+    const askedId = `${Date.now()}-${Math.random()}`;
+    add({ id: askedId, ...userMsg });
+    // New chat may delete the question before its answer is ready; then the answer goes too.
+    const reply = (msg) => setMessages((m) => (m.some((x) => x.id === askedId) ? [...m, { id: `${Date.now()}-${Math.random()}`, role: 'assistant', ...msg }] : m));
     const earlier = messages.filter((m) => m.role === 'user' && m.content).map((m) => m.content);
     // Decisions first: worked out on this phone, no AI, nothing sent anywhere.
     const decided = images.length || (quickId && !brainId) ? null : thinkLocally(q, state, { earlier });
     if (decided) {
       track('assistant:brain');
-      setTimeout(() => add({ role: 'assistant', content: decided.text, local: true, brain: decided, proposals: (decided.proposals || []).map((p) => ({ raw: p, status: 'new' })) }), 120);
+      setTimeout(() => reply({ content: decided.text, local: true, brain: decided, proposals: (decided.proposals || []).map((p) => ({ raw: p, status: 'new' })) }), 120);
       return;
     }
     const facts = { ...buildAssistantFacts(state, { page }), moves: movesForAi(state), plan: planForAi([...earlier, q], state) };
@@ -186,7 +189,7 @@ function AssistantSheet({ page, onClose }) {
     if (quick) {
       track('assistant:quick');
       const answer = localAnswer(quick, facts);
-      if (answer) { setTimeout(() => add({ role: 'assistant', content: answer, local: true }), 120); return; }
+      if (answer) { setTimeout(() => reply({ content: answer, local: true }), 120); return; }
     }
     if (!aiOn) { add({ role: 'assistant', content: '', needsAi: true }); return; }
 
@@ -199,7 +202,7 @@ function AssistantSheet({ page, onClose }) {
         ...(m.images?.length ? { images: m.images.map(({ type, data }) => ({ type, data })) } : {}),
       })),
     }, { retry: true });
-    if (res?.chat) add({ role: 'assistant', content: res.chat.reply, proposals: res.chat.proposals.map((p) => ({ raw: p, status: 'new' })) });
+    if (res?.chat) reply({ content: res.chat.reply, proposals: res.chat.proposals.map((p) => ({ raw: p, status: 'new' })) });
   }
 
   function setStatus(msgId, index, status) {
