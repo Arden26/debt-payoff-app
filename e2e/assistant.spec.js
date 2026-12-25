@@ -322,3 +322,32 @@ test('the money brain answers decisions on the device, shows its working, and sa
   expect(Array.isArray(aiCalls[0].facts.moves)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('a two-step card plan is judged as a whole, and "should I do that" still means the plan (Dec 24 2026)', async ({ page, errors }) => {
+  const data = SCENARIOS.full();
+  data.settings.aiEnabled = true;
+  const { aiCalls } = await openApp(page, { data, ai: async () => ({ chat: { reply: 'AI reply', proposals: [] } }) });
+  const sheet = await openAssistant(page);
+  const last = () => sheet.locator('.as-msg.is-bot').last();
+  const send = async (q) => {
+    await sheet.getByLabel('Message the assistant').fill(q);
+    await sheet.getByRole('button', { name: 'Send' }).click();
+  };
+
+  await send('I have 300 for debt, thinking to pay some of my Chase card then use it for the car loan payment for cash back');
+  await expect(last()).toContainText('that plan works');
+  await expect(last()).toContainText('Pay Chase Visa today');
+  await expect(last()).toContainText('Put Car loan on the card by');
+  // A long answer opens at its first line.
+  await expect(last().locator('p').first()).toBeInViewport({ ratio: 0.2 });
+  await send('Should I do that or do I have more urgent debt to pay');
+  await expect(sheet.locator('.as-msg.is-bot')).toHaveCount(2);
+  await expect(last()).toContainText('that plan works');
+  expect(aiCalls).toHaveLength(0);
+
+  // Anything else goes to the AI with the plan worked out.
+  await send('Is the cash back worth the interest?');
+  await expect(sheet.getByText('AI reply')).toBeVisible();
+  expect(aiCalls[0].facts.plan).toMatchObject({ chargeFits: true });
+  expect(errors).toEqual([]);
+});

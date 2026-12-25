@@ -26,6 +26,7 @@ import { compareStrategies, whatIfExtra, underwaterDebts } from './strategyCompa
 import { debtBudget } from './insights.js';
 import { findMissedBills } from './missedBills.js';
 import { windfallWhatIf, debtKind } from './freedom.js';
+import { findCardPlan, lastPlan, decideCardPlan, cardPlanForAi } from './cardPlan.js';
 import { toISODate } from './formatters.js';
 
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
@@ -116,13 +117,13 @@ const INTENTS = [
 ];
 
 /** Which decision a message asks for, with the amount and thing it names. Null: not one of ours. */
-export function parseAsk(text) {
+export function parseAsk(text, { patternsOnly = false } = {}) {
   const t = String(text || '').replace(/[’‘]/g, "'").trim();
   if (!t || t.length > 220) return null;
   // Telling us to add or change something is the assistant's job, not a decision.
   if (/^\s*(please\s+)?(add|log|record|remove|delete|cancel|change|update|set|rename|mark)\b/i.test(t)) return null;
   // The patterns first; wording they don't cover goes to the small trained model (intentModel.js).
-  const kind = INTENTS.find(([, re]) => re.test(t))?.[0] ?? modelKind(t);
+  const kind = INTENTS.find(([, re]) => re.test(t))?.[0] ?? (patternsOnly ? null : modelKind(t));
   if (!kind) return null;
   const amount = amountIn(t) ?? (kind === 'afford' || kind === 'spare' || kind === 'extra' ? bareAmountIn(t) : null);
   if (kind === 'afford' && amount == null) return null; // "can I afford rent?" needs the AI
@@ -513,9 +514,21 @@ export const BRAIN_QUESTIONS = [
 
 const DECIDE = { afford: decideAfford, spare: decideSpare, payOrSave: decidePayOrSave, extra: decideExtra, whichDebt: decideWhichDebt, next: decideNext };
 
-/** Answer a decision question on the phone, or null when it isn't one (the chat AI takes it). */
-export function thinkLocally(text, state, { today = new Date() } = {}) {
-  const ask = parseAsk(text);
+/**
+ * Answer a decision question on the phone (`earlier`: what they said before in this chat), or null when it isn't one (the chat AI takes it).
+ */
+export function thinkLocally(text, state, { today = new Date(), earlier = [] } = {}) {
+  // A plan of their own in steps ("pay the card, then use it for school"), or a question about it.
+  const plan = state && !/^\s*(please\s+)?(add|log|record|remove|delete|cancel|change|update|set|rename|mark)\b/i.test(text)
+    ? safely(() => findCardPlan(text, state, { earlier })) : null;
+  if (plan) {
+    const todayIso = iso(today);
+    const out = safely(() => decideCardPlan(plan, state, { todayIso, missed: safely(() => findMissedBills(state, { today: todayIso }), []) }));
+    if (out) return { ...out, ask: { kind: 'cardPlan', amount: plan.pay } };
+  }
+  // While they're talking a plan through, a loosely worded question is about that plan, not a new
+  // decision: only clear wording counts, and the chat AI (which gets the plan) takes the rest.
+  const ask = parseAsk(text, { patternsOnly: Boolean(earlier.length && state && safely(() => lastPlan(earlier, state))) });
   if (!ask || !state) return null;
   const ctx = context(state, today);
   const out = safely(() => DECIDE[ask.kind](state, ask, ctx));
@@ -525,4 +538,9 @@ export function thinkLocally(text, state, { today = new Date() } = {}) {
 /** The ranked moves, short, for the chat AI's facts. */
 export function movesForAi(state, { today = new Date() } = {}) {
   return safely(() => nextMoves(state, { today }).map((m) => `${m.title}: ${m.detail}`), []);
+}
+
+/** The two-step card plan being discussed, worked out, for the chat AI's facts (null when there isn't one). */
+export function planForAi(said, state, { today = new Date() } = {}) {
+  return safely(() => cardPlanForAi(lastPlan(said, state), state, iso(today)));
 }

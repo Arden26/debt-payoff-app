@@ -11,10 +11,10 @@
  * homelab first and falls back to Workers AI if it's offline (or fails closed with LOCAL_AI_FALLBACK
  * = "none"); see server/localAI.js.
  *
- * The assistant (chat) answers with Workers AI: Llama 3.3 70B for text, Llama 4 Scout when a photo
- * is attached. When a model is busy, errors or gives an unusable answer, the next model in
- * MODEL_CHAINS (server/aiBudget.js) tries: Llama 4 Scout, then Mistral Small 3.1 (Dec 19 2026:
- * "the free model is busy" was the assistant's most common failure). Claude Haiku is the last
+ * The assistant (chat) answers with Workers AI: GPT-OSS 120B for text, Llama 4 Scout when a photo
+ * is attached. When a model is busy, slow (CHAT_TRY_MS), errors or gives an unusable answer, the
+ * next model in MODEL_CHAINS (server/aiBudget.js) tries: Llama 3.3 70B, Llama 4 Scout, then
+ * Mistral Small 3.1. Claude Haiku is the last
  * backup when none of them can answer (only with ANTHROPIC_API_KEY set), or answers first if
  * ASSISTANT_PRIMARY = "claude".
  */
@@ -102,7 +102,7 @@ async function tryLocal({ env, db, sessionId, action, chat, model, messages, sch
     : { categories: output });
 }
 
-/** Arden's choice (Dec 7 2026): free Llama first. Set ASSISTANT_PRIMARY = "claude" (with a key) to flip it. */
+/** Arden's choice (Dec 7 2026): a free model first. Set ASSISTANT_PRIMARY = "claude" (with a key) to flip it. */
 export const claudeFirst = (env) => Boolean(env.ANTHROPIC_API_KEY) && env.ASSISTANT_PRIMARY === 'claude';
 
 /** Workers AI takes photos as image_url parts with a data: URL. */
@@ -129,6 +129,32 @@ export function withJsonReminder(messages, schema) {
 
 /** The app waits 150 s for an answer; don't start a second cloud try after this much time. */
 export const RETRY_CUTOFF_MS = 95_000;
+
+/**
+ * How long one model gets to answer a typed question before the next one is asked. Good answers
+ * take 2-9 s; one that takes longer is usually stuck writing and would be unusable anyway.
+ */
+export const CHAT_TRY_MS = 18_000;
+
+/** `promise`, or an error after `ms` (the call itself can't be cancelled; its answer is ignored). */
+function within(promise, ms) {
+  if (!ms) return promise;
+  let timer;
+  promise.catch(() => {});
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('model_too_slow')), ms); }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+/** The answer in a Workers AI result: `response` on most models, OpenAI-style `choices` on newer ones. */
+const answerOf = (result) => result?.response ?? result?.choices?.[0]?.message?.content ?? result;
+
+const formatFor = (m, schema) => {
+  if (m.format === 'guided_json') return { guided_json: schema };
+  if (m.format === 'named_schema') return { response_format: { type: 'json_schema', json_schema: { name: 'answer', schema } } };
+  return { response_format: { type: 'json_schema', json_schema: schema } };
+};
 
 export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
   const started = Date.now();
@@ -231,25 +257,27 @@ export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
       messages: chat ? workersMessages(msgs) : msgs,
       max_tokens: m.maxTokens,
       temperature: action === 'coach' ? 0.4 : action === 'chat' ? 0.2 : 0,
-      ...(m.format === 'guided_json'
-        ? { guided_json: schema }
-        : { response_format: { type: 'json_schema', json_schema: schema } }),
+      ...formatFor(m, schema),
+      ...m.extra,
     });
     const cost = (result) => (result?.usage?.prompt_tokens != null
       ? neuronsFor(m, result.usage.prompt_tokens, result.usage.completion_tokens ?? m.maxTokens)
       : reserved);
     let actual = 0;
     let output = null;
-    // The first model gets a second try after an error or a bad answer (more likely deep into a
-    // conversation); when it's busy a retry won't help, so the next model goes straight away.
-    const tries = i === 0 ? 2 : 1;
+    // The first model gets a second try after an error or a bad answer; when it's busy a retry
+    // won't help, so the next model goes straight away. A typed question never waits for a second
+    // try: a different model is quicker and less likely to trip over the same thing.
+    const typed = chat && !chat.photos;
+    const tries = i === 0 && !typed ? 2 : 1;
     for (let attempt = 0; attempt < tries && !output && (attempt === 0 || Date.now() - started < RETRY_CUTOFF_MS); attempt++) {
       try {
-        const result = await call();
+        const result = await within(call(), typed ? CHAT_TRY_MS : 0);
         actual += cost(result);
-        output = finish(result?.response ?? result);
+        output = finish(answerOf(result));
       } catch (err) {
         lastError = err;
+        if (err?.message === 'model_too_slow') actual += reserved; // it's still running, so count it
         if (isBusy(err)) break;
       }
     }

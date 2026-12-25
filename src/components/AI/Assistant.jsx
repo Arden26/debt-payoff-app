@@ -10,7 +10,7 @@ import { shrinkPhoto, MAX_PHOTOS } from '../../lib/photos.js';
 import {
   buildAssistantFacts, QUICK_QUESTIONS, matchQuick, localAnswer, prepareProposal, money,
 } from '../../utils/assistant.js';
-import { thinkLocally, movesForAi, BRAIN_QUESTIONS } from '../../utils/brain.js';
+import { thinkLocally, movesForAi, planForAi, BRAIN_QUESTIONS } from '../../utils/brain.js';
 import './assistant.css';
 
 /**
@@ -80,7 +80,8 @@ export function Assistant({ page }) {
 function AssistantSheet({ page, onClose }) {
   const { state, dispatch } = useFinance();
   const { run, loading, error, clearError } = useAI();
-  // Answers from the homelab can take 15-30 s: say so, so a long wait doesn't look stuck.
+  // Most answers take 2-9 s. When a backup model has to step in it's longer: say so, so the wait
+  // doesn't look stuck.
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     if (!loading) { setSlow(false); return undefined; }
@@ -103,8 +104,12 @@ function AssistantSheet({ page, onClose }) {
   useEffect(() => { kept = messages; }, [messages]);
   useEffect(() => {
     const el = listRef.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: messages.length > 1 ? 'smooth' : 'auto' });
-  }, [messages.length, loading]);
+    if (!el) return;
+    // An answer taller than the chat opens at its first line, not its last.
+    const last = !loading && messages.at(-1)?.role === 'assistant' ? el.lastElementChild : null;
+    const start = last ? el.scrollTop + last.getBoundingClientRect().top - el.getBoundingClientRect().top - 8 : Infinity;
+    el.scrollTo({ top: Math.min(el.scrollHeight - el.clientHeight, start), behavior: messages.length > 1 ? 'smooth' : 'auto' });
+  }, [messages.length, loading]); // eslint-disable-line react-hooks/exhaustive-deps
   // Like Messages: when the keyboard comes up or the message box grows, the chat stays pinned to
   // the newest message instead of the page moving.
   useEffect(() => {
@@ -167,14 +172,15 @@ function AssistantSheet({ page, onClose }) {
     const userMsg = { role: 'user', content: q, ...(images.length ? { images } : {}) };
     const history = [...messages, userMsg];
     add(userMsg);
+    const earlier = messages.filter((m) => m.role === 'user' && m.content).map((m) => m.content);
     // Decisions first: worked out on this phone, no AI, nothing sent anywhere.
-    const decided = images.length || (quickId && !brainId) ? null : thinkLocally(q, state);
+    const decided = images.length || (quickId && !brainId) ? null : thinkLocally(q, state, { earlier });
     if (decided) {
       track('assistant:brain');
       setTimeout(() => add({ role: 'assistant', content: decided.text, local: true, brain: decided, proposals: (decided.proposals || []).map((p) => ({ raw: p, status: 'new' })) }), 120);
       return;
     }
-    const facts = { ...buildAssistantFacts(state, { page }), moves: movesForAi(state) };
+    const facts = { ...buildAssistantFacts(state, { page }), moves: movesForAi(state), plan: planForAi([...earlier, q], state) };
 
     const quick = images.length ? null : quickId ?? matchQuick(q);
     if (quick) {
