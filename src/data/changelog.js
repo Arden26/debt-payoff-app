@@ -25,6 +25,14 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.29.3',
+    date: '2026-12-25',
+    title: 'An assistant you can trust',
+    items: [
+      { icon: 'shield', title: 'No more false “Done”', text: 'If the assistant says it added something but didn’t, it now tries again or tells you nothing changed.' },
+    ],
+  },
+  {
     version: '1.29.2',
     date: '2026-12-25',
     title: 'Connecting Claude works better',

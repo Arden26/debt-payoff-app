@@ -461,3 +461,37 @@ export function validateChat(raw) {
   if (!reply && !proposals.length) return null;
   return { reply: reply || 'Here’s what I can add for you:', proposals };
 }
+
+// "Done! I added Netflix" with no proposal behind it: nothing was saved, so it isn't true.
+const CHANGED = '(?:added|logged|saved|recorded|created|entered|removed|deleted|cancell?ed|updated|changed|corrected|fixed|renamed|moved|set|put|marked|adjusted|increased|raised|lowered|reduced)';
+const CLAIMS = [
+  new RegExp(`\\b(?:i|we)(?:['’]ve| have)?(?: just| now| also| gone ahead and| went ahead and)* ${CHANGED}\\b(?! (?:up|together|aside)\\b)`, 'i'),
+  new RegExp(`\\b(?:has|have|['’]s|['’]ve) (?:now |just )?been (?:successfully )?${CHANGED}\\b`, 'i'),
+  new RegExp(`\\b(?:is|are|['’]s|['’]re) now (?:${CHANGED}|on your list|in your (?:list|app|bills|budget|debts))\\b`, 'i'),
+  /^(?:ok(?:ay)?|sure|great|perfect|got it|yes)?[\s,.!]*(?:all )?(?:done|all set)\b/i,
+  new RegExp(`^(?:successfully )?${CHANGED}\\b(?! (?:up|together|aside|to|by)\\b)`, 'i'),
+];
+// Before the claim in the same sentence: "nothing has been added", "once I've added it".
+const NOT_A_CLAIM = /\b(?:nothing|not|never|no|once|after|if|when|until|unless|before|already)\b|n['’]t\b/i;
+// The person asks for a change, tells the app something to log, or says yes to an offer.
+const ASKS_CHANGE = /\b(?:add|log|save|record|create|enter|remove|delete|cancel|update|change|correct|fix|rename|move|set|put|mark|adjust|increase|raise|lower|reduce|track|include|make it|get rid of|take off)\b|\bi(?:['’]ve)?(?: just)? (?:bought|spent|paid|got|opened|earned|received)\b|^\s*(?:yes|yeah|yep|yup|sure|ok|okay|please|do it|go ahead)\b/i;
+// "Did you add Netflix?" is about the past, so "Yes, it's been added" can be true.
+const ASKS_ABOUT_PAST = /^\s*(?:so |and |ok |wait )?(?:did|have|has|was|were|is|are|when|why|what|which|who|how|where)\b/i;
+
+/**
+ * True when a reply says a change was made but carries no proposal, so nothing changed. Only
+ * looks at answers to a request for a change: talk about something saved earlier stays.
+ */
+export function claimsUnmadeChange(chat, turns) {
+  if (!chat || chat.proposals?.length) return false;
+  const asked = (turns || []).filter((t) => t.role === 'user').at(-1)?.content || '';
+  if (!ASKS_CHANGE.test(asked) || ASKS_ABOUT_PAST.test(asked)) return false;
+  return chat.reply.split(/(?<=[.!?])\s+|\n+/).some((sentence) => CLAIMS.some((claim) => {
+    const hit = claim.exec(sentence);
+    return hit && !/\balready\b/i.test(sentence) && !NOT_A_CLAIM.test(sentence.slice(0, hit.index));
+  }));
+}
+
+/** Put before such a reply when no AI gave a better one. True even if something was saved earlier. */
+export const UNCHANGED_NOTE = 'This answer didn’t change anything in your app. Changes are saved only when you tap a button like Add.';
+export const withUnchangedNote = (chat) => ({ ...chat, reply: `${UNCHANGED_NOTE}\n\n${chat.reply}` });
