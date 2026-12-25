@@ -16,6 +16,7 @@ import { countedIncome } from './incomeSource.js';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from './categoryConfig.js';
 import { toISODate, addDays, monthlyEquivalent } from './formatters.js';
 import { findMissedBills } from './missedBills.js';
+import { debtSchedule } from './debtSchedule.js';
 
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
 const r2 = (n) => Math.round(num(n) * 100) / 100;
@@ -123,14 +124,20 @@ export function buildAssistantFacts(state, { today = new Date(), page } = {}) {
       interestStillToPay: sim && !sim.neverEnds ? r0(sim.totalInterest) : null,
       debts: active.slice(0, 15).map((d) => {
         const out = sim?.debtPayoffOrder?.find((p) => p.id === d.id);
+        // Worked out here, not by the AI: when it's really due, and what a card still has room for.
+        const due = safely(() => debtSchedule(d, state, todayIso));
         return {
           name: d.name,
           balance: r2(d.balance),
           apr: r2(safely(() => aprOn(d, day), d.apr)),
           minPayment: r2(d.minPayment),
           dueDay: d.dueDay || null,
+          ...(due ? {
+            nextDue: due.dueDate, nextPayment: r2(due.amount),
+            ...(due.late ? { late: true } : { dueInDays: daysSince(todayIso, due.dueDate) }),
+          } : {}),
           ...(d.kind ? { kind: d.kind } : {}),
-          ...(num(d.creditLimit) > 0 ? { creditLimit: r0(d.creditLimit) } : {}),
+          ...(num(d.creditLimit) > 0 ? { creditLimit: r0(d.creditLimit), roomOnCard: r2(Math.max(0, num(d.creditLimit) - num(d.balance))) } : {}),
           paidOff: out?.date ?? null,
           paidOffInMonths: out?.month ?? null,
           // A catch-up debt made from a bill's missed payments (Recurring): how far behind it started.
