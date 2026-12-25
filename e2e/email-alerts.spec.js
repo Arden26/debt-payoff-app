@@ -22,8 +22,11 @@ async function mailApi(page) {
 
 test('connecting an iCloud inbox adds its bank alerts', async ({ page, errors }) => {
   await openApp(page, { route: 'settings' });
-  await mailApi(page);
-  await page.reload();
+  await mailApi(page); // after openApp: its catch-all route is registered first
+  // Leave and come back so the card asks again.
+  await page.evaluate(() => { window.location.hash = '#/dashboard'; });
+  await expect(page.getByTestId('email-alerts')).toHaveCount(0);
+  await page.evaluate(() => { window.location.hash = '#/settings'; });
 
   const card = page.getByTestId('email-alerts');
   await card.scrollIntoViewIfNeeded();
