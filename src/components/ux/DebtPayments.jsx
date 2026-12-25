@@ -4,6 +4,7 @@ import { money } from '../../aura/model.js';
 import { PayLink } from '../Shared/PayLink.jsx';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { payLinkFor } from '../../utils/payLink.js';
+import { billAsides } from '../../utils/billAside.js';
 
 /**
  * Debt payments on Today, in every style: what to pay from each paycheck. Due-soon payments
@@ -26,8 +27,57 @@ function otherTitle(w) {
   return [bills && part(bills, 'bill'), subs && part(subs, 'subscription')].filter(Boolean).join(' and ');
 }
 
+/** One "set aside" tip: what to put by each paycheck, what you've saved so far, and adding to it. */
+function Later({ l, per }) {
+  const { dispatch } = useFinance();
+  const [amount, setAmount] = useState(null); // null = the form is closed
+  const left = Math.max(0, l.amount - l.saved);
+  const exact = (n) => money(n, { cents: n % 1 !== 0 });
+  const add = (e) => {
+    e.preventDefault();
+    const n = Math.min(Number(amount), left);
+    if (!(n > 0)) return;
+    dispatch({ type: 'ADD_BILL_ASIDE', billId: l.billId, amount: n, due: l.date });
+    setAmount(null);
+  };
+  return (
+    <li>
+      {left < 0.005 ? (
+        <p><b>{l.name} is covered.</b> {exact(l.saved)} set aside for {dayShort(l.date)}.</p>
+      ) : (
+        <p>Set aside <b>{money(l.perPaycheck)}</b> a {per} for {l.name} ({l.often}, {money(l.amount)} on {dayShort(l.date)}).</p>
+      )}
+      {l.saved > 0 && (
+        <>
+          <progress value={l.saved} max={l.amount} aria-label={`Set aside for ${l.name}`} />
+          <p className="ux-aside-sum">{exact(l.saved)} of {exact(l.amount)} saved</p>
+        </>
+      )}
+      {amount === null ? (
+        <div className="ux-aside-actions">
+          {left >= 0.005 && <button type="button" onClick={() => setAmount(String(Math.min(Math.ceil(l.perPaycheck), left)))}>Add what I set aside</button>}
+          {l.lastId && <button type="button" className="is-quiet" onClick={() => dispatch({ type: 'REMOVE_BILL_ASIDE', id: l.lastId })}>Undo last</button>}
+        </div>
+      ) : (
+        <form className="ux-aside-form" onSubmit={add}>
+          <span aria-hidden="true">$</span>
+          <input type="number" inputMode="decimal" step="0.01" min="0.01" autoFocus aria-label={`Amount set aside for ${l.name}`} value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <button type="submit">Save</button>
+          <button type="button" className="is-quiet" onClick={() => setAmount(null)}>Cancel</button>
+        </form>
+      )}
+    </li>
+  );
+}
+
 function Group({ w, go }) {
   const { state } = useFinance();
+  const asides = billAsides(state);
+  // "$50 set aside" beside a payment you've been saving for.
+  const kept = (d) => {
+    const a = asides[d.recurringId || d.debtId];
+    return a && a.due === (d.dueDate ?? d.date) ? money(Math.min(a.saved, d.amount)) : null;
+  };
   // The bills folded into one "2 bills" row that have a payment website get a line each.
   const linkedBills = w.due.filter((d) => !d.isDebt && payLinkFor(state, d));
   const empty = w.debtDue.length === 0 && w.extras.length === 0 && w.toStarter < 0.5 && w.otherCount === 0;
@@ -47,6 +97,7 @@ function Group({ w, go }) {
                   <small>
                     {d.late ? `Was due ${dayShort(d.dueDate)}` : `Due ${day(d.date)}`}
                     {d.early ? ', pay before payday' : ''}
+                    {kept(d) ? ` · ${kept(d)} set aside` : ''}
                   </small>
                 </span>
                 <em className="ux-pay-often">{d.late ? 'Late' : OFTEN[d.often] ?? d.often}</em>
@@ -60,7 +111,7 @@ function Group({ w, go }) {
               <button type="button" onClick={() => go('subscriptions')}>
                 <span className="ux-pay-main">
                   <b>{otherTitle(w)}</b>
-                  <small>{w.due.filter((d) => !d.isDebt).slice(0, 3).map((d) => (d.late ? `${d.name} (late)` : d.name)).join(', ')}</small>
+                  <small>{w.due.filter((d) => !d.isDebt).slice(0, 3).map((d) => (d.late ? `${d.name} (late)` : kept(d) ? `${d.name} (${kept(d)} set aside)` : d.name)).join(', ')}</small>
                 </span>
                 <span className="ux-pay-amt">{money(w.otherTotal)}</span>
               </button>
@@ -108,6 +159,8 @@ export function DebtPayments({ model, go, className = '' }) {
   const shown = [...(hasNow ? [now] : []), pay1, ...(more ? [pay2] : [])];
   const next = p.next;
   const paid = p.payday ? PAID[p.cadence.days] : null;
+  // Every one you've started saving for, plus the next two you haven't.
+  const later = [...p.later.filter((l) => l.saved > 0), ...p.later.filter((l) => !l.saved).slice(0, 2)];
   return (
     <section className={`ux-pay ${className}`} aria-labelledby="ux-pay-title">
       <header>
@@ -135,13 +188,9 @@ export function DebtPayments({ model, go, className = '' }) {
         {more ? 'Show less' : `Then ${pay2.title.replace('Payday', 'payday')}`}
         <ChevronDown size={15} aria-hidden="true" />
       </button>
-      {p.later.length > 0 && (
+      {later.length > 0 && (
         <ul className="ux-pay-later">
-          {p.later.slice(0, 2).map((l) => (
-            <li key={l.id}>
-              Set aside <b>{money(l.perPaycheck)}</b> a {p.payday ? 'paycheck' : 'week'} for {l.name} ({l.often}, {money(l.amount)} on {dayShort(l.date)}).
-            </li>
-          ))}
+          {later.map((l) => <Later key={l.id} l={l} per={p.payday ? 'paycheck' : 'week'} />)}
         </ul>
       )}
     </section>

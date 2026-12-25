@@ -35,6 +35,7 @@ export const INITIAL_STATE = {
   friendDebts: [],        // money between you and friends: { id, person, direction ('i_owe'|'owed_to_me'), amount, balance, date, note, status, payments[] } (utils/friendDebts.js)
   expectedIncome: [],     // money you expect that isn't a paycheck: { id, name, amount, date ('' = no date yet), target, notes, createdAt, receivedAt?, received?, txnId?, notIds? } (utils/comingIn.js)
   deletedTransactions: [], // transactions deleted through the Claude connector, kept so they can be restored: { ...transaction, deletedAt }
+  billAsides: [],         // money put by for a later bill: { id, billId, amount, due, date } (utils/billAside.js)
   settings: {
     extraDebtPayment: 0,
     debtStrategy: STRATEGIES.AVALANCHE,
@@ -49,7 +50,7 @@ export const INITIAL_STATE = {
 
 // ─── Reducer ──────────────────────────────────────────────────────────────────
 
-export const ARRAY_KEYS = ['transactions', 'recurringItems', 'savingsGoals', 'plannedExpenses', 'debts', 'budgetCategories', 'bankLinks', 'bankInbox', 'debtHistory', 'friendDebts', 'expectedIncome', 'deletedTransactions'];
+export const ARRAY_KEYS = ['transactions', 'recurringItems', 'savingsGoals', 'plannedExpenses', 'debts', 'budgetCategories', 'bankLinks', 'bankInbox', 'debtHistory', 'friendDebts', 'expectedIncome', 'deletedTransactions', 'billAsides'];
 const toCents = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 // Imported backups and cloud rows are untrusted: a non-array here would crash every view.
@@ -292,6 +293,15 @@ export function reducer(state, action) {
           return rest;
         }),
       };
+
+    // Money put by for a later bill (utils/billAside.js): a note only, so nothing is logged.
+    case 'ADD_BILL_ASIDE': {
+      const amount = toCents(action.amount);
+      if (!action.billId || !action.due || !(amount > 0)) return state;
+      return { ...state, billAsides: [...(state.billAsides || []), { id: generateId(), billId: action.billId, amount, due: action.due, date: todayISO() }] };
+    }
+    case 'REMOVE_BILL_ASIDE':
+      return { ...state, billAsides: (state.billAsides || []).filter((a) => a.id !== action.id) };
 
     // Debts
     // `paidByRecurringId` (from the debt form): the recurring payment that pays this debt, or ''

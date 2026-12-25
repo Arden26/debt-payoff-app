@@ -33,6 +33,7 @@ export const LIST_KEYS = {
   friendDebts: 'id',
   expectedIncome: 'id',
   deletedTransactions: 'id',
+  billAsides: 'id',
 };
 
 // Lists where new items go at the top (the rest add to the end).
