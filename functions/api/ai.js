@@ -25,11 +25,12 @@ import {
   sanitizeSnapshot, coachMessages, validateCoach, COACH_SCHEMA,
   sanitizeItems, categorizeMessages, validateCategories, CATEGORIZE_SCHEMA,
   sanitizeFacts, sanitizeTurns, turnsHaveImages, chatMessages, validateChat, CHAT_SCHEMA,
-  claimsUnmadeChange, withUnchangedNote,
+  claimsUnmadeChange, withUnchangedNote, splitFacts, recentTurns,
 } from '../../server/aiPrompts.js';
 import { runHaikuChat, HAIKU_MODEL, HAIKU_DAILY_CHATS } from '../../server/claudeChat.js';
 import { runLocal, localFirst, localOnly, localMaxFacts, LOCAL_EXTRA_TOKENS } from '../../server/localAI.js';
 import { aiAllowed } from '../../server/usage.js';
+import { serverOn, serverRoute, warmServer, DAILY_WARMS } from '../../server/aiRoute.js';
 
 const MAX_BODY = 6 * 1024 * 1024; // photos; every field is cut down to size again below
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
@@ -62,6 +63,30 @@ async function tryHaiku(chat) {
   }
 }
 
+/**
+ * The chat opened, or the numbers changed: Arden's own server reads the summary ahead, so the first
+ * answer comes sooner (server/aiRoute.js). The app sends this only for people who turned on "Faster
+ * answers". Never a cloud AI, and not counted as a question. When it can't, nothing happens: the first answer just takes the normal time.
+ */
+async function readAhead(env, account, body) {
+  const db = env.USAGE_DB;
+  if (!(await aiAllowed(db, env, account))) return json({ error: 'not_allowed' }, 403);
+  if (!(await serverOn(env, db))) return json({ warm: false });
+  try {
+    const slot = await reserve(db, await hashScope(`${account.sessionId}:warm`), 0, { perSession: DAILY_WARMS });
+    if (!slot.ok) return json({ warm: false });
+    // The same system message the question will send, character for character.
+    const [system] = chatMessages(sanitizeFacts(splitFacts(body.facts).rest, localMaxFacts(env)), []);
+    const { ms } = await warmServer(env, system);
+    return json({ warm: true, ms });
+  } catch {
+    return json({ warm: false });
+  }
+}
+
+/** Characters of conversation the homelab gets on top of the summary; its models have a small memory. */
+const LOCAL_MAX_TALK = 4000;
+
 /** An answer that claimed a change it didn't make, sent with a note saying so when no AI did better. */
 async function heldAnswer(chat) {
   if (!chat?.held) return null;
@@ -88,11 +113,13 @@ async function tryLocal({ env, db, sessionId, action, chat, model, messages, sch
   let output = null;
   let used = null;
   try {
+    const route = (await serverOn(env, db)) ? { route: serverRoute(env) } : {};
     const result = await runLocal(env, chat?.localMessages ?? messages, schema, {
       temperature: action === 'coach' ? 0.4 : action === 'chat' ? 0.2 : 0,
       // Smaller local models write more (Dec 8 test: 1 in 5 answers ran past 600 tokens), so give
       // them room; a cut-off answer still counts as a failure and falls back.
       maxTokens: model.maxTokens + LOCAL_EXTRA_TOKENS,
+      ...route,
     });
     output = finish(result.text);
     used = result.model;
@@ -180,6 +207,8 @@ export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
     return json({ error: 'bad_session' }, 400);
   }
 
+  if (action === 'warm') return readAhead(env, ctx.account, body);
+
   let model, messages, schema, finish, chat = null;
   if (action === 'coach') {
     const snap = sanitizeSnapshot(body.snapshot);
@@ -204,7 +233,8 @@ export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
     if (!turns.length) return json({ error: 'bad_messages' }, 400);
     const photos = turnsHaveImages(turns);
     model = photos ? MODELS.vision : MODELS.chat;
-    messages = chatMessages(sanitizeFacts(body.facts), turns);
+    const { rest, now } = splitFacts(body.facts);
+    messages = chatMessages(sanitizeFacts(rest), turns, now);
     schema = CHAT_SCHEMA;
     // "Done, I added it" with nothing to tap isn't true: let another model answer, but keep it as
     // a last resort (heldAnswer).
@@ -216,7 +246,7 @@ export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
     };
     chat = { env, db: env.USAGE_DB, sessionId, messages, finish, photos, triedHaiku: false };
     // The homelab reads a shorter version of the facts: prompt length is most of its wait.
-    if (localFirst(env) && !photos) chat.localMessages = chatMessages(sanitizeFacts(body.facts, localMaxFacts(env)), turns);
+    if (localFirst(env) && !photos) chat.localMessages = chatMessages(sanitizeFacts(rest, localMaxFacts(env)), recentTurns(turns, LOCAL_MAX_TALK), now);
   } else {
     return json({ error: 'bad_action' }, 400);
   }

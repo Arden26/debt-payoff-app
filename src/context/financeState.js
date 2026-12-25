@@ -43,7 +43,8 @@ export const INITIAL_STATE = {
     notificationsEnabled: false,
     reminderDaysBefore: 3,
     reminderHour: 9,      // reminders that arrive when the app is closed start at this hour of your day (utils/pushReminders.js)
-    aiEnabled: false,     // AI features are opt-in (summaries are sent to Cloudflare Workers AI)
+    aiEnabled: false,     // AI features are opt-in (summaries go to the owner's AI server or Cloudflare Workers AI)
+    aiReadAhead: false,   // "Faster answers": the summary goes to the owner's AI server when the chat opens, before a question
     incomeMode: 'mixed',  // main income: 'cash' | 'bank' | 'mixed' (see utils/incomeSource.js)
   },
 };

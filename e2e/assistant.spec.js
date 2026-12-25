@@ -351,3 +351,95 @@ test('a two-step card plan is judged as a whole, and "should I do that" still me
   expect(aiCalls[0].facts.plan).toMatchObject({ chargeFits: true });
   expect(errors).toEqual([]);
 });
+
+for (const [who, account, text] of [
+  ['the owner', { ...ACCOUNT, admin: true, aiServer: 'own' }, /goes to your own AI server, before you ask anything/],
+  ['anyone else', { ...ACCOUNT, aiServer: 'owner' }, /goes to an AI server run by this app’s owner, before you ask anything/],
+]) {
+  test(`Faster answers is off until ${who} turns it on, then sends the summary when the chat opens (Dec 25 2026)`, async ({ page, errors }) => {
+    const data = SCENARIOS.full();
+    data.settings.aiEnabled = true;
+    let finishReading;
+    const { aiCalls, saves } = await openApp(page, {
+      data,
+      account,
+      ai: async (body) => {
+        if (body.action === 'warm') { await new Promise((r) => { finishReading = r; }); return { warm: true }; }
+        return { chat: { reply: 'Mostly on rent.', proposals: [] } };
+      },
+    });
+    const sheet = await openAssistant(page);
+    await expect(sheet.getByText(text)).toBeVisible();
+    const toggle = sheet.getByRole('switch', { name: 'Faster answers' });
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await page.waitForTimeout(1500);
+    expect(aiCalls).toHaveLength(0); // nothing leaves before they choose it
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-${account.aiServer}.png` });
+
+    await toggle.click();
+    await waitForSave(saves, (s) => s.settings.aiReadAhead === true);
+    await expect.poll(() => aiCalls.length).toBe(1);
+    expect(aiCalls[0].action).toBe('warm');
+    expect(aiCalls[0].messages).toBeUndefined();
+
+    // A question asked meanwhile waits for it, then goes with the same summary.
+    await sheet.getByLabel('Message the assistant').fill('Where does most of my money go?');
+    await sheet.getByRole('button', { name: 'Send' }).click();
+    await expect(sheet.getByLabel('Thinking')).toBeVisible();
+    expect(aiCalls).toHaveLength(1);
+    finishReading();
+    await expect(sheet.getByText('Mostly on rent.')).toBeVisible();
+    expect(aiCalls.map((c) => c.action)).toEqual(['warm', 'chat']);
+    const summary = ({ page: _page, plan: _plan, ...rest }) => JSON.stringify(rest);
+    expect(summary(aiCalls[1].facts)).toBe(summary(aiCalls[0].facts));
+
+    // Off again in Settings: opening the chat sends nothing.
+    await sheet.getByRole('button', { name: 'Close' }).click();
+    await page.goto('/#/settings');
+    await page.getByRole('switch', { name: 'Faster answers' }).click();
+    await waitForSave(saves, (s) => s.settings.aiReadAhead === false);
+    await openAssistant(page);
+    await page.waitForTimeout(1500);
+    expect(aiCalls).toHaveLength(2);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('Faster answers isn’t offered while the owner’s server isn’t in use', async ({ page }) => {
+  const data = SCENARIOS.full();
+  data.settings.aiEnabled = true;
+  data.settings.aiReadAhead = true;
+  const { aiCalls } = await openApp(page, { data, ai: async () => ({ warm: true }) });
+  const sheet = await openAssistant(page);
+  await expect(sheet.getByText(/Typed questions and photos are sent with a summary/)).toBeVisible();
+  await expect(sheet.getByRole('switch')).toHaveCount(0);
+  await page.waitForTimeout(1500);
+  expect(aiCalls).toHaveLength(0);
+});
+
+test('Admin: a made-up question has to pass before the assistant uses your server', async ({ page, errors }) => {
+  const aiServer = { ready: true, on: false, testedAt: null, result: null };
+  await openApp(page, { account: { ...ACCOUNT, admin: true } });
+  const actions = [];
+  await page.route('**/api/admin', async (route) => {
+    if (route.request().method() === 'POST') {
+      const { action } = route.request().postDataJSON();
+      actions.push(action);
+      Object.assign(aiServer, { on: action === 'ai_server_test', result: { ok: true, warmMs: 17200, askMs: 3100, model: 'phi4-mini' } });
+      return route.fulfill({ json: { ok: true } });
+    }
+    return route.fulfill({ json: { totals: { accounts: 0, signups30: 0, logins30: 0, active7: 0, newFeedback: 0 }, days: ['2026-12-25'], series: { signups: [0], logins: [0], active: [0] }, features: [], accounts: [], invites: [], aiAccess: [], feedback: [], safety: {}, aiServer } });
+  });
+  await page.goto('/#/admin');
+  await page.getByRole('button', { name: /^People/ }).or(page.getByRole('tab', { name: /^People/ })).first().click();
+  const card = page.getByRole('region', { name: 'Your AI server' });
+  await expect(card).toContainText('Off.');
+  await card.getByRole('button', { name: 'Test and switch on' }).click();
+  await expect(card).toContainText('Test passed: 17 s to get ready, then 3.1 s to answer.');
+  if (process.env.SHOT) await card.screenshot({ path: `${process.env.SHOT}-admin.png` });
+  await card.getByRole('button', { name: 'Switch off' }).click();
+  await expect(card).toContainText('Off.');
+  expect(actions).toEqual(['ai_server_test', 'ai_server_off']);
+  expect(errors).toEqual([]);
+});
+

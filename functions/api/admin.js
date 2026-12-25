@@ -8,12 +8,15 @@
  * POST /api/admin { action: 'ai_grant' | 'ai_revoke', email }  (who may use the AI assistant)
  * POST /api/admin { action: 'reset_link', email } → { url }: a one-time password reset link for
  *      that account, valid 24 hours, for the owner to send them (server/passwordReset.js)
+ * POST /api/admin { action: 'ai_server_test' | 'ai_server_off' }: test Arden's own AI server with a
+ *      made-up question and switch to it if the answer is right, or switch back (server/aiRoute.js)
  * The GET also carries `safety`: which kind of database key the server holds and whether reset
  * emails are set up (never the key itself).
  */
 import { normalizeEmail, validEmail } from '../../server/auth.js';
 import { OWNER_LINK_HOURS, createResetToken, resetUrl, emailConfigured } from '../../server/passwordReset.js';
 import { supabaseKeyKind } from '../../server/dataSafety.js';
+import { serverStatus, serverReady, testServer, switchServerOff } from '../../server/aiRoute.js';
 import { isOwner, adminOverview, setFeedbackStatus, deleteFeedback, grantAi, revokeAi } from '../../server/usage.js';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
@@ -27,7 +30,7 @@ export async function onRequest({ request, env, data }) {
 
   if (request.method === 'GET') {
     const safety = { dbKey: supabaseKeyKind(env.SUPABASE_KEY), resetEmail: emailConfigured(env) };
-    return json({ ...(await adminOverview(db)), safety });
+    return json({ ...(await adminOverview(db)), safety, aiServer: await serverStatus(env, db) });
   }
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
@@ -40,6 +43,13 @@ export async function onRequest({ request, env, data }) {
   if (body?.action === 'feedback_delete') {
     return (await deleteFeedback(db, body.id)) ? json({ ok: true }) : json({ error: 'bad_id' }, 400);
   }
+
+  if (body?.action === 'ai_server_test') {
+    if (!serverReady(env)) return json({ error: 'not_configured' }, 409);
+    const result = await testServer(env, db);
+    return result.ok ? json({ ok: true }) : json({ error: 'test_failed' }, 502);
+  }
+  if (body?.action === 'ai_server_off') { await switchServerOff(db); return json({ ok: true }); }
 
   const email = normalizeEmail(body?.email);
   if (!validEmail(email)) return json({ error: 'bad_email' }, 400);

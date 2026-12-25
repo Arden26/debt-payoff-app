@@ -27,21 +27,29 @@ import {
 } from '../../../server/auth.js';
 import { newRecoveryCode, redeemRecoveryCode, hasRecoveryCode, ensureRecoverySchema } from '../../../server/recovery.js';
 import { deleteAccount } from '../../../server/account.js';
-import { recordAuthEvent, aiAllowed } from '../../../server/usage.js';
+import { recordAuthEvent, aiAllowed, isOwner } from '../../../server/usage.js';
+import { serverOn } from '../../../server/aiRoute.js';
 import {
   EMAIL_LINK_MINUTES, allowForgot, findAccount, createResetToken, resetUrl, resetEmail, sendEmail,
   emailConfigured, redeemResetToken, validResetToken,
 } from '../../../server/passwordReset.js';
 
 /**
- * The account the browser sees, plus `ai` (may use the AI assistant; the server checks again) and
+ * The account the browser sees, plus `ai` (may use the AI assistant; the server checks again),
+ * `aiServer` (the owner's AI server is in use, so "Faster answers" can be offered: 'own' for the
+ * owner, 'owner' for everyone else) and
  * `recovery` (has a recovery code).
  */
-const withAi = async (db, env, a) => ({
-  ...publicAccount(a, env),
-  ai: await aiAllowed(db, env, a),
-  recovery: await hasRecoveryCode(db, a.email),
-});
+const withAi = async (db, env, a) => {
+  const ai = await aiAllowed(db, env, a);
+  const server = ai && (await serverOn(env, db));
+  return {
+    ...publicAccount(a, env),
+    ai,
+    ...(server ? { aiServer: isOwner(env, a) ? 'own' : 'owner' } : {}),
+    recovery: await hasRecoveryCode(db, a.email),
+  };
+};
 
 const json = (body, status = 200, cookie) => {
   const headers = new Headers({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });

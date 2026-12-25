@@ -331,6 +331,7 @@ function People({ data, post }) {
       </section>
 
       <AiAccess data={data} post={post} />
+      <AiServer status={data.aiServer} post={post} />
 
       <section className="space-y-3">
         <h2 className="eyebrow !font-mono px-1">{accounts.length} account{accounts.length === 1 ? '' : 's'}</h2>
@@ -415,6 +416,48 @@ function AiAccess({ data, post }) {
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+const secs = (ms) => `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)} s`;
+
+/** The owner's own AI server: a made-up question has to pass before the assistant uses it. */
+function AiServer({ status, post }) {
+  const [busy, setBusy] = useState(false);
+  if (!status?.ready) return null;
+  const { on, result } = status;
+
+  async function act(action) {
+    setBusy(true);
+    try { await post({ action }); haptic(); } catch { /* the card shows the last result */ } finally { setBusy(false); }
+  }
+
+  return (
+    <section className="card p-4 space-y-3" aria-label="Your AI server">
+      <div>
+        <div className="text-sm font-semibold text-foreground flex items-center gap-1.5"><Sparkles className="w-4 h-4 text-primary" /> Your AI server</div>
+        <p className="text-xs text-muted-foreground mt-0.5">
+          {on
+            ? 'On. The assistant asks your own server first, for everyone who has it. Each person can turn on Faster answers in Settings, which sends their summary when they open the chat.'
+            : 'Off. The test asks your server a made-up question. If the answer is right, the assistant starts using it, and Faster answers appears in Settings as a choice.'}
+        </p>
+      </div>
+      {result && !busy && (
+        <p role="status" className={cn('text-xs', result.ok ? 'text-foreground' : 'text-destructive')}>
+          {result.ok
+            ? `Test passed: ${secs(result.warmMs)} to get ready, then ${secs(result.askMs)} to answer. Faster answers shows up the next time you open the app.`
+            : /503|429/.test(result.error) ? 'Your server was busy. Try again in a few minutes. Nothing changed.'
+              : result.error === 'wrong_answer' ? 'Your server answered, but got it wrong. Nothing changed.'
+                : 'Your server didn’t answer. Nothing changed.'}
+        </p>
+      )}
+      <div className="flex gap-2">
+        <button type="button" disabled={busy} onClick={() => act('ai_server_test')} className="btn-primary text-sm flex items-center gap-1.5">
+          {busy && <Loader2 className="w-4 h-4 animate-spin" />} {busy ? 'Testing, up to 2 minutes' : on ? 'Test again' : 'Test and switch on'}
+        </button>
+        {on && !busy && <button type="button" onClick={() => act('ai_server_off')} className="btn-secondary text-sm">Switch off</button>}
+      </div>
     </section>
   );
 }
