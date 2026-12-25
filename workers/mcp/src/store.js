@@ -4,8 +4,9 @@
  *
  * - The account: `users` in D1, looked up by the token's user id, and only if that id is in
  *   MCP_ALLOWED_USER_IDS.
- * - Its money data: the one Supabase `sessions` row whose session_id is that account's
- *   (the same row the app loads and saves, see functions/api/load.js and save.js).
+ * - Its money data: the one Supabase `sessions` row whose session_id is that account's, through
+ *   the app's own /api/load and /api/save with a one-minute token for that account
+ *   (server/connector.js). With SUPABASE_URL set here, straight from Supabase instead.
  * - Writes only land if the row still holds the copy that was read (data.updatedAt), the same
  *   rule as the app's own saves, so a change on a phone is never overwritten. On a clash the
  *   write is worked out again on the newer copy.
@@ -13,6 +14,7 @@
  */
 import { INITIAL_STATE, reducer, stampedReducer } from '../../../src/context/financeState.js';
 import { hasBackupToday, saveBackup } from '../../../server/backups.js';
+import { createDataToken } from '../../../server/connector.js';
 import { scopedSupabaseToken } from './supabaseJwt.js';
 
 // ── Who may connect ───────────────────────────────────────────────────────────
@@ -33,6 +35,25 @@ export async function accountFor(env, userId) {
   const row = await env.USAGE_DB.prepare('SELECT id, session_id FROM users WHERE id = ?1').bind(userId).first();
   if (!row?.session_id) return null;
   return { userId: row.id, sessionId: row.session_id };
+}
+
+// ── The app's /api/load and /api/save ─────────────────────────────────────────
+
+async function appCall(env, account, path, init = {}) {
+  if (!env.APP_URL || !env.USAGE_DB) throw new StoreError('not_configured');
+  let res;
+  try {
+    res = await fetch(new URL(path, env.APP_URL), {
+      ...init,
+      redirect: 'manual',
+      headers: { 'Content-Type': 'application/json', Authorization: await createDataToken(env.USAGE_DB, account.userId) },
+    });
+  } catch {
+    throw new StoreError('db');
+  }
+  if (res.status === 409) return { conflict: true };
+  if (!res.ok) throw new StoreError('db');
+  return res.json();
 }
 
 // ── Supabase ──────────────────────────────────────────────────────────────────
@@ -70,6 +91,7 @@ async function call(env, path, init) {
 
 /** This account's saved data, or null when it has none yet. */
 export async function loadData(env, account) {
+  if (!env.SUPABASE_URL) return (await appCall(env, account, '/api/load')).data ?? null;
   const headers = await headersFor(env, account);
   const res = await call(env, `sessions?${rowFilter(account)}&select=data`, { headers });
   const rows = await res.json();
@@ -81,6 +103,10 @@ export async function loadData(env, account) {
  * between, so nothing was written.
  */
 export async function saveData(env, account, prev, next) {
+  if (!env.SUPABASE_URL) {
+    const out = await appCall(env, account, '/api/save', { method: 'POST', body: JSON.stringify({ data: next, baseAt: prev?.updatedAt ?? null }) });
+    return !out.conflict;
+  }
   const headers = await headersFor(env, account);
   const row = { data: next, updated_at: Math.floor(Date.now() / 1000) };
   if (!prev) {

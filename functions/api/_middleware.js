@@ -4,6 +4,7 @@
  * sends, so knowing an old sync code no longer gives access to its data.
  */
 import { ensureAuthSchema, accountFromRequest } from '../../server/auth.js';
+import { accountFromConnector } from '../../server/connector.js';
 
 const json = (body, status) => new Response(JSON.stringify(body), {
   status,
@@ -30,7 +31,10 @@ export async function onRequest(context) {
   let account = null;
   try {
     await ensureAuthSchema(env.USAGE_DB);
-    account = await accountFromRequest(env.USAGE_DB, request);
+    // The agent connector (workers/mcp) loads and saves with a one-minute token instead of a cookie.
+    account = request.headers.get('Authorization')?.startsWith('Connector ')
+      ? await accountFromConnector(env.USAGE_DB, request)
+      : await accountFromRequest(env.USAGE_DB, request);
   } catch {
     return json({ error: 'db' }, 503);
   }

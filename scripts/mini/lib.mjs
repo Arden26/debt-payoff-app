@@ -9,7 +9,7 @@ export function workersToDeploy(changedFiles, { all = false } = {}) {
   const files = changedFiles || [];
   return {
     // Same rule as the old deploy-mcp job: the connector bundles app code from these paths.
-    mcp: files.some((f) => /^(workers\/mcp\/|src\/context\/financeState\.js|src\/utils\/|server\/(auth|backups)\.js)/.test(f)),
+    mcp: files.some((f) => /^(workers\/mcp\/|src\/context\/financeState\.js|src\/utils\/|server\/(auth|backups|connector)\.js)/.test(f)),
     reminders: files.some((f) => f.startsWith('workers/reminders/')),
   };
 }

@@ -137,12 +137,12 @@ afterAll(async () => {
 
 const b64url = (buf) => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-async function register(srv) {
+async function register(srv, redirect = REDIRECT) {
   const res = await fetch(`${srv.base}/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      client_name: 'Claude', redirect_uris: [REDIRECT], token_endpoint_auth_method: 'none',
+      client_name: 'Claude', redirect_uris: [redirect], token_endpoint_auth_method: 'none',
       grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'],
     }),
   });
@@ -226,6 +226,50 @@ describe('OAuth', () => {
     const meta = await as.json();
     expect(meta.code_challenge_methods_supported).toContain('S256');
     expect(meta.registration_endpoint).toMatch(/\/register$/);
+  });
+
+  it('connects with one Allow tap after the app’s Connect button, once, and only a known agent app', async () => {
+    const ticket = async () => {
+      const token = randomBytes(32).toString('hex');
+      const sql = `CREATE TABLE IF NOT EXISTS agent_links (token_hash TEXT PRIMARY KEY, kind TEXT NOT NULL, user_id TEXT NOT NULL, expires_at INTEGER NOT NULL);
+        INSERT INTO agent_links VALUES ('${createHash('sha256').update(token).digest('hex')}', 'ticket', '${USERS.arden.id}', ${Date.now() + 600000});`;
+      execFileSync('npx', ['wrangler', 'd1', 'execute', 'USAGE_DB', '--local', '--persist-to', persist, '--command', sql, '--config', join(ROOT, 'wrangler.toml')], { cwd: ROOT, stdio: 'pipe' });
+      return token;
+    };
+    const t = await ticket();
+    const go = await fetch(`${main.base}/start?to=claude&ticket=${t}`, { redirect: 'manual' });
+    expect(go.status).toBe(303);
+    expect(go.headers.get('Location')).toMatch(/^https:\/\/claude\.ai\/customize\/connectors\?modal=add-custom-connector/);
+    const me = go.headers.getSetCookie()[0].split(';')[0];
+    expect((await fetch(`${main.base}/start?to=claude&ticket=${t}`, { redirect: 'manual' })).headers.getSetCookie()).toEqual([]); // used
+    expect((await fetch(`${main.base}/start?to=https://evil.example`, { redirect: 'manual' })).status).toBe(404);
+
+    const open = async (redirect) => {
+      const clientId = await register(main, redirect);
+      const q = new URLSearchParams({
+        response_type: 'code', client_id: clientId, redirect_uri: redirect, state: 's',
+        code_challenge: b64url(createHash('sha256').update('v'.repeat(43)).digest()), code_challenge_method: 'S256', resource: RESOURCE,
+      });
+      const url = `${main.base}/authorize?${q}`;
+      const page = await fetch(url, { headers: { Cookie: me } });
+      const html = await page.text();
+      const cookie = [me, ...page.headers.getSetCookie().map((c) => c.split(';')[0])].join('; ');
+      const allow = () => fetch(url, {
+        method: 'POST', redirect: 'manual',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: cookie },
+        body: new URLSearchParams({ handle: html.match(/name="handle" value="([^"]+)"/)[1], decision: 'allow' }),
+      });
+      return { html, allow };
+    };
+    const stranger = await open('https://evil.example/cb');
+    expect(stranger.html).not.toContain('Signed in as');
+    expect((await stranger.allow()).status).toBe(401);
+    const claude = await open(REDIRECT);
+    expect(claude.html).toContain('arden@example.com');
+    const done = await claude.allow();
+    expect(done.status).toBe(302);
+    expect(new URL(done.headers.get('Location')).searchParams.get('code')).toBeTruthy();
+    expect((await (await open(REDIRECT)).allow()).status).toBe(401); // works for one connection
   });
 
   it('rejects requests with no token or a made-up token', async () => {
@@ -314,7 +358,7 @@ describe('OAuth', () => {
       body: new URLSearchParams({ login: 'arden', password: PASSWORD }),
     });
     expect(res.status).toBe(200);
-    expect(await res.text()).toMatch(/Ended \d+ Claude connection/);
+    expect(await res.text()).toMatch(/Ended \d+ connection/);
     expect((await rpc(main, t.access_token, 'tools/list')).status).toBe(401);
     const refresh = await fetch(`${main.base}/token`, {
       method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -335,8 +379,8 @@ describe('tools', () => {
     const { body } = await rpc(main, arden, 'tools/list');
     const byName = Object.fromEntries(body.result.tools.map((t) => [t.name, t]));
     expect(Object.keys(byName).sort()).toEqual([
-      'add_debt', 'add_transaction', 'delete_transaction', 'get_summary', 'list_categories', 'list_debts',
-      'list_transactions', 'record_debt_payment', 'restore_transaction', 'update_debt', 'update_transaction',
+      'add_debt', 'add_transaction', 'delete_transaction', 'get_summary', 'list_bills', 'list_categories', 'list_debts',
+      'list_transactions', 'mark_bill_paid', 'record_debt_payment', 'restore_transaction', 'update_debt', 'update_transaction',
     ]);
     for (const n of ['list_transactions', 'get_summary', 'list_debts', 'list_categories']) expect(byName[n].annotations.readOnlyHint).toBe(true);
     for (const n of ['update_transaction', 'delete_transaction', 'update_debt']) expect(byName[n].annotations.destructiveHint).toBe(true);
