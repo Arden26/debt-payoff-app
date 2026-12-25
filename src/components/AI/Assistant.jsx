@@ -11,6 +11,7 @@ import {
   buildAssistantFacts, QUICK_QUESTIONS, matchQuick, localAnswer, prepareProposal, money,
 } from '../../utils/assistant.js';
 import { thinkLocally, movesForAi, planForAi, BRAIN_QUESTIONS } from '../../utils/brain.js';
+import { spendingIn, withSpending, withSpendingCard } from '../../utils/spendingReport.js';
 import { ReadAheadSwitch, useReadAhead } from './ReadAheadSwitch.jsx';
 import { readAhead, readingAhead, forgetReadAhead } from '../../lib/readAhead.js';
 import './assistant.css';
@@ -190,19 +191,28 @@ function AssistantSheet({ page, onClose }) {
     const reply = (msg) => setMessages((m) => (m.some((x) => x.id === askedId) ? [...m, { id: `${Date.now()}-${Math.random()}`, role: 'assistant', ...msg }] : m));
     const earlier = messages.filter((m) => m.role === 'user' && m.content).map((m) => m.content);
     // Decisions first: worked out on this phone, no AI, nothing sent anywhere.
-    const decided = images.length || (quickId && !brainId) ? null : thinkLocally(q, state, { earlier });
+    // Spending they mention on the way is counted in the answer and offered as a card to log.
+    const spent = images.length || quickId ? null : spendingIn(q, state);
+    const local = spent?.rest ? { q: spent.rest, state: withSpending(state, spent) } : { q, state };
+    // Say it's counted only when it changed the answer: a bank balance, or money on hand set today,
+    // may already have it taken off.
+    const counted = (content, without) => (!spent?.rest ? content
+      : content !== without() ? `${content}\n\nThat counts the ${spent.said}. Tap Add to log it.`
+        : `${content}\n\nTap Add to log the ${spent.said}.`);
+    const card = spent?.rest ? [{ raw: spent.proposal, status: 'new' }] : [];
+    const decided = images.length || (quickId && !brainId) ? null : thinkLocally(local.q, local.state, { earlier });
     if (decided) {
       track('assistant:brain');
-      setTimeout(() => reply({ content: decided.text, local: true, brain: decided, proposals: (decided.proposals || []).map((p) => ({ raw: p, status: 'new' })) }), 120);
+      setTimeout(() => reply({ content: counted(decided.text, () => thinkLocally(local.q, state, { earlier })?.text), local: true, brain: decided, proposals: [...card, ...(decided.proposals || []).map((p) => ({ raw: p, status: 'new' }))] }), 120);
       return;
     }
     const facts = { ...buildAssistantFacts(state, { page }), moves: movesForAi(state), plan: planForAi([...earlier, q], state) };
 
-    const quick = images.length ? null : quickId ?? matchQuick(q);
+    const quick = images.length ? null : quickId ?? matchQuick(local.q);
     if (quick) {
       track('assistant:quick');
-      const answer = localAnswer(quick, facts);
-      if (answer) { setTimeout(() => reply({ content: answer, local: true }), 120); return; }
+      const answer = localAnswer(quick, spent?.rest ? buildAssistantFacts(local.state, { page }) : facts);
+      if (answer) { setTimeout(() => reply({ content: counted(answer, () => localAnswer(quick, facts)), local: true, proposals: card }), 120); return; }
     }
     if (!aiOn) { add({ role: 'assistant', content: '', needsAi: true }); return; }
 
@@ -215,7 +225,10 @@ function AssistantSheet({ page, onClose }) {
         ...(m.images?.length ? { images: m.images.map(({ type, data }) => ({ type, data })) } : {}),
       })),
     }, { retry: true, after: ahead && !images.length ? readingAhead() : null });
-    if (res?.chat) reply({ content: res.chat.reply, proposals: res.chat.proposals.map((p) => ({ raw: p, status: 'new' })) });
+    if (res?.chat) {
+      const chat = withSpendingCard(res.chat, spent);
+      reply({ content: chat.reply, proposals: chat.proposals.map((p) => ({ raw: p, status: 'new' })) });
+    }
   }
 
   function setStatus(msgId, index, status) {
