@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { Modal } from '../Shared/Modal.jsx';
+import { PayLink } from '../Shared/PayLink.jsx';
 import { RecurringForm } from '../Shared/RecurringForm.jsx';
 import { EmptyState } from '../Shared/EmptyState.jsx';
 import { fmt, daysUntil, monthlyEquivalent, FREQ_LABELS } from '../../utils/formatters.js';
@@ -182,6 +183,7 @@ export function SubscriptionsView() {
                               {item.priceChange.to > item.priceChange.from ? 'Went up' : 'Went down'} from {fmt.currencyExact(item.priceChange.from)} on {fmt.dateShort(item.priceChange.at)}, from your bank
                             </div>
                           )}
+                          {type !== 'income' && <PayLink recurringId={item.id} name={item.name} className="mt-1 text-primary" />}
                           {behind && (
                             <div className="flex flex-wrap items-center gap-x-2 text-xs mt-0.5">
                               <span className="text-attention font-medium">{fmt.currency(behind.owed)} behind</span>

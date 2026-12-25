@@ -6,10 +6,13 @@ import { defaultIncomeSource, incomeMode } from '../../utils/incomeSource.js';
 import { IncomeSourcePicker } from './TransactionForm.jsx';
 import { DEBT_CATEGORY, matchDebt } from '../../utils/debtLink.js';
 import { perPaymentFrom } from '../../utils/debtSchedule.js';
+import { PayLinkField } from './PayLink.jsx';
+import { cleanPayLink } from '../../utils/payLink.js';
 import { billDebtIds, debtLinkFields, monthlyMin } from '../../utils/billDebts.js';
 import { PAY_MODES, usualPay } from '../../utils/comingIn.js';
 
 const defaults = () => ({
+  payLink: '',
   name: '', amount: '', frequency: 'monthly',
   nextDate: todayISO(), category: 'Subscriptions', type: 'subscription', color: '#A88BB0',
 });
@@ -65,6 +68,7 @@ export function RecurringForm({ initialValues, onSave, onCancel }) {
     if (!varies && (!values.amount || parseFloat(values.amount) <= 0)) e.amount = 'Enter positive amount';
     if (varies && values.amount !== '' && values.amount != null && !(parseFloat(values.amount) >= 0)) e.amount = 'Enter an amount or leave it empty';
     if (!values.nextDate) e.nextDate = 'Required';
+    if (values.type !== 'income' && values.payLink?.trim() && !cleanPayLink(values.payLink)) e.payLink = 'That doesn’t look like a website';
     return e;
   };
 
@@ -88,6 +92,7 @@ export function RecurringForm({ initialValues, onSave, onCancel }) {
     // is paid off). A different amount you typed stays yours.
     if (out.type !== 'income') out.syncAmount = picked.length > 0 && debtsEach > 0 && Math.abs(out.amount - debtsEach) < 0.01;
     if (out.debtIds === undefined) delete out.debtIds;
+    out.payLink = out.type === 'income' ? '' : cleanPayLink(out.payLink);
     onSave(out);
   };
 
@@ -218,6 +223,10 @@ export function RecurringForm({ initialValues, onSave, onCancel }) {
               </button>
             )}
           </div>
+        )}
+
+        {values.type !== 'income' && (
+          <PayLinkField id="rec-pay-link" value={values.payLink ?? ''} onChange={set('payLink')} error={errors.payLink} />
         )}
 
         <div className="col-span-2">

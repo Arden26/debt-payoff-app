@@ -25,6 +25,14 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.25.0',
+    date: '2026-12-24',
+    title: 'Pay with one tap',
+    items: [
+      { icon: 'card', title: 'Pay links on bills and debts', text: 'Save where you pay each one, then tap Pay to go straight there. No more searching.' },
+    ],
+  },
+  {
     version: '1.24.0',
     date: '2026-12-24',
     title: 'Safer, quicker, clearer',
