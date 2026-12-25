@@ -11,7 +11,8 @@ function aprLabel(debt) {
   return `${debt.apr}%`;
 }
 import { useFinance } from '../context/FinanceContext.jsx';
-import { PayLink } from './Shared/PayLink.jsx';
+import { BillActions, BillSheet } from './Shared/BillActions.jsx';
+import { useAgents } from '../lib/agents.js';
 import { debtPaidStats } from '../utils/debtLink.js';
 import { FREQ_LABELS, fmt } from '../utils/formatters.js';
 import { billPays, billDebtIds, billShareFor } from '../utils/billDebts.js';
@@ -30,6 +31,8 @@ function minLabel(debt, balance) {
 export function DebtList({ debts, onEdit, onDelete, onPay }) {
   const { state } = useFinance();
   const [celebrating, setCelebrating] = useState(null);
+  const agents = useAgents();
+  const [sheet, setSheet] = useState(null);
   const prevPaidOffIds = useRef(null); // null until the first run has recorded a baseline
 
   // Fire a brief celebration the moment a debt's balance hits zero — makes
@@ -64,6 +67,7 @@ export function DebtList({ debts, onEdit, onDelete, onPay }) {
 
   return (
     <div className="space-y-2 relative">
+      <BillSheet sheet={sheet} agents={agents} onOpen={setSheet} onClose={() => setSheet(null)} />
       {celebrating && <PayoffCelebration name={celebrating} onDone={() => setCelebrating(null)} />}
       {debts.map((debt, i) => {
         const balance = parseFloat(debt.balance || 0);
@@ -114,7 +118,7 @@ export function DebtList({ debts, onEdit, onDelete, onPay }) {
                 />
               </div>
 
-              {!isFullyPaid && <PayLink debtId={debt.id} name={debt.name} className="mt-1.5 text-primary" />}
+              {!isFullyPaid && <BillActions debtId={debt.id} name={debt.name} canAsk={Boolean(agents)} onOpen={setSheet} className="mt-1.5 text-primary" />}
 
               <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-400 mt-1">
                 <span className="whitespace-nowrap">
