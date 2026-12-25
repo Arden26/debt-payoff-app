@@ -3,22 +3,12 @@ import { Bot, Link2 } from 'lucide-react';
 import { notify } from '../../lib/notify.js';
 import { track } from '../../lib/usage.js';
 import { confirmSheet } from '../../lib/confirm.js';
+import { agentsApi, SHOW_AGENTS } from '../../lib/agents.js';
 
 const CONNECTOR = 'https://financeos-mcp.spotterlink.app';
 const MCP_URL = `${CONNECTOR}/mcp`;
 const MUSE_MESSAGE = `Add FinanceOS as a custom connector (remote MCP server, streamable HTTP, OAuth sign-in): ${MCP_URL} Then show me my bills due this month.`;
 const REFRESH_MS = 8 * 60000; // tickets last 10 minutes (server/connector.js)
-
-async function agentsApi(body) {
-  try {
-    const res = await fetch('/api/agents', body
-      ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
-      : { headers: { Accept: 'application/json' } });
-    return res.ok ? await res.json() : null;
-  } catch {
-    return null;
-  }
-}
 
 const copy = async (text) => {
   try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
@@ -64,6 +54,14 @@ export function AgentApps() {
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onShow); };
   }, [load, newTicket]);
 
+  // Arrived from a bill's "Pay for me": bring this card into view.
+  const ready = Boolean(apps);
+  useEffect(() => {
+    if (!ready || !sessionStorage.getItem(SHOW_AGENTS)) return;
+    sessionStorage.removeItem(SHOW_AGENTS);
+    document.getElementById('agent-apps')?.scrollIntoView({ block: 'start' });
+  }, [ready]);
+
   if (!apps) return null;
 
   const has = (name) => apps.some((a) => a.name.toLowerCase().includes(name));
@@ -89,7 +87,7 @@ export function AgentApps() {
 
   return (
     <section className="space-y-3" aria-labelledby="agent-apps">
-      <h2 id="agent-apps" className="eyebrow !font-mono px-1">Agent apps</h2>
+      <h2 id="agent-apps" className="eyebrow !font-mono px-1 scroll-mt-24">Agent apps</h2>
       <div className="card p-4 space-y-4" data-testid="agent-apps">
         <div className="flex items-start gap-3">
           <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">

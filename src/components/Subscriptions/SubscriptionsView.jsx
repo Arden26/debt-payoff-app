@@ -1,7 +1,8 @@
 import { useState, useMemo } from 'react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { Modal } from '../Shared/Modal.jsx';
-import { PayLink } from '../Shared/PayLink.jsx';
+import { BillActions, BillSheet } from '../Shared/BillActions.jsx';
+import { useAgents } from '../../lib/agents.js';
 import { RecurringForm } from '../Shared/RecurringForm.jsx';
 import { EmptyState } from '../Shared/EmptyState.jsx';
 import { fmt, daysUntil, monthlyEquivalent, FREQ_LABELS } from '../../utils/formatters.js';
@@ -58,6 +59,9 @@ export function SubscriptionsView() {
   }, [filtered]);
 
   // Monthly totals
+  const agents = useAgents();
+  const [sheet, setSheet] = useState(null);
+
   const monthlyOut = state.recurringItems
     .filter((r) => r.isActive && r.type !== 'income')
     .reduce((s, r) => s + monthlyEquivalent(r.amount, r.frequency), 0);
@@ -134,7 +138,7 @@ export function SubscriptionsView() {
                     const behind = type !== 'income' ? behindOn(state, item) : null;
                     return (
                       <SwipeRow key={item.id} onEdit={() => setEditing(item)} onDelete={() => remove({ type: 'DELETE_RECURRING', id: item.id }, `${item.name} deleted`)}>
-                      <div className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50/60 group transition-colors">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 hover:bg-slate-50/60 group transition-colors">
                         {/* Pay / Receive checkbox. A payday that's "Just show it" has nothing to tick. */}
                         {type === 'income' && payMode(item) === 'info' ? (
                           <span className="w-6 h-6 flex-shrink-0" aria-hidden="true" />
@@ -183,7 +187,6 @@ export function SubscriptionsView() {
                               {item.priceChange.to > item.priceChange.from ? 'Went up' : 'Went down'} from {fmt.currencyExact(item.priceChange.from)} on {fmt.dateShort(item.priceChange.at)}, from your bank
                             </div>
                           )}
-                          {type !== 'income' && <PayLink recurringId={item.id} name={item.name} className="mt-1 text-primary" />}
                           {behind && (
                             <div className="flex flex-wrap items-center gap-x-2 text-xs mt-0.5">
                               <span className="text-attention font-medium">{fmt.currency(behind.owed)} behind</span>
@@ -204,6 +207,8 @@ export function SubscriptionsView() {
                           <div className="text-xs text-slate-400">{amountOf(item) ? `${fmt.currency(monthlyEquivalent(amountOf(item), item.frequency))}/mo` : 'varies'}</div>
                         </div>
                         <RowActions what="subscription" onEdit={() => setEditing(item)} onDelete={() => remove({ type: 'DELETE_RECURRING', id: item.id }, `${item.name} deleted`)} className="ml-1 sr-only can-hover:not-sr-only" />
+                        {/* On its own line, so both buttons sit side by side on a phone. */}
+                        {type !== 'income' && <BillActions recurringId={item.id} name={item.name} canAsk={Boolean(agents)} onOpen={setSheet} className="basis-full pl-9 text-primary" />}
                       </div>
                       </SwipeRow>
                     );
@@ -214,6 +219,8 @@ export function SubscriptionsView() {
           })}
         </div>
       )}
+
+      <BillSheet sheet={sheet} agents={agents} onOpen={setSheet} onClose={() => setSheet(null)} />
 
       {logging && <LogPaySheet payday={logging} onClose={() => setLogging(null)} />}
 

@@ -25,6 +25,15 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.26.1',
+    date: '2026-12-25',
+    title: 'Pay buttons on every bill',
+    items: [
+      { icon: 'card', title: 'Add a pay link right there', text: 'Every bill and debt has an Add pay link button, so there is no form to dig through.' },
+      { icon: 'sparkles', title: 'Pay for me', text: 'Tap it on a bill or debt to hand the payment to Claude or Muse.' },
+    ],
+  },
+  {
     version: '1.26.0',
     date: '2026-12-24',
     title: 'Ask an agent to pay a bill',

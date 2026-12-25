@@ -49,3 +49,33 @@ test('a debt’s link shows on the Debt page', async ({ page, errors }) => {
   await expect(page.getByRole('link', { name: `Pay online for ${data.debts[0].name}` }).first()).toHaveAttribute('href', 'https://debts.example.com/');
   expect(errors).toEqual([]);
 });
+
+test('add a link from the row, then hand the payment to an agent', async ({ page, errors }) => {
+  const data = SCENARIOS.full();
+  const item = data.recurringItems.find((r) => r.id === 'rec-rent');
+  const { saves } = await openApp(page, { data });
+  let apps = [];
+  await page.route('**/api/agents', (route) => route.fulfill({ json: route.request().method() === 'GET' ? { allowed: true, apps } : { ticket: 't' } }));
+  await page.evaluate(() => { location.hash = '#/subscriptions'; });
+
+  await page.getByRole('button', { name: `Add pay link for ${item.name}` }).click();
+  const sheet = page.getByRole('dialog', { name: `Pay link for ${item.name}` });
+  await sheet.getByLabel('Payment website (optional)').fill('rent.example.com');
+  await sheet.getByRole('button', { name: 'Save link' }).click();
+  await expect.poll(() => saves.some((s) => rent(s)?.payLink === 'https://rent.example.com/'), { timeout: 10_000 }).toBe(true);
+  await expect(page.getByRole('link', { name: `Pay online for ${item.name}` }).last()).toBeVisible();
+
+  await page.getByRole('button', { name: `Pay ${item.name} for me` }).click();
+  await page.getByRole('dialog', { name: `Pay ${item.name} for me` }).getByRole('button', { name: 'Set it up' }).click();
+  await expect(page.getByRole('heading', { name: 'Agent apps' })).toBeInViewport();
+
+  apps = [{ id: 'a', name: 'Claude', connectedAt: 0 }];
+  await page.evaluate(() => { location.hash = '#/subscriptions'; });
+  await page.getByRole('button', { name: `Pay ${item.name} for me` }).click();
+  await expect(page.getByRole('link', { name: 'Ask Claude' })).toHaveAttribute('href', /claude\.ai\/new\?q=Pay%20my%20Rent%20bill/);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `/tmp/ask-${test.info().project.name}.png` });
+  await page.keyboard.press('Escape');
+  await page.screenshot({ path: `/tmp/rows-${test.info().project.name}.png` });
+  expect(errors).toEqual([]);
+});

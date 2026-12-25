@@ -129,7 +129,7 @@ html[data-layout='pulse'] .ux-jump { --ux-sticky: 58px; }
 }
 
 /* "Pay online": the payment website, one tap from a bill or debt. */
-.pay-link { display: inline-flex; flex: none; align-items: center; gap: 4px; min-height: 32px; padding: 4px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; color: inherit; background: color-mix(in srgb, currentColor 10%, transparent); }
+.pay-link { border: 0; display: inline-flex; flex: none; align-items: center; gap: 4px; min-height: 32px; padding: 4px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; color: inherit; background: color-mix(in srgb, currentColor 10%, transparent); }
 .au .ux-pay-next .pay-link { align-self: flex-start; margin-top: 8px; opacity: 1; }
 .au .ux-pay-groups li.has-link { display: flex; align-items: center; gap: 8px; }
 .au .ux-pay-groups li.has-link > button { flex: 1; min-width: 0; }
