@@ -114,7 +114,17 @@ html[data-layout='pulse'] .ux-jump { --ux-sticky: 58px; }
 .au .ux-pay-more { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 2px; font-size: 13.5px; font-weight: 600; color: inherit; opacity: .75; }
 .au .ux-pay-more[aria-expanded='true'] svg { transform: rotate(180deg); }
 .au .ux-pay-later { list-style: none; margin: 4px 0 2px; padding: 10px 12px; border-radius: 14px; font-size: 13px; line-height: 1.4; background: color-mix(in srgb, #D9A21B 12%, transparent); }
-.au .ux-pay-later li + li { margin-top: 4px; }
+.au .ux-pay-later li + li { margin-top: 10px; }
+.au .ux-pay-later p { margin: 0; }
+.au .ux-pay-later progress { display: block; width: 100%; height: 6px; margin: 8px 0 4px; appearance: none; border: 0; border-radius: 99px; overflow: hidden; background: color-mix(in srgb, currentColor 14%, transparent); }
+.au .ux-pay-later progress::-webkit-progress-bar { background: color-mix(in srgb, currentColor 14%, transparent); }
+.au .ux-pay-later progress::-webkit-progress-value { background: #D9A21B; border-radius: 99px; }
+.au .ux-pay-later progress::-moz-progress-bar { background: #D9A21B; }
+.au .ux-aside-sum { opacity: .75; }
+.au .ux-aside-actions, .au .ux-aside-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.au .ux-aside-actions button, .au .ux-aside-form button { min-height: 36px; padding: 0 14px; border-radius: 99px; font-size: 13px; font-weight: 600; color: inherit; background: color-mix(in srgb, currentColor 10%, transparent); }
+.au .ux-pay-later button.is-quiet { background: none; opacity: .7; padding: 0 8px; }
+.au .ux-aside-form input { width: 6.5em; min-height: 36px; padding: 0 10px; border-radius: 10px; font-size: 16px; color: inherit; background: color-mix(in srgb, currentColor 8%, transparent); border: 1px solid color-mix(in srgb, currentColor 22%, transparent); }
 .au .ux-pay-aura { max-width: 560px; margin: 0 auto 18px; }
 @media (min-width: 1040px) { .au .ux-pay-aura { margin-bottom: 26px; } }
 

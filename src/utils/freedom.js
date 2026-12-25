@@ -6,6 +6,7 @@ import { simulatePayoff, getPriorityOrder, aprOn, hasPromo, STRATEGIES } from '.
 import { isDebtPayment } from './debtLink.js';
 import { billDebtIds, billShares, monthlyMin } from './billDebts.js';
 import { debtDueDates, debtSchedule, usualMonthlyOut, FREQ_TEXT } from './debtSchedule.js';
+import { billAsides } from './billAside.js';
 import { findCategoryFixes } from './categorySuggest.js';
 
 /**
@@ -485,10 +486,14 @@ export function safeToSpend(state, { today = new Date(), income, payday, onHand,
   if (parts && applied.has('savings') && parts.savings > 0.5) chosen.splice(applied.has('extra') ? 1 : 0, 0, { key: 'savings', amount: parts.savings, title: 'Savings skipped this paycheck' });
 
   const billsTotal = bills.reduce((s, b) => s + b.amount, 0);
+  // Money put by for bills after payday stays held. Ones due sooner are in `bills` in full.
+  const holdAside = Object.values(billAsides(state, dateOf(todayIso)))
+    .filter((a) => a.due > until)
+    .reduce((s, a) => s + a.saved, 0);
 
   let fromMoney = null;
   if (cash) {
-    const free = cash.amount - billsTotal - holdExtra - holdSavings - holdPlanned;
+    const free = cash.amount - billsTotal - holdExtra - holdSavings - holdPlanned - holdAside;
     fromMoney = {
       total: free,
       perDay: free / days,
@@ -498,6 +503,7 @@ export function safeToSpend(state, { today = new Date(), income, payday, onHand,
         ...(holdExtra > 0.5 ? [{ label: fund.holdingExtra ? 'Starter fund (instead of extra debt)' : 'Extra for debt (your plan)', amount: -holdExtra }] : []),
         ...(holdSavings > 0.5 ? [{ label: 'Savings (your plan)', amount: -holdSavings }] : []),
         ...(!planned.skipped && planned.savingTotal > 0.5 ? [{ label: 'Set aside for planned expenses', amount: -planned.savingTotal }] : []),
+        ...(holdAside > 0.5 ? [{ label: 'Set aside for upcoming bills', amount: -holdAside }] : []),
         ...(planned.dueTotal > 0.5 ? [{ label: `Planned before payday (${planned.due.filter((d) => !d.deferred).map((d) => d.name).join(', ')})`, amount: -planned.dueTotal }] : []),
       ],
     };
@@ -1263,13 +1269,23 @@ export function debtPayments(state, { today = new Date(), income, payday, safe, 
   // Yearly and every-3-months payments coming after these paychecks: set a little aside now.
   const laterFrom = edges[3];
   const laterTo = addDays(todayIso, LATER_DAYS);
+  const asides = billAsides(state, dateOf(todayIso));
+  const seen = new Set();
   const later = laterTo >= laterFrom
     ? billsBetween(state, laterFrom, laterTo)
       // Only payments first due after these paychecks (billsBetween also lists ones due earlier as late).
       .filter((b) => !b.late && (b.frequency === 'yearly' || b.frequency === 'quarterly'))
+      // Only the next one of each.
+      .filter((b) => {
+        const billId = b.recurringId || b.debtId;
+        return !seen.has(billId) && seen.add(billId);
+      })
       .map((b) => {
+        const billId = b.recurringId || b.debtId;
+        const kept = asides[billId];
+        const saved = Math.min(kept?.saved ?? 0, b.amount);
         const checks = pay ? Math.max(1, Math.floor(daysBetween(todayIso, b.date) / periodDays)) : Math.max(1, Math.floor(daysBetween(todayIso, b.date) / 7));
-        return { id: b.id, name: b.name, amount: b.amount, date: b.date, often: FREQ_TEXT[b.frequency], paychecks: checks, perPaycheck: round2(b.amount / checks) };
+        return { id: b.id, billId, name: b.name, amount: b.amount, date: b.date, often: FREQ_TEXT[b.frequency], paychecks: checks, perPaycheck: round2((b.amount - saved) / checks), saved, lastId: kept?.ids.at(-1) ?? null };
       })
     : [];
 
