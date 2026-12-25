@@ -128,12 +128,14 @@ function fakeD1() {
 }
 
 (DatabaseSync ? describe : describe.skip)('/api/mail', () => {
+  // Long like a real app password: two letters turn up in random sealed text by chance.
+  const APP_PASSWORD = 'abcdefghijklmnop';
   const env = { USAGE_DB: null, SUPABASE_KEY: 'k'.repeat(40) };
   const now = Date.parse('2026-12-24T20:00:00Z');
   const call = async (body, userId = 'u1', at = now) => {
     const res = await handleMail({
       request: new Request('https://app.test/api/mail', body ? { method: 'POST', body: JSON.stringify(body) } : {}),
-      env, userId, now: at, openSocket: () => server().socket,
+      env, userId, now: at, openSocket: () => server({ password: APP_PASSWORD }).socket,
     });
     return res.json();
   };
@@ -142,9 +144,9 @@ function fakeD1() {
     env.USAGE_DB = fakeD1();
     expect(await call({ action: 'connect', email: 'a@icloud.com', password: 'bad' })).toEqual({ error: 'bad_login' });
     expect(await call({ action: 'connect', email: 'a@outlook.com', password: 'pw' })).toEqual({ error: 'unsupported' });
-    const { links } = await call({ action: 'connect', email: 'A@icloud.com', password: 'p w' });
+    const { links } = await call({ action: 'connect', email: 'A@icloud.com', password: 'abcd efgh ijkl mnop' });
     expect(links).toEqual([expect.objectContaining({ address: 'a@icloud.com', kind: 'imap' })]);
-    expect(env.USAGE_DB.sql.prepare('SELECT secret FROM mail_links').get().secret).not.toContain('pw');
+    expect(env.USAGE_DB.sql.prepare('SELECT secret FROM mail_links').get().secret).not.toContain(APP_PASSWORD);
 
     const synced = await call({ action: 'sync' }, 'u1', now + 120000);
     expect(synced.items).toHaveLength(1);

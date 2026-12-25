@@ -25,6 +25,14 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.29.1',
+    date: '2026-12-25',
+    title: 'The assistant, closer to home',
+    items: [
+      { icon: 'shield', title: 'Home computer first', text: 'The assistant asks the app’s home computer first, with a quick online backup if it’s busy.' },
+    ],
+  },
+  {
     version: '1.29.0',
     date: '2026-12-25',
     title: 'Purchases from your email',
