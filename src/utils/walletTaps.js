@@ -8,6 +8,10 @@
  *  - tap first, bank later (the usual case): applyBankSync's manual match finds the tap and gives
  *    it the bank's id and final amount (a tip added later included), see sameWalletPurchase.
  * Adding the same tap twice (two devices, a retry) changes nothing: it's keyed by walletTapId.
+ *
+ * Bank alert emails (server/mail) come through here too, with source 'email', and follow the same
+ * rules. One purchase can be heard about by tap, email, bank and by hand: whichever comes first
+ * makes the entry, and the others only mark it (walletTapId, or alsoSeen for a second one).
  */
 import { toISODate } from './formatters.js';
 import { buildMerchantMemory, normalizeMerchant, recallCategory } from './insights.js';
@@ -17,6 +21,9 @@ const dayDiff = (a, b) => Math.abs((Date.parse(a) - Date.parse(b)) / 86400000);
 
 // A restaurant or taxi can add a tip after the tap, so the bank's amount may be higher.
 export const TIP_ALLOWANCE = 0.3;
+
+/** Logged the moment it happened, ahead of the bank: the bank's amount is the final one. */
+export const isCaptured = (t) => t.source === 'wallet' || t.source === 'email';
 
 const merchantWords = (s) => new Set(normalizeMerchant(s).split(' ').filter((w) => w.length > 2));
 
@@ -33,27 +40,42 @@ export function sameMerchant(a, b) {
  * same amount, or a higher one (up to 30% for a tip) at the same merchant.
  */
 export function sameWalletPurchase(tap, bank) {
-  if (tap.type !== 'expense' || bank.type !== 'expense' || dayDiff(tap.date, bank.date) > 3) return false;
+  if (tap.type !== bank.type || dayDiff(tap.date, bank.date) > 3) return false;
   const a = Number(tap.amount) || 0;
   const b = Number(bank.amount) || 0;
   if (Math.abs(a - b) < 0.005) return true;
-  return b > a && b <= a * (1 + TIP_ALLOWANCE) + 0.005 && sameMerchant(tap.name, bank.name);
+  return tap.type === 'expense' && b > a && b <= a * (1 + TIP_ALLOWANCE) + 0.005 && sameMerchant(tap.name, bank.name);
 }
 
-function categoryFor(name, memory) {
-  return recallCategory(memory, name, 'expense') || keywordCategory(name, 'expense')?.category || 'Other';
+const sourceOf = (item) => (item.source === 'email' ? 'email' : 'wallet');
+const heardIds = (t) => [t.walletTapId, ...(t.alsoSeen || [])].filter(Boolean);
+const heardBy = (t, source) => t.source === source || heardIds(t).some((id) => id.startsWith('em_') === (source === 'email'));
+
+/**
+ * The entry this tap or email is about, if it's already in the data: from the bank, typed by
+ * hand, or from the other of the two. Never one already heard from the same source (two coffees
+ * on one day are two coffees).
+ */
+function findExisting(transactions, txn, source) {
+  const amount = Number(txn.amount);
+  const close = (t) => t.type === txn.type && !heardBy(t, source)
+    && (t.bankTxnId
+      ? sameWalletPurchase(txn, t) && dayDiff(t.date, txn.date) <= (source === 'email' ? 2 : 3)
+      : Math.abs((Number(t.amount) || 0) - amount) < 0.005 && dayDiff(t.date, txn.date) <= (source === 'email' || isCaptured(t) ? 1 : 0));
+  return transactions.findIndex(close);
 }
 
 /**
- * Add taps to the data. Returns { state, added, matched, ids }: `ids` are every tap now in the
- * data (to claim on the server), `added` how many became new expenses.
+ * Add taps and bank emails to the data. Returns { state, added, matched, ids }: `ids` are all of
+ * them that are now in the data (to claim on the server), `added` how many became new entries.
  */
 export function applyWalletTaps(state, taps, newId) {
   const list = (Array.isArray(taps) ? taps : []).filter((t) => t && typeof t.id === 'string' && Number(t.amount) > 0);
   if (!list.length) return { state, added: 0, matched: 0, ids: [] };
   const deleted = state.deletedTransactions || [];
-  const known = new Set([...state.transactions, ...deleted].map((t) => t.walletTapId).filter(Boolean));
+  const known = new Set([...state.transactions, ...deleted].flatMap(heardIds));
   const memory = buildMerchantMemory(state.transactions.filter((t) => t.source !== 'bank' || t.categoryEdited || t.categoryConfirmed));
+  const reviewIncome = Boolean(state.settings?.reviewBankIncome);
 
   let transactions = [...state.transactions];
   const fresh = [];
@@ -63,25 +85,36 @@ export function applyWalletTaps(state, taps, newId) {
     ids.push(tap.id);
     if (known.has(tap.id)) continue;
     known.add(tap.id);
-    const name = String(tap.merchant || '').trim() || 'Apple Pay';
+    const source = sourceOf(tap);
+    const type = tap.type === 'income' ? 'income' : 'expense';
+    const name = String(tap.merchant || '').trim() || (source === 'email' ? 'Bank alert' : 'Apple Pay');
     const txn = {
-      type: 'expense',
+      type,
       name,
       amount: Math.round(Number(tap.amount) * 100) / 100,
       date: toISODate(new Date(tap.at || Date.now())),
-      category: categoryFor(name, memory),
+      category: recallCategory(memory, name, type) || keywordCategory(name, type)?.category || 'Other',
       notes: '',
-      source: 'wallet',
+      source,
       walletTapId: tap.id,
       ...(tap.card ? { card: String(tap.card).slice(0, 60) } : {}),
     };
-    // Already here from the bank: just remember the tap belongs to it.
-    const i = transactions.findIndex((t) => t.bankTxnId && !t.walletTapId && sameWalletPurchase(txn, t));
-    if (i >= 0) {
-      transactions[i] = { ...transactions[i], walletTapId: tap.id };
+    // Already here: just remember this one belongs to it.
+    let at = findExisting(transactions, txn, source);
+    const mark = (t) => (t.walletTapId ? { ...t, alsoSeen: [...(t.alsoSeen || []), tap.id] } : { ...t, walletTapId: tap.id });
+    if (at >= 0) {
+      transactions[at] = mark(transactions[at]);
       matched += 1;
       continue;
     }
+    at = findExisting(fresh, txn, source);
+    if (at >= 0) {
+      fresh[at] = mark(fresh[at]);
+      matched += 1;
+      continue;
+    }
+    // Deposits the person wants to check first wait for the bank's copy.
+    if (type === 'income' && reviewIncome) continue;
     fresh.push({ ...txn, id: newId() });
   }
   if (!fresh.length && !matched) return { state, added: 0, matched: 0, ids };
