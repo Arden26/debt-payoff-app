@@ -25,6 +25,15 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.27.0',
+    date: '2026-12-25',
+    title: 'Track what you set aside',
+    items: [
+      { icon: 'wallet', title: 'Save up for big bills', text: 'On Today, add what you set aside for a yearly or quarterly bill and watch it fill up.' },
+      { icon: 'shield', title: 'Kept out of spending', text: 'Money you set aside is held back from Safe to spend until the bill is due.' },
+    ],
+  },
+  {
     version: '1.26.1',
     date: '2026-12-25',
     title: 'Pay buttons on every bill',
