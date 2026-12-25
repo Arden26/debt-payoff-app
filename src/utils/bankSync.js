@@ -6,7 +6,7 @@
  * keyed by Plaid's transaction id.
  */
 import { buildMerchantMemory, recallCategory } from './insights.js';
-import { sameWalletPurchase } from './walletTaps.js';
+import { sameWalletPurchase, isCaptured } from './walletTaps.js';
 
 // Plaid personal_finance_category.primary → app expense category
 export const EXPENSE_MAP = {
@@ -97,8 +97,9 @@ const dayDiff = (a, b) => Math.abs((Date.parse(a) - Date.parse(b)) / 86400000);
 /** A hand-entered transaction that's very likely the same payment as this bank one. */
 function findManualMatch(transactions, txn, taken) {
   const free = (m) => !m.bankTxnId && !taken.has(m.id) && m.type === txn.type;
-  // An Apple Pay tap first (it can be a little less than the bank's, before a tip), then by hand.
-  return transactions.find((m) => free(m) && m.source === 'wallet' && sameWalletPurchase(m, txn))
+  // An Apple Pay tap or bank email first (it can be a little less than the bank's, before a tip),
+  // then by hand.
+  return transactions.find((m) => free(m) && isCaptured(m) && sameWalletPurchase(m, txn))
     || transactions.find((m) =>
       free(m) && Math.abs((Number(m.amount) || 0) - txn.amount) < 0.005
       && dayDiff(m.date, txn.date) <= 3);
@@ -246,7 +247,7 @@ export function applyBankSync(state, { itemId, result, at = Date.now() }, newId)
         bankTxnId: txn.bankTxnId,
         accountId: txn.accountId,
         // A tap's amount can be before a tip: the bank's is what was paid.
-        ...(match.source === 'wallet' ? { amount: txn.amount, ...(txn.pending ? { pending: true } : {}) } : {}),
+        ...(isCaptured(match) ? { amount: txn.amount, ...(txn.pending ? { pending: true } : {}) } : {}),
         ...withBank(raw),
       };
       continue;
