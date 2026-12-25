@@ -11,6 +11,8 @@ import {
   buildAssistantFacts, QUICK_QUESTIONS, matchQuick, localAnswer, prepareProposal, money,
 } from '../../utils/assistant.js';
 import { thinkLocally, movesForAi, planForAi, BRAIN_QUESTIONS } from '../../utils/brain.js';
+import { ReadAheadSwitch, useReadAhead } from './ReadAheadSwitch.jsx';
+import { readAhead, readingAhead, forgetReadAhead } from '../../lib/readAhead.js';
 import './assistant.css';
 
 /**
@@ -22,6 +24,8 @@ import './assistant.css';
  *   phone by the money brain (utils/brain.js) from the app's own maths, offline, with the
  *   numbers shown.
  * - Anything else goes to the AI with a summary of your numbers and recent activity.
+ * - For people who turn on "Faster answers", that summary goes to the owner's AI server as soon as
+ *   the chat opens and after a change (ReadAheadSwitch.jsx, lib/readAhead.js).
  * - Photos (receipts, bills, statements) can be attached; they're shrunk on the phone, sent with
  *   that message only, and kept in memory for this chat (never saved or synced).
  * - Suggested changes are cards: nothing is saved (or removed) until you tap Add / Save / Remove,
@@ -50,7 +54,7 @@ function markClosed() {
   wipeTimer = setTimeout(wipeChat, CHAT_TTL_MS);
 }
 // Signing out forgets the chat straight away.
-if (typeof window !== 'undefined') window.addEventListener(SIGNED_OUT_EVENT, () => { wipeChat(); open = false; emit(); });
+if (typeof window !== 'undefined') window.addEventListener(SIGNED_OUT_EVENT, () => { wipeChat(); forgetReadAhead(); open = false; emit(); });
 function expireIfOld() {
   if (closedAt != null && Date.now() - closedAt >= CHAT_TTL_MS) wipeChat();
   closedAt = null;
@@ -95,19 +99,29 @@ function AssistantSheet({ page, onClose }) {
   const fileRef = useRef(null);
   const [closing, setClosing] = useState(false);
   const listRef = useRef(null);
+  const atBottom = useRef(true);
   const inputRef = useRef(null);
   const sheetRef = useSwipeToClose(() => close());
   usePageLock();
   const aiOn = Boolean(state.settings.aiEnabled);
+  const { on: ahead } = useReadAhead();
+  // `state` is new after every change, so this runs when the chat opens and once edits settle.
+  useEffect(() => {
+    if (!ahead) return undefined;
+    const t = setTimeout(() => readAhead({ ...buildAssistantFacts(state), moves: movesForAi(state) }), 800);
+    return () => clearTimeout(t);
+  }, [ahead, state]);
   const coarse = useMemo(() => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches), []);
 
   useEffect(() => { kept = messages; }, [messages]);
   useEffect(() => {
     const el = listRef.current;
-    if (!el) return;
+    if (!el || !messages.length) return; // the welcome text starts at its top
     // An answer taller than the chat opens at its first line, not its last.
     const last = !loading && messages.at(-1)?.role === 'assistant' ? el.lastElementChild : null;
     const start = last ? el.scrollTop + last.getBoundingClientRect().top - el.getBoundingClientRect().top - 8 : Infinity;
+    // Opening at the first line: the message box shrinking back must not pull it to the end.
+    atBottom.current = start >= el.scrollHeight - el.clientHeight - 24;
     el.scrollTo({ top: Math.min(el.scrollHeight - el.clientHeight, start), behavior: messages.length > 1 ? 'smooth' : 'auto' });
   }, [messages.length, loading]); // eslint-disable-line react-hooks/exhaustive-deps
   // Like Messages: when the keyboard comes up or the message box grows, the chat stays pinned to
@@ -115,9 +129,8 @@ function AssistantSheet({ page, onClose }) {
   useEffect(() => {
     const el = listRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
-    let atBottom = true;
-    const onScroll = () => { atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 24; };
-    const ro = new ResizeObserver(() => { if (atBottom) el.scrollTop = el.scrollHeight; });
+    const onScroll = () => { atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24; };
+    const ro = new ResizeObserver(() => { if (atBottom.current && el.querySelector('.as-msg')) el.scrollTop = el.scrollHeight; });
     el.addEventListener('scroll', onScroll, { passive: true });
     ro.observe(el);
     return () => { el.removeEventListener('scroll', onScroll); ro.disconnect(); };
@@ -201,7 +214,7 @@ function AssistantSheet({ page, onClose }) {
         content: m.content || '',
         ...(m.images?.length ? { images: m.images.map(({ type, data }) => ({ type, data })) } : {}),
       })),
-    }, { retry: true });
+    }, { retry: true, after: ahead && !images.length ? readingAhead() : null });
     if (res?.chat) reply({ content: res.chat.reply, proposals: res.chat.proposals.map((p) => ({ raw: p, status: 'new' })) });
   }
 
@@ -267,6 +280,7 @@ function AssistantSheet({ page, onClose }) {
               <p className="as-hello">Ask about your money, or tell me what to add.</p>
               <p className="as-eg">“How did I do between my last two paychecks?” “Add my Chase card, $2,400 at 24.99%, $75 minimum due on the 15th.” “I cancelled Hulu, remove it.” “Can I afford $200 on shoes this week?” Or send a photo of a receipt, bill or statement.</p>
               <p className="as-note">I answer from your numbers and history in the app. Nothing changes until you tap Add, Save or Remove.{aiOn ? ' Typed questions and photos are sent with a summary of your money and recent activity to the AI.' : ''} Chats stay on this phone only and are deleted 25 minutes after you close them (or now, with New chat).</p>
+              <ReadAheadSwitch />
             </div>
           )}
           {messages.map((m) => (

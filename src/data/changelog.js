@@ -25,6 +25,15 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.30.0',
+    date: '2026-12-25',
+    title: 'Your data, your choice',
+    items: [
+      { icon: 'shield', title: 'Where your summary goes', text: 'The AI notes in the app now say plainly which AI gets your money summary, and when.' },
+      { icon: 'phone', title: 'Answers start at the top', text: 'Long assistant answers now always open at their first line.' },
+    ],
+  },
+  {
     version: '1.29.3',
     date: '2026-12-25',
     title: 'An assistant you can trust',

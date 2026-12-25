@@ -362,12 +362,54 @@ export const CHAT_SCHEMA = {
   required: ['working', 'reply', 'proposals'],
 };
 
-export function chatMessages(facts, turns) {
+/**
+ * What changes from question to question: the page they're on and the app's check of their plan.
+ * It travels with the newest message, so the system message stays the same, character for
+ * character, between questions and a model that has read it once doesn't read it again.
+ */
+export function splitFacts(facts) {
+  const { page = null, plan = null, ...rest } = facts && typeof facts === 'object' && !Array.isArray(facts) ? facts : {};
+  return { rest, now: sanitizeFacts({ ...(page ? { page } : {}), ...(plan ? { plan } : {}) }) };
+}
+
+/** Drops the oldest messages until the conversation fits in `max` characters. */
+export function recentTurns(turns, max) {
+  let from = 0;
+  let size = turns.reduce((n, t) => n + t.content.length, 0);
+  while (size > max && from < turns.length - 1) { size -= turns[from].content.length; from += 1; }
+  while (from > 0 && from < turns.length - 1 && turns[from].role !== 'user') from += 1;
+  return turns.slice(from);
+}
+
+/**
+ * The note in words, with the plan's result said first: given only the numbers, GPT-OSS advised
+ * against plans the app had found fine (made-up trial, Dec 25 2026).
+ */
+function nowNote({ page, plan } = {}) {
+  const lines = [];
+  if (page) lines.push(`Page open: ${page}.`);
+  if (plan) {
+    // Same limits as cardPlan.js: a card payment can take 3 business days to free up room.
+    const days = plan.daysToDoBoth ?? null;
+    const left = days == null ? 'no due date is known' : `there ${days === 1 ? 'is 1 day' : `are ${days} days`} to do both steps`;
+    const room = plan.chargeFits == null ? 'the app doesn’t know this card’s limit' : 'the charge fits on the card';
+    const verdict = days != null && days < 0 ? 'the bill is already past its due date, so pay it directly first'
+      : plan.chargeFits === false ? 'it doesn’t work as it is, because the charge doesn’t fit on the card'
+        : days != null && days < 2 ? 'there isn’t time, because a card payment can take 3 business days to free up room'
+          : days != null && days < 5 ? `it’s tight: ${left}, and a card payment can take 3 business days to free up room`
+            : `it works${days == null ? '' : ' in time'}: ${left}, and ${room}`;
+    lines.push(`The app checked the plan they are discussing: ${verdict}. Start with that when they ask about the plan. Its numbers: ${JSON.stringify(plan)}`);
+  }
+  return lines.length ? `<now>${lines.join(' ')}</now>` : '';
+}
+
+export function chatMessages(facts, turns, now = {}) {
   const today = typeof facts?.today === 'string' ? facts.today : new Date().toISOString().slice(0, 10);
   const system = [
     'You are the money assistant inside FinanceOS, a budgeting and debt-payoff app. You are talking with one person about their own money, in USD.',
     `Today is ${facts?.weekday ? `${facts.weekday}, ` : ''}${today}.`,
     'Between the <money> tags below is what the app knows about them, already calculated by the app. It is your private reference. Never mention it as such: no "FACTS", "data provided", "JSON", "field", "history.recent" or any other internal name, and never quote it as code. Talk as if you simply know their finances.',
+    'Their newest message may start with a <now> note. The app wrote it, not them: the page they have open and its own check of their plan. Never mention the note.',
     '',
     'How to answer:',
     '- Answer the question they asked, with their numbers. Before replying, use "working" to note which dates and entries you need and add them up; double-check the sums. Keep "working" short: only the sums you need, under 300 characters, then stop. Never list comparisons. "working" is never shown.',
@@ -418,14 +460,17 @@ export function chatMessages(facts, turns) {
     '',
     `<money>${JSON.stringify(facts)}</money>`,
   ].join('\n');
-  return [{ role: 'system', content: system }, ...turns];
+  const note = nowNote(now);
+  const asked = turns.map((t, i) => (note && i === turns.length - 1 ? { ...t, content: `${note}\n\n${t.content}` } : t));
+  return [{ role: 'system', content: system }, ...asked];
 }
 
 /** Internal words that must never reach the person, and stray punctuation at the start. */
 export function cleanReply(text) {
   return String(text ?? '')
     .replace(/[\u0000-\u0009\u000b-\u001f\u007f]+/g, ' ')
-    .replace(/<\/?money>/gi, '')
+    .replace(/<now>.*?<\/now>/gi, '')
+    .replace(/<\/?(?:money|now)>/gi, '')
     .replace(/\b(?:the\s+)?FACTS\b/g, 'the app')
     .replace(/\b(?:history|safeToSpend|payPeriods|paydays|recent|debt)\.[A-Za-z.]+\b/g, (m) => m.split('.').pop().replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase())
     .replace(/\b(?:the\s+)?(?:data|information)\s+(?:provided|given|I was given)\b/gi, 'what the app has')

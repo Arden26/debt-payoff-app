@@ -16,6 +16,7 @@ import { WhatsNewButton } from '../WhatsNew/WhatsNew.jsx';
 import { AgentApps } from './AgentApps.jsx';
 import { HolidaySection } from './HolidaySection.jsx';
 import { Switch } from './Switch.jsx';
+import { ReadAheadSwitch } from '../AI/ReadAheadSwitch.jsx';
 
 const MODES = [
   { id: 'light', label: 'Light', Icon: Sun },
@@ -93,8 +94,8 @@ export function SettingsView({ onNavigate }) {
           <div className="flex-1 min-w-0">
             <p className="text-sm font-semibold text-foreground">Suggestions to cut costs and pay off debt</p>
             <p className="text-xs text-muted-foreground mt-1">
-              Sends a summary (category totals, top merchants, debts) to Cloudflare Workers AI when you ask for a plan
-              or auto-categorize an import. Off means nothing is ever sent.
+              Sends a summary (category totals, top merchants, debts) to the app owner’s private server, or Cloudflare Workers AI, when you ask
+              for a plan or auto-categorize an import. Off means nothing is ever sent.
             </p>
           </div>
           <Switch
@@ -103,6 +104,7 @@ export function SettingsView({ onNavigate }) {
             onChange={(v) => dispatch({ type: 'UPDATE_SETTINGS', payload: { aiEnabled: v } })}
           />
         </div>
+        <ReadAheadSwitch className="card p-4" />
       </section>
 
       {/* ── Backup & sync ──────────────────────────────────────── */}

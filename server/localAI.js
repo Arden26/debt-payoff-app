@@ -23,6 +23,7 @@
  *   LOCAL_AI_MODEL          Ollama model name (default "financeos": a Modelfile over llama3.1:8b with num_ctx 12288)
  *   LOCAL_AI_FALLBACK       "workers" (default) or "none"
  *   LOCAL_AI_MAX_FACTS      assistant facts budget in characters, default 12000 (4000-26000)
+ *   LOCAL_AI_KEY            key for the AgentOS address (server/aiRoute.js); unused until switched on there
  *   LOCAL_AI_TIMEOUT_MS     per call, default 45000 (no first word in 25 s also gives up)
  *
  * Nothing from the request is logged or stored here.
@@ -73,6 +74,17 @@ export const localOnly = (env) => localFirst(env) && env.LOCAL_AI_FALLBACK === '
 
 export const localModel = (env) => String(env?.LOCAL_AI_MODEL || LOCAL_DEFAULT_MODEL).slice(0, 80);
 
+/** Ollama itself, at LOCAL_AI_URL. server/aiRoute.js has the newer address with its own key. */
+const homelabRoute = (env) => ({
+  base: localBase(env),
+  model: localModel(env),
+  headers: {
+    'Content-Type': 'application/json',
+    'CF-Access-Client-Id': env.LOCAL_AI_CLIENT_ID,
+    'CF-Access-Client-Secret': env.LOCAL_AI_CLIENT_SECRET,
+  },
+});
+
 /**
  * One chat call to Ollama through its OpenAI-compatible endpoint (/v1/chat/completions: the
  * tunnel only lets /v1/models and /v1/chat/completions through) with structured output. Streams
@@ -84,10 +96,9 @@ export const localModel = (env) => String(env?.LOCAL_AI_MODEL || LOCAL_DEFAULT_M
  * (default "financeos") created from a Modelfile with num_ctx 12288, since the assistant's facts
  * need ~9k tokens and Ollama's default would silently cut them.
  */
-export async function runLocal(env, messages, schema, { temperature = 0.2, maxTokens = 900, fetchImpl = fetch } = {}) {
-  const base = localBase(env);
+export async function runLocal(env, messages, schema, { temperature = 0.2, maxTokens = 900, fetchImpl = fetch, route = homelabRoute(env) } = {}) {
+  const { base, model, headers } = route;
   if (!base) throw new Error('local_not_configured');
-  const model = localModel(env);
   const total = num(env.LOCAL_AI_TIMEOUT_MS, LOCAL_TIMEOUT_MS, 5_000, 300_000);
   const controller = new AbortController();
   const stop = (why) => () => controller.abort(new Error(why));
@@ -96,11 +107,7 @@ export async function runLocal(env, messages, schema, { temperature = 0.2, maxTo
   try {
   const res = await fetchImpl(`${base}/v1/chat/completions`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'CF-Access-Client-Id': env.LOCAL_AI_CLIENT_ID,
-      'CF-Access-Client-Secret': env.LOCAL_AI_CLIENT_SECRET,
-    },
+    headers,
     body: JSON.stringify({
       model,
       messages: messages.map((m) => ({ role: m.role, content: String(m.content ?? '') })),

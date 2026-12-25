@@ -1,0 +1,188 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { serverReady, serverStatus, testServer, switchServerOff } from '../../../server/aiRoute.js';
+import { chatMessages, splitFacts, recentTurns, cleanReply } from '../../../server/aiPrompts.js';
+import { buildAssistantFacts } from '../assistant.js';
+import { onRequestPost } from '../../../functions/api/ai.js';
+import { onRequest as admin } from '../../../functions/api/admin.js';
+
+const ENV = {
+  LOCAL_AI_URL: 'https://old.example.com', LOCAL_AI_CLIENT_ID: 'id', LOCAL_AI_CLIENT_SECRET: 'secret',
+  ASSISTANT_PRIMARY: 'local', LOCAL_AI_KEY: 'aosapp_test',
+};
+const NEW = 'https://agentos-ai.spotterlink.app';
+const OWNER = { sessionId: 'session-123', email: 'owner@example.com', role: 'admin' };
+const FRIEND = { sessionId: 'session-456', email: 'friend@example.com', role: 'member' };
+
+/** In-memory D1: the ai_server row, usage counters, and people given the assistant. */
+function fakeD1({ on = false, allowed = true } = {}) {
+  const calls = new Map();
+  let row = on ? { active: 1, tested_at: 1, result: null } : null;
+  const stmt = (sql, a = []) => ({
+    bind: (...b) => stmt(sql, b),
+    run() { return this.first(); },
+    async first() {
+      if (sql.startsWith('INSERT INTO ai_server')) { row = { active: a[0], tested_at: a[1] ?? row?.tested_at, result: a[2] ?? row?.result }; return null; }
+      if (sql.includes('FROM ai_server')) return row;
+      if (sql.includes('FROM ai_access')) return allowed ? { ok: 1 } : null;
+      if (sql.includes('calls < ?3')) {
+        const n = calls.get(a[1]) ?? 0;
+        if (n >= a[2]) return null;
+        calls.set(a[1], n + 1);
+        return { calls: n + 1 };
+      }
+      if (sql.includes('SET calls = calls - 1')) { calls.set(a[1], calls.get(a[1]) - 1); return null; }
+      if (sql.includes('RETURNING neurons')) return { neurons: 0 };
+      return null;
+    },
+  });
+  return { prepare: (sql) => stmt(sql), batch: (list) => Promise.all(list.map((s) => s.first())), calls };
+}
+
+const stream = (reply) => new Response(
+  `data: ${JSON.stringify({ choices: [{ delta: { content: JSON.stringify({ working: '', reply, proposals: [] }) }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`,
+  { headers: { 'Content-Type': 'text/event-stream' } },
+);
+const server = (reply) => vi.fn(async (url) => (String(url).endsWith('/v1/warm')
+  ? Response.json({ ok: true, model: 'phi4-mini', ms: 15000 }) : stream(reply)));
+
+const realFetch = globalThis.fetch;
+let aiRun;
+beforeEach(() => { aiRun = vi.fn(async () => ({ response: { reply: 'Cloud answer.', proposals: [] } })); });
+afterEach(() => { globalThis.fetch = realFetch; });
+
+async function api(body, { db = fakeD1({ on: true }), env = ENV, account = OWNER } = {}) {
+  const request = new Request('https://x/api/ai', { method: 'POST', body: JSON.stringify(body) });
+  const res = await onRequestPost({ request, env: { USAGE_DB: db, AI: { run: aiRun }, ...env }, data: { account } });
+  return { status: res.status, body: await res.json(), db };
+}
+const FACTS = { today: '2026-12-25', debt: { total: 540 }, page: 'debt', plan: { step1: 'pay 300', daysToDoBoth: 8, chargeFits: true }, history: { recent: ['2026-12-20 -5.00 Cafe'] } };
+const ask = { action: 'chat', facts: FACTS, messages: [{ role: 'user', content: 'Where does most of my money go?' }] };
+const sent = (i) => ({ url: globalThis.fetch.mock.calls[i][0], ...globalThis.fetch.mock.calls[i][1], body: JSON.parse(globalThis.fetch.mock.calls[i][1].body) });
+
+describe('the start of the prompt stays the same between questions', () => {
+  it('page and plan travel with the newest message', () => {
+    const { rest, now } = splitFacts(FACTS);
+    const turns = [{ role: 'user', content: 'Hi' }, { role: 'assistant', content: 'Hello' }, { role: 'user', content: 'Should I do that?' }];
+    const a = chatMessages(rest, turns, now);
+    const b = chatMessages(splitFacts({ ...FACTS, page: 'plan', plan: undefined }).rest, turns.slice(0, 1), { page: 'plan' });
+    expect(a[0].content).toBe(b[0].content);
+    expect(a[0].content).not.toContain('"page"');
+    expect(a.filter((m) => m.role === 'system')).toHaveLength(1);
+    expect(a.at(-1).content).toMatch(/^<now>Page open: debt\. The app checked the plan .*"step1":"pay 300".*<\/now>\n\nShould I do that\?$/);
+    expect(a[1].content).toBe('Hi');
+  });
+  it.each([
+    [{ daysToDoBoth: 8, chargeFits: true }, 'it works in time: there are 8 days'],
+    [{ daysToDoBoth: 1, chargeFits: true }, 'there isn’t time'],
+    [{ daysToDoBoth: 4, chargeFits: true }, 'it’s tight: there are 4 days'],
+    [{ daysToDoBoth: null, chargeFits: null }, 'it works: no due date is known, and the app doesn’t know this card’s limit'],
+    [{ daysToDoBoth: 8, chargeFits: false }, 'doesn’t fit on the card'],
+    [{ daysToDoBoth: -2, chargeFits: true }, 'already past its due date'],
+  ])('says how the plan checked out: %j', (plan, text) => {
+    expect(chatMessages({}, [{ role: 'user', content: 'ok?' }], { plan }).at(-1).content).toContain(text);
+  });
+  it('the summary doesn’t change with the time of day', () => {
+    const state = { transactions: [{ id: 'a', type: 'expense', name: 'Cafe', amount: 5, date: '2026-12-20', category: 'Food' }], debts: [{ id: 'd', name: 'Visa', balance: 500, apr: 20, minPayment: 30, dueDay: 1 }], recurringItems: [], savingsGoals: [], settings: {} };
+    const at = (h) => JSON.stringify(splitFacts(buildAssistantFacts(state, { today: new Date(2026, 11, 25, h, 7) })).rest);
+    expect(at(8)).toBe(at(21));
+  });
+  it('drops the oldest messages first and always keeps the question', () => {
+    const turns = [['user', 'a'], ['assistant', 'b'], ['user', 'c'], ['assistant', 'd'], ['user', 'e']].map(([role, c]) => ({ role, content: c.repeat(100) }));
+    expect(recentTurns(turns, 1000)).toHaveLength(5);
+    expect(recentTurns(turns, 350).map((t) => t.content[0])).toEqual(['c', 'd', 'e']);
+    expect(recentTurns(turns, 10).map((t) => t.content[0])).toEqual(['e']);
+  });
+  it('the note never shows in an answer', () => {
+    expect(cleanReply('<now>{"page":"debt"}</now> You owe $540.')).toBe('You owe $540.');
+  });
+});
+
+describe('the key alone changes nothing', () => {
+  it('needs the key, the Access token and homelab first', () => {
+    expect(serverReady(ENV)).toBe(true);
+    for (const k of ['LOCAL_AI_KEY', 'LOCAL_AI_CLIENT_ID', 'ASSISTANT_PRIMARY']) expect(serverReady({ ...ENV, [k]: '' })).toBe(false);
+  });
+  it('questions still go to the old address without the key, and nothing is read ahead', async () => {
+    globalThis.fetch = server('Rent.');
+    const db = fakeD1();
+    await api(ask, { db });
+    expect(sent(0).url).toBe('https://old.example.com/v1/chat/completions');
+    expect(sent(0).headers.Authorization).toBeUndefined();
+    expect((await api({ action: 'warm', facts: FACTS }, { db })).body).toEqual({ warm: false });
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('switched on', () => {
+  it('reads ahead with the very same system message as the question', async () => {
+    globalThis.fetch = server('Rent.');
+    const db = fakeD1({ on: true });
+    const warm = await api({ action: 'warm', facts: { ...FACTS, page: undefined, plan: undefined } }, { db });
+    expect(warm.body.warm).toBe(true);
+    await api(ask, { db });
+    const [w, q] = [sent(0), sent(1)];
+    expect(w.url).toBe(`${NEW}/v1/warm`);
+    expect(w.body.messages).toHaveLength(2);
+    expect(w.body.messages[1]).toEqual({ role: 'user', content: 'Hello' });
+    expect(q.url).toBe(`${NEW}/v1/chat/completions`);
+    expect(q.body.messages[0]).toEqual(w.body.messages[0]);
+    expect(q.body.model).toBe('auto');
+    for (const r of [w, q]) {
+      expect(r.headers.Authorization).toBe('Bearer aosapp_test');
+      expect(r.headers['CF-Access-Client-Id']).toBe('id');
+    }
+    expect([...db.calls.values()]).toEqual([1, 1]); // counted apart from questions
+    expect(aiRun).not.toHaveBeenCalled();
+  });
+  it('a failed read-ahead is quiet and never goes to the cloud', async () => {
+    globalThis.fetch = vi.fn(async () => Response.json({ error: { code: 'busy' } }, { status: 503 }));
+    const r = await api({ action: 'warm', facts: FACTS });
+    expect(r).toMatchObject({ status: 200, body: { warm: false } });
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    expect(aiRun).not.toHaveBeenCalled();
+  });
+  it('only for people who may use the assistant', async () => {
+    globalThis.fetch = server('Rent.');
+    const db = fakeD1({ on: true, allowed: false });
+    expect((await api({ action: 'warm', facts: FACTS }, { account: FRIEND, db })).status).toBe(403);
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+  it('stops after the daily limit', async () => {
+    globalThis.fetch = server('Rent.');
+    const db = fakeD1({ on: true });
+    for (let i = 0; i < 81; i++) await api({ action: 'warm', facts: FACTS }, { db });
+    expect(globalThis.fetch).toHaveBeenCalledTimes(80);
+  });
+  it('when it’s busy a question goes to the cloud, not the old address', async () => {
+    globalThis.fetch = vi.fn(async () => new Response('', { status: 503 }));
+    const r = await api(ask);
+    expect(r.body.chat.reply).toBe('Cloud answer.');
+    expect(globalThis.fetch.mock.calls.map(([u]) => u)).toEqual([`${NEW}/v1/chat/completions`]);
+  });
+});
+
+describe('test and switch on', () => {
+  it('a right answer switches it on; off switches back', async () => {
+    const db = fakeD1();
+    const fetchImpl = server('Your Sample Visa balance is $2,417.');
+    const r = await testServer(ENV, db, { fetchImpl, now: 5 });
+    expect(r).toMatchObject({ ok: true, model: 'phi4-mini' });
+    expect(await serverStatus(ENV, db)).toMatchObject({ ready: true, on: true, testedAt: 5, result: { ok: true } });
+    await switchServerOff(db);
+    expect(await serverStatus(ENV, db)).toMatchObject({ on: false, testedAt: 5 });
+  });
+  it('a wrong answer, or none, leaves it off and says why', async () => {
+    const db = fakeD1();
+    expect(await testServer(ENV, db, { fetchImpl: server('It is $75.') })).toMatchObject({ ok: false, error: 'wrong_answer' });
+    expect(await testServer(ENV, db, { fetchImpl: async () => new Response('', { status: 503 }) })).toMatchObject({ ok: false, step: 'read', error: 'server_http_503' });
+    expect((await serverStatus(ENV, db)).on).toBe(false);
+  });
+  it('only the owner can run it', async () => {
+    const request = new Request('https://x/api/admin', { method: 'POST', body: JSON.stringify({ action: 'ai_server_test' }) });
+    expect((await admin({ request, env: { ...ENV, USAGE_DB: fakeD1() }, data: { account: FRIEND } })).status).toBe(403);
+  });
+  it('the key never reaches the browser', async () => {
+    const status = await serverStatus(ENV, fakeD1({ on: true }));
+    expect(JSON.stringify(status)).not.toMatch(/aosapp|secret/);
+  });
+});

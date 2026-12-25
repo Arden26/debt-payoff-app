@@ -44,18 +44,20 @@ async function callOnce(action, payload) {
 /**
  * Calls /api/ai. Returns { run, loading, error }; run resolves to the JSON body or null.
  * `retry: true` (the assistant) tries once more after a short wait when the AI was busy or a
- * connection dropped, so a moment of "busy" doesn't end the conversation.
+ * connection dropped, so a moment of "busy" doesn't end the conversation. `after`: a promise to
+ * wait for first (it must never reject).
  */
 export function useAI() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  const run = useCallback(async (action, payload, { retry = false, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) => {
+  const run = useCallback(async (action, payload, { retry = false, after = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) => {
     if (!navigator.onLine) { setError('offline'); return null; }
     setLoading(true);
     setError(null);
     track(action === 'chat' ? 'assistant:ask' : 'ai:coach');
     try {
+      if (after) await after; // the server is still reading ahead: asking now would only be turned away
       const started = Date.now();
       let out = await callOnce(action, payload);
       if (retry && out.error && RETRYABLE.has(out.error) && Date.now() - started < RETRY_WITHIN_MS && navigator.onLine) {
