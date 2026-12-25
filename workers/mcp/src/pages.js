@@ -15,53 +15,11 @@
 import { AuthorizationError, CimdFetchError } from '@cloudflare/workers-oauth-provider';
 import { checkLogin, ensureAuthSchema } from '../../../server/auth.js';
 import { addApp, BROWSER_MS, createLink, peekLink, removeAllApps, spendLink } from '../../../server/connector.js';
+import { consentPage, esc, LOGIN_ERRORS, page, signInFields } from '../../../server/connectPage.js';
 import { isKnownHost, startUrl } from './apps.js';
 import { isAllowed } from './store.js';
 
-const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-
-const SECURITY_HEADERS = {
-  'Content-Type': 'text/html; charset=utf-8',
-  'Cache-Control': 'no-store',
-  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'",
-  'X-Frame-Options': 'DENY',
-  'Referrer-Policy': 'no-referrer',
-  'X-Content-Type-Options': 'nosniff',
-};
-
-function page(title, body, status = 200, extraHeaders) {
-  const headers = new Headers(extraHeaders);
-  for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)}</title>
-<style>
-  :root { color-scheme: light dark; --bg:#f6f4ef; --card:#fff; --ink:#1d1b16; --muted:#6b665c; --line:#e3ded3; --accent:#2f6f5e; --bad:#a23b2a; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#14130f; --card:#1d1c17; --ink:#f1ede4; --muted:#a39d90; --line:#34312a; --accent:#6fc2a8; --bad:#f08b78; } }
-  * { box-sizing: border-box; }
-  body { margin:0; min-height:100vh; display:grid; place-items:center; background:var(--bg); color:var(--ink);
-         font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; padding: 24px; }
-  main { width:100%; max-width:420px; background:var(--card); border:1px solid var(--line); border-radius:20px; padding:28px; }
-  h1 { font-size:22px; margin:0 0 8px; } p { margin:0 0 14px; color:var(--muted); }
-  label { display:block; font-size:14px; margin:14px 0 6px; color:var(--muted); }
-  input { width:100%; font-size:16px; padding:12px 14px; border-radius:12px; border:1px solid var(--line); background:transparent; color:var(--ink); }
-  summary { cursor:pointer; font-size:14px; color:var(--muted); margin-top:18px; } ul { margin:0 0 14px; padding-left:20px; color:var(--muted); }
-  .row { display:flex; gap:10px; margin-top:22px; }
-  button { flex:1; font-size:16px; padding:12px; border-radius:12px; border:1px solid var(--line); background:transparent; color:var(--ink); cursor:pointer; }
-  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
-  .error { color:var(--bad); font-weight:600; } .note { font-size:13px; } strong { color:var(--ink); }
-</style></head><body><main>${body}</main></body></html>`;
-  return new Response(html, { status, headers });
-}
-
 const ipOf = (request) => request.headers.get('CF-Connecting-IP') || 'local';
-
-function signInFields() {
-  return `<label for="login">Email or username</label>
-  <input id="login" name="login" autocomplete="username" required maxlength="254" autocapitalize="none" spellcheck="false">
-  <label for="password">Password</label>
-  <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="200">`;
-}
 
 // ── One-tap sign-in ───────────────────────────────────────────────────────────
 
@@ -70,10 +28,21 @@ const linkCookie = (value, seconds) => `${LINK_COOKIE}=${value}; Path=/; HttpOnl
 const readLinkCookie = (request) => (request.headers.get('Cookie') || '').split(/;\s*/)
   .find((c) => c.startsWith(`${LINK_COOKIE}=`))?.slice(LINK_COOKIE.length + 1) ?? null;
 
+/** Marks an Allow page that already went through the app's sign-in, so it never goes there twice. */
+const SIGNED_IN = 'fos_signed_in';
+function withParam(query, name) {
+  const q = new URLSearchParams(query || '');
+  q.set(name, '1');
+  return q;
+}
+
 /** GET /start?to=claude&ticket=…: remember who you are for a few minutes, then open the agent app. */
 export async function start(request, env) {
   const params = new URL(request.url).searchParams;
-  const location = startUrl(params.get('to'), env.MCP_RESOURCE);
+  // Back from signing in on the app's own page: on to the Allow page it came from.
+  const location = params.get('to') === 'authorize'
+    ? `/authorize?${withParam(params.get('q'), SIGNED_IN)}`
+    : startUrl(params.get('to'), env.MCP_RESOURCE);
   if (request.method !== 'GET' || !location) return new Response('Not found', { status: 404 });
   const headers = new Headers({ Location: location, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
   // An old or used ticket still opens the app; the Allow page then asks for the password.
@@ -89,42 +58,6 @@ async function linkedUser(request, env, details) {
   if (!isAllowed(env, userId)) return null;
   return env.USAGE_DB.prepare('SELECT id, email FROM users WHERE id = ?1').bind(userId).first();
 }
-
-const buttons = (allow, value) => `<div class="row">
-    <button name="decision" value="deny" formnovalidate>Deny</button>
-    <button class="primary" name="decision" value="${value}">${allow}</button>
-  </div>`;
-
-function consentPage(details, handle, action, error, user) {
-  const name = esc(details.clientName || 'An app');
-  const origin = details.clientDomain
-    ? `Published by <strong>${esc(details.clientDomain)}</strong>.`
-    : 'This app registered itself, so its name is not verified.';
-  return `<h1>Connect ${name} to FinanceOS</h1>
-<p>${name} will be able to:</p>
-<ul><li>see your bills, debts, transactions and pay links</li><li>mark bills paid, and add or change transactions</li></ul>
-<p>It never gets your FinanceOS password or any bank login.</p>
-<p class="note">${origin} Access goes to <strong>${esc(details.redirectHost)}</strong>.${details.redirectIsLoopback ? ' <strong>That is an app on your own computer.</strong> Only continue if you just started connecting from it.' : ''}</p>
-${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
-${user ? `<form method="post" action="${esc(action)}">
-  <input type="hidden" name="handle" value="${esc(handle)}">
-  <p>Signed in as <strong>${esc(user.email)}</strong></p>
-  ${buttons('Allow', 'allow')}
-</form>` : ''}
-${user ? '<details><summary>Not you? Use another account</summary>' : ''}
-<form method="post" action="${esc(action)}">
-  <input type="hidden" name="handle" value="${esc(handle)}">
-  ${signInFields()}
-  ${buttons('Sign in and allow', 'approve')}
-</form>
-${user ? '</details>' : ''}`;
-}
-
-const LOGIN_ERRORS = {
-  wrong: 'That email or username and password don’t match.',
-  locked: 'Too many tries. Wait 15 minutes and try again.',
-  expired: 'That took a little too long. Sign in to finish.',
-};
 
 function authError(error) {
   if (error instanceof AuthorizationError && error.redirectTo) return Response.redirect(error.redirectTo, 302);
@@ -144,8 +77,16 @@ export async function authorize(request, env) {
     if (request.method === 'GET') {
       const authRequest = await oauth.parseAuthRequest(request);
       const details = await oauth.describeConsent(authRequest);
+      const user = await linkedUser(request, env, details);
+      // Not known here (Claude opened its own browser): sign in on the app's address, where the
+      // phone has the password saved, or not at all if this browser is signed in there.
+      if (!user && env.APP_URL && !details.redirectIsLoopback && isKnownHost(details.redirectHost) && !url.searchParams.has(SIGNED_IN)) {
+        const signIn = new URL('/api/auth/connect', env.APP_URL);
+        signIn.searchParams.set('q', url.search.slice(1));
+        return new Response(null, { status: 302, headers: { Location: signIn.href, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
+      }
       const consent = await oauth.beginConsent(authRequest);
-      return page('Connect to FinanceOS', consentPage(details, consent.handle, action, null, await linkedUser(request, env, details)), 200, consent.headers);
+      return page('Connect to FinanceOS', consentPage(details, consent.handle, action, null, user), 200, consent.headers);
     }
     if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
 
@@ -171,7 +112,7 @@ export async function authorize(request, env) {
     }
     if (error) {
       // The same page again, with the same one-time handle (it hasn't been used yet).
-      return page('Connect to FinanceOS', consentPage(details, handle, action, LOGIN_ERRORS[error]), error === 'locked' ? 429 : 401);
+      return page('Connect to FinanceOS', consentPage(details, handle, action, LOGIN_ERRORS[error], null, form.get('login')), error === 'locked' ? 429 : 401);
     }
     if (!isAllowed(env, user.id)) {
       // A real FinanceOS account that isn't on the connector's allowlist: no grant, no code.

@@ -25,6 +25,15 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.29.2',
+    date: '2026-12-25',
+    title: 'Connecting Claude works better',
+    items: [
+      { icon: 'zap', title: 'Easier to connect', text: 'Your phone can now fill in your saved password. Signed in already? Just tap Allow.' },
+      { icon: 'shield', title: 'No more false starts', text: 'The Go key and double taps no longer cancel it, and only finished connections are listed.' },
+    ],
+  },
+  {
     version: '1.29.1',
     date: '2026-12-25',
     title: 'The assistant, closer to home',

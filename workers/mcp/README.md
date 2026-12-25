@@ -16,7 +16,13 @@ money owed between you and friends.
 The Allow page knows who you are without a password: the app puts a one-time, ten-minute ticket on
 the button's link, `/start` swaps it for a 15-minute cookie on this host, and Allow uses that up
 (`server/connector.js`). It only works when access goes to a known agent app
-(`src/apps.js`); anything else, or another browser, asks for the password as before.
+(`src/apps.js`). Claude often opens the Allow page in a browser without that cookie (its own on
+iPhone, another one on a Mac). Then `/authorize` sends it through the app's `/api/auth/connect`:
+signed in there means straight back to one Allow; otherwise it signs in on the app's own address,
+where the phone offers the saved password. Unknown apps get the password form here.
+
+The Allow and sign-in pages are `server/connectPage.js`. Allow is the only button in its form (the
+keyboard's Go key presses a form's first button, which used to be Deny), and a form sends once.
 
 FinanceOS never pays anything. The agent opens the pay link in its own browser, where the person
 signs in to the biller, and the server instructions tell it to ask before the final pay button and

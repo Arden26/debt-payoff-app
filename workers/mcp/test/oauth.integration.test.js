@@ -156,7 +156,7 @@ async function authorize(srv, clientId, { login, password = PASSWORD, decision =
   const challenge = b64url(createHash('sha256').update(verifier).digest());
   const q = new URLSearchParams({
     response_type: 'code', client_id: clientId, redirect_uri: REDIRECT, state: 'st4te',
-    code_challenge: challenge, code_challenge_method: 'S256', resource: srv.resource,
+    code_challenge: challenge, code_challenge_method: 'S256', resource: srv.resource, fos_signed_in: '1',
   });
   const url = `${srv.base}/authorize?${q}`;
   const page = await fetch(url);
@@ -251,7 +251,7 @@ describe('OAuth', () => {
         code_challenge: b64url(createHash('sha256').update('v'.repeat(43)).digest()), code_challenge_method: 'S256', resource: RESOURCE,
       });
       const url = `${main.base}/authorize?${q}`;
-      const page = await fetch(url, { headers: { Cookie: me } });
+      const page = await fetch(url, { headers: { Cookie: me }, redirect: 'manual' });
       const html = await page.text();
       const cookie = [me, ...page.headers.getSetCookie().map((c) => c.split(';')[0])].join('; ');
       const allow = () => fetch(url, {
@@ -269,7 +269,22 @@ describe('OAuth', () => {
     const done = await claude.allow();
     expect(done.status).toBe(302);
     expect(new URL(done.headers.get('Location')).searchParams.get('code')).toBeTruthy();
-    expect((await (await open(REDIRECT)).allow()).status).toBe(401); // works for one connection
+    // It worked for one connection. The next one signs in on the app's own address, then comes back.
+    const clientId = await register(main);
+    const q = new URLSearchParams({
+      response_type: 'code', client_id: clientId, redirect_uri: REDIRECT, state: 's',
+      code_challenge: b64url(createHash('sha256').update('v'.repeat(43)).digest()), code_challenge_method: 'S256', resource: RESOURCE,
+    });
+    const away = await fetch(`${main.base}/authorize?${q}`, { headers: { Cookie: me }, redirect: 'manual' });
+    expect(away.status).toBe(302);
+    const signIn = new URL(away.headers.get('Location'));
+    expect(signIn.origin + signIn.pathname).toBe('https://debt-payoff-app.pages.dev/api/auth/connect');
+    const back = await fetch(`${main.base}/start?${new URLSearchParams({ to: 'authorize', ticket: await ticket(), q: signIn.searchParams.get('q') })}`, { redirect: 'manual' });
+    const dest = new URL(back.headers.get('Location'), 'https://worker.test');
+    expect(dest.host + dest.pathname).toBe('worker.test/authorize');
+    const allow = await fetch(`${main.base}${dest.pathname}${dest.search}`, { headers: { Cookie: back.headers.getSetCookie()[0].split(';')[0] }, redirect: 'manual' });
+    expect(allow.status).toBe(200);
+    expect(await allow.text()).toContain('Signed in as');
   });
 
   it('rejects requests with no token or a made-up token', async () => {
