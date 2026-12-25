@@ -191,6 +191,17 @@ describe('/api/ai with the homelab first', () => {
     expect(aiRun).not.toHaveBeenCalled();
   });
 
+  it('a homelab answer that only claims a change goes to the cloud, or gets a note in strict mode', async () => {
+    globalThis.fetch = vi.fn(async () => ollamaStream({ reply: 'Done! I added Netflix.', proposals: [] }));
+    const cloud = await call(SECRETS);
+    expect(cloud.body.model).toMatch(/gpt-oss/);
+    aiRun.mockClear();
+    const strict = await call({ ...SECRETS, LOCAL_AI_FALLBACK: 'none' });
+    expect(strict.status).toBe(200);
+    expect(strict.body.chat.reply).toMatch(/^This answer didn’t change anything/);
+    expect(aiRun).not.toHaveBeenCalled();
+  });
+
   it('sends photos to the cloud model as before, or refuses them in strict mode', async () => {
     globalThis.fetch = vi.fn(async () => ollamaStream(GOOD));
     const photo = { action: 'chat', facts: {}, messages: [{ role: 'user', content: 'What is this bill?', images: [{ type: 'image/png', data: 'iVBORw0KGgo=' }] }] };

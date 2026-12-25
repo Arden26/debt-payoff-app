@@ -25,6 +25,7 @@ import {
   sanitizeSnapshot, coachMessages, validateCoach, COACH_SCHEMA,
   sanitizeItems, categorizeMessages, validateCategories, CATEGORIZE_SCHEMA,
   sanitizeFacts, sanitizeTurns, turnsHaveImages, chatMessages, validateChat, CHAT_SCHEMA,
+  claimsUnmadeChange, withUnchangedNote,
 } from '../../server/aiPrompts.js';
 import { runHaikuChat, HAIKU_MODEL, HAIKU_DAILY_CHATS } from '../../server/claudeChat.js';
 import { runLocal, localFirst, localOnly, localMaxFacts, LOCAL_EXTRA_TOKENS } from '../../server/localAI.js';
@@ -59,6 +60,14 @@ async function tryHaiku(chat) {
   } catch {
     return null;
   }
+}
+
+/** An answer that claimed a change it didn't make, sent with a note saying so when no AI did better. */
+async function heldAnswer(chat) {
+  if (!chat?.held) return null;
+  // Its try was given back when the next model was asked, so count the question here.
+  await reserve(chat.db, await hashScope(`${chat.sessionId}:chat`), 0, { perSession: SESSION_DAILY_CHATS }).catch(() => {});
+  return json({ chat: withUnchangedNote(chat.held), model: 'held' });
 }
 
 /**
@@ -197,7 +206,14 @@ export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
     model = photos ? MODELS.vision : MODELS.chat;
     messages = chatMessages(sanitizeFacts(body.facts), turns);
     schema = CHAT_SCHEMA;
-    finish = (raw) => validateChat(raw);
+    // "Done, I added it" with nothing to tap isn't true: let another model answer, but keep it as
+    // a last resort (heldAnswer).
+    finish = (raw) => {
+      const out = validateChat(raw);
+      if (!claimsUnmadeChange(out, turns)) return out;
+      chat.held ??= out;
+      return null;
+    };
     chat = { env, db: env.USAGE_DB, sessionId, messages, finish, photos, triedHaiku: false };
     // The homelab reads a shorter version of the facts: prompt length is most of its wait.
     if (localFirst(env) && !photos) chat.localMessages = chatMessages(sanitizeFacts(body.facts, localMaxFacts(env)), turns);
@@ -209,7 +225,7 @@ export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
   if (localFirst(env) && !chat?.photos) {
     const local = await tryLocal({ env, db: env.USAGE_DB, sessionId, action, chat, model, messages, schema, finish });
     if (local) return local;
-    if (localOnly(env)) return json({ error: 'homelab_offline' }, 503);
+    if (localOnly(env)) return (await heldAnswer(chat)) ?? json({ error: 'homelab_offline' }, 503);
   } else if (chat?.photos && localOnly(env)) {
     return json({ error: 'photos_need_cloud' }, 422);
   }
@@ -295,7 +311,9 @@ export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
   if (!answered) {
     if (chat) {
       const backup = await tryHaiku(chat);
-      if (backup) return backup;
+      if (backup?.ok) return backup;
+      const held = await heldAnswer(chat);
+      if (held || backup) return held ?? backup;
     }
     if (lastLimit && !lastError) return json({ error: lastLimit }, 429);
     const busy = isBusy(lastError);

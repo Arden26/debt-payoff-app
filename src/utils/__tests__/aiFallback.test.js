@@ -7,6 +7,7 @@ vi.mock('../../../server/claudeChat.js', async (orig) => ({
 const { runHaikuChat, strictSchema, CLAUDE_CHAT_SCHEMA, HAIKU_MODEL } = await import('../../../server/claudeChat.js');
 const realChat = (await vi.importActual('../../../server/claudeChat.js')).runHaikuChat;
 const { onRequestPost, CHAT_TRY_MS } = await import('../../../functions/api/ai.js');
+const { claimsUnmadeChange, UNCHANGED_NOTE } = await import('../../../server/aiPrompts.js');
 const { modelChain } = await import('../../../server/aiBudget.js');
 
 /** Minimal in-memory stand-in for the D1 statements aiBudget.js runs. */
@@ -316,5 +317,61 @@ describe('no more endless "Still thinking" (Dec 24 2026)', () => {
     const { schema } = input.response_format.json_schema;
     expect(schema.properties.working.maxLength).toBeGreaterThan(0);
     expect(JSON.stringify(CLAUDE_CHAT_SCHEMA)).not.toContain('maxLength');
+  });
+});
+
+describe('assistant: "Done, I added it" with nothing to tap (Dec 25 2026)', () => {
+  beforeEach(() => runHaikuChat.mockReset());
+  const FALSE_DONE = JSON.stringify({ reply: 'Done! I added Netflix.', proposals: [] });
+
+  it('asks the next model, and shows its answer', async () => {
+    const run = vi.fn().mockResolvedValueOnce({ response: FALSE_DONE }).mockResolvedValue({ response: GOOD });
+    const r = await call({ AI: { run } });
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(r.body.chat).toMatchObject({ reply: 'Tap Add to save it.', proposals: [{ name: 'Netflix' }] });
+  });
+
+  it('says nothing changed when every model claims it, and counts the question once', async () => {
+    const db = fakeD1();
+    const r = await call({ USAGE_DB: db, AI: { run: async () => ({ response: FALSE_DONE }) } });
+    expect(r.status).toBe(200);
+    expect(r.body.chat.reply).toBe(`${UNCHANGED_NOTE}\n\nDone! I added Netflix.`);
+    const mine = [...db.rows].filter(([k]) => !k.endsWith('|*'));
+    expect(mine.map(([, v]) => v.calls)).toEqual([1]);
+  });
+
+  it('still says so when the other models are busy', async () => {
+    const run = vi.fn().mockResolvedValueOnce({ response: FALSE_DONE }).mockRejectedValue(new Error('3040: capacity'));
+    const r = await call({ AI: { run } });
+    expect(r.body.chat.reply.startsWith(UNCHANGED_NOTE)).toBe(true);
+  });
+
+  const claims = (user, reply, proposals = []) => claimsUnmadeChange({ reply, proposals }, [{ role: 'user', content: user }]);
+
+  it.each([
+    ['Add Netflix 15.49 monthly', 'I’ve added Netflix at $15.49 a month.'],
+    ['Add Netflix 15.49 monthly', 'Netflix has been added to your bills.'],
+    ['remove spotify', 'All done, Spotify is gone.'],
+    ['Can you change my rent to 1500?', 'Your rent is now set to $1,500.'],
+    ['I just spent $40 at Target', 'Got it. I logged $40 at Target.'],
+    ['yes', 'I went ahead and updated your grocery budget.'],
+    ['Delete the duplicate', 'Removed the duplicate, so you won’t see it twice.'],
+  ])('a false claim: %s / %s', (user, reply) => expect(claims(user, reply)).toBe(true));
+
+  it.each([
+    ['Did you add Netflix?', 'Yes, Netflix has been added to your bills.'],
+    ['When did I add the car loan?', 'The car loan has been added since March.'],
+    ['Thanks!', 'You’re welcome. Netflix has been added.'],
+    ['Add Netflix 15.49 monthly', 'Netflix is already on your list. You added it on Dec 3.'],
+    ['Add Netflix 15.49 monthly', 'I’ve already added a card for Netflix above, tap Add to save it.'],
+    ['Add my car loan', 'What’s the balance? Nothing has been added yet.'],
+    ['Add my car loan', 'Once I’ve added the balance, you can tap Add.'],
+    ['Add up my bills', 'I added up your bills: $1,240 a month.'],
+    ['Where does most of my money go?', 'I added your rent and food: $2,100.'],
+    ['Add my car loan', 'I haven’t added it, because I need the balance first.'],
+  ])('fine as it is: %s / %s', (user, reply) => expect(claims(user, reply)).toBe(false));
+
+  it('a reply with something to tap is never a false claim', () => {
+    expect(claims('Add Netflix', 'Done! I added Netflix.', [{ kind: 'add_recurring' }])).toBe(false);
   });
 });
