@@ -115,12 +115,12 @@ describe('runLocal time limits', () => {
     init.signal.addEventListener('abort', () => reject(init.signal.reason));
   }));
 
-  it('gives up when no first word arrives in 35 s', async () => {
+  it('gives up when no first word arrives in 25 s', async () => {
     vi.useFakeTimers();
     try {
       const p = runLocal(SECRETS, [], {}, { fetchImpl: hang });
       const check = expect(p).rejects.toThrow('local_no_first_token');
-      await vi.advanceTimersByTimeAsync(35_000);
+      await vi.advanceTimersByTimeAsync(25_000);
       await check;
     } finally { vi.useRealTimers(); }
   });

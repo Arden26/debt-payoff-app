@@ -17,11 +17,13 @@
  *   LOCAL_AI_CLIENT_ID      Access service token client id
  *   LOCAL_AI_CLIENT_SECRET  Access service token client secret
  *   ASSISTANT_PRIMARY       "local"
+ * Set all four as Secrets, not plain variables: plain ones that aren't in wrangler.toml were gone
+ * from the live app by Dec 24 2026, which silently sent every question to the cloud.
  * Optional:
  *   LOCAL_AI_MODEL          Ollama model name (default "financeos": a Modelfile over llama3.1:8b with num_ctx 12288)
  *   LOCAL_AI_FALLBACK       "workers" (default) or "none"
  *   LOCAL_AI_MAX_FACTS      assistant facts budget in characters, default 12000 (4000-26000)
- *   LOCAL_AI_TIMEOUT_MS     per call, default 60000 (no first word in 35 s also gives up)
+ *   LOCAL_AI_TIMEOUT_MS     per call, default 45000 (no first word in 25 s also gives up)
  *
  * Nothing from the request is logged or stored here.
  */
@@ -29,10 +31,11 @@
 export const LOCAL_DEFAULT_MODEL = 'financeos';
 // Dec 8 2026 (llama3.2:3b on the GTX 1060, 12k-char facts): ~10-14 s to the first word, 21-28 s
 // in all. Give up well before that doubles, so the cloud fallback still has time to answer
-// inside the app's 150 s wait.
-export const LOCAL_TIMEOUT_MS = 60_000;
+// inside the app's 150 s wait. (Dec 25 2026: cut from 60 s and 35 s, so a stuck homelab doesn't
+// feel like an endless "Still thinking".)
+export const LOCAL_TIMEOUT_MS = 45_000;
 /** No first word by then: the homelab is busy (another app's model loading) or stuck. */
-export const LOCAL_FIRST_TOKEN_MS = 35_000;
+export const LOCAL_FIRST_TOKEN_MS = 25_000;
 /**
  * The assistant's facts are cut to this many characters for the homelab (cloud: 26,000). Reading
  * the prompt is most of the wait on its GPU: ~9,750 tokens took ~30 s to the first word on
