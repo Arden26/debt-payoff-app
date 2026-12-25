@@ -6,7 +6,7 @@ vi.mock('../../../server/claudeChat.js', async (orig) => ({
 }));
 const { runHaikuChat, strictSchema, CLAUDE_CHAT_SCHEMA, HAIKU_MODEL } = await import('../../../server/claudeChat.js');
 const realChat = (await vi.importActual('../../../server/claudeChat.js')).runHaikuChat;
-const { onRequestPost } = await import('../../../functions/api/ai.js');
+const { onRequestPost, CHAT_TRY_MS } = await import('../../../functions/api/ai.js');
 const { modelChain } = await import('../../../server/aiBudget.js');
 
 /** Minimal in-memory stand-in for the D1 statements aiBudget.js runs. */
@@ -59,11 +59,11 @@ const busyAI = { run: async () => { throw new Error('3040: capacity'); } };
 describe('assistant: Llama first, Haiku as backup', () => {
   beforeEach(() => runHaikuChat.mockReset());
 
-  it('answers with Llama when it works, without touching Haiku', async () => {
+  it('answers with the free model when it works, without touching Haiku', async () => {
     const ai = { run: async () => ({ response: JSON.parse(GOOD), usage: { prompt_tokens: 100, completion_tokens: 50 } }) };
     const r = await call({ AI: ai, ANTHROPIC_API_KEY: 'k' });
     expect(r.status).toBe(200);
-    expect(r.body.model).toMatch(/llama/);
+    expect(r.body.model).toMatch(/gpt-oss/);
     expect(runHaikuChat).not.toHaveBeenCalled();
   });
 
@@ -133,7 +133,7 @@ describe('photos and which model answers', () => {
     return { status: res.status, body: await res.json() };
   }
 
-  it('a photo goes to Llama 4 Scout as an image_url part; text-only stays on Llama 3.3', async () => {
+  it('a photo goes to Llama 4 Scout as an image_url part; text-only goes to GPT-OSS', async () => {
     const calls = [];
     const ai = { run: async (id, input) => { calls.push({ id, input }); return { response: JSON.parse(GOOD), usage: { prompt_tokens: 100, completion_tokens: 50 } }; } };
     const r = await send({ AI: ai }, [{ role: 'user', content: 'Log this receipt', images: [img] }]);
@@ -144,13 +144,13 @@ describe('photos and which model answers', () => {
     expect(last.content[1]).toEqual({ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,QUJDRA==' } });
     expect(calls[0].input.messages[0].images).toBeUndefined();
     await send({ AI: ai }, [{ role: 'user', content: 'How was last week?' }]);
-    expect(calls[1].id).toBe('@cf/meta/llama-3.3-70b-instruct-fp8-fast');
+    expect(calls[1].id).toBe('@cf/openai/gpt-oss-120b');
     expect(typeof calls[1].input.messages.at(-1).content).toBe('string');
   });
 
-  it('Llama stays first even with a Claude key, unless ASSISTANT_PRIMARY is claude', async () => {
+  it('The free model stays first even with a Claude key, unless ASSISTANT_PRIMARY is claude', async () => {
     const ai = { run: async () => ({ response: JSON.parse(GOOD), usage: { prompt_tokens: 1, completion_tokens: 1 } }) };
-    expect((await send({ AI: ai, ANTHROPIC_API_KEY: 'k' }, [{ role: 'user', content: 'hi' }])).body.model).toMatch(/llama/);
+    expect((await send({ AI: ai, ANTHROPIC_API_KEY: 'k' }, [{ role: 'user', content: 'hi' }])).body.model).toMatch(/gpt-oss/);
     expect(runHaikuChat).not.toHaveBeenCalled();
     runHaikuChat.mockResolvedValue(GOOD);
     const r = await send({ AI: ai, ANTHROPIC_API_KEY: 'k', ASSISTANT_PRIMARY: 'claude' }, [{ role: 'user', content: 'hi', images: [img] }]);
@@ -163,7 +163,7 @@ describe('photos and which model answers', () => {
     const ai = { run: async () => ({ response: JSON.parse(GOOD), usage: { prompt_tokens: 1, completion_tokens: 1 } }) };
     const r = await send({ AI: ai, ANTHROPIC_API_KEY: 'k', ASSISTANT_PRIMARY: 'claude' }, [{ role: 'user', content: 'hi' }]);
     expect(r.status).toBe(200);
-    expect(r.body.model).toMatch(/llama/);
+    expect(r.body.model).toMatch(/gpt-oss/);
     expect(runHaikuChat).toHaveBeenCalledTimes(1); // not tried a second time as the backup
   });
 
@@ -191,7 +191,7 @@ describe('photos and which model answers', () => {
 describe('assistant: one retry and forgiving parsing (Dec 8 2026 "Something went wrong" fix)', () => {
   beforeEach(() => runHaikuChat.mockReset());
 
-  it('retries Workers AI once after an error, with no Haiku key', async () => {
+  it('asks another model after an error, with no Haiku key', async () => {
     let n = 0;
     const ai = { run: async () => { n += 1; if (n === 1) throw new Error('5024: JSON Mode couldn\'t be met'); return { response: JSON.parse(GOOD), usage: { prompt_tokens: 10, completion_tokens: 5 } }; } };
     const r = await call({ AI: ai });
@@ -199,7 +199,7 @@ describe('assistant: one retry and forgiving parsing (Dec 8 2026 "Something went
     expect(n).toBe(2);
   });
 
-  it('retries once after an unusable answer', async () => {
+  it('asks another model after an unusable answer', async () => {
     let n = 0;
     const ai = { run: async () => { n += 1; return { response: n === 1 ? { nope: 1 } : JSON.parse(GOOD) }; } };
     const r = await call({ AI: ai });
@@ -229,15 +229,15 @@ describe('backup models when the free model is busy (Dec 19 2026)', () => {
   beforeEach(() => runHaikuChat.mockReset());
   const ok = { response: JSON.parse(GOOD), usage: { prompt_tokens: 100, completion_tokens: 50 } };
 
-  it('answers with the next model when Llama 3.3 is busy', async () => {
+  it('answers with the next model when the first is busy', async () => {
     const ids = [];
-    const ai = { run: async (id) => { ids.push(id); if (id.includes('llama-3.3')) throw new Error('3040: Capacity temporarily exceeded'); return ok; } };
+    const ai = { run: async (id) => { ids.push(id); if (id.includes('gpt-oss')) throw new Error('3040: Capacity temporarily exceeded'); return ok; } };
     const db = fakeD1();
     const request = new Request('https://x/api/ai', { method: 'POST', body: JSON.stringify(body) });
     const res = await onRequestPost({ request, env: { USAGE_DB: db, AI: ai }, data: { account: { sessionId: 'session-123', email: 'owner@example.com', role: 'admin' } } });
     const out = await res.json();
     expect(res.status).toBe(200);
-    expect(out.model).toBe('@cf/meta/llama-4-scout-17b-16e-instruct');
+    expect(out.model).toBe('@cf/meta/llama-3.3-70b-instruct-fp8-fast');
     expect(ids).toHaveLength(2);
     // Counted once as one of today's questions, not once per model tried.
     const perSession = [...db.rows.entries()].filter(([k]) => !k.endsWith('|*'));
@@ -250,7 +250,8 @@ describe('backup models when the free model is busy (Dec 19 2026)', () => {
     const r = await call({ AI: ai });
     expect(r.status).toBe(200);
     expect(r.body.model).toContain('mistral');
-    const [first, , last] = calls;
+    const first = calls[0];
+    const last = calls.at(-1);
     expect(first.input.response_format.type).toBe('json_schema');
     expect(first.input.messages[0].content).not.toContain('Answer with only one JSON object');
     expect(last.input.guided_json).toBeTruthy();
@@ -278,5 +279,42 @@ describe('backup models when the free model is busy (Dec 19 2026)', () => {
     for (const task of ['chat', 'vision', 'coach', 'categorize']) {
       for (const m of modelChain(task)) expect(m.id && m.inPerToken > 0 && m.outPerToken > 0 && m.maxTokens > 0).toBeTruthy();
     }
+  });
+});
+
+describe('no more endless "Still thinking" (Dec 24 2026)', () => {
+  const usage = { prompt_tokens: 100, completion_tokens: 50 };
+
+  it('moves on when a model is stuck writing', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const ids = [];
+      const ai = { run: (id) => { ids.push(id); return ids.length === 1 ? new Promise(() => {}) : Promise.resolve({ response: GOOD, usage }); } };
+      const pending = call({ AI: ai });
+      while (!ids.length) await new Promise((r) => { setImmediate(r); });
+      await vi.advanceTimersByTimeAsync(CHAT_TRY_MS + 10);
+      const r = await pending;
+      expect(r.status).toBe(200);
+      expect(ids).toEqual(modelChain('chat').slice(0, 2).map((m) => m.id));
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a cut-off answer goes straight to a different model', async () => {
+    const ids = [];
+    const cut = '{"working":"35 < 50, 35 < 198, 35 < 240, 35 <';
+    const r = await call({ AI: { run: async (id) => { ids.push(id); return { response: ids.length === 1 ? cut : GOOD, usage }; } } });
+    expect(r.status).toBe(200);
+    expect(new Set(ids).size).toBe(2);
+  });
+
+  it('reads answers in the choices shape, and asks GPT-OSS the way it expects', async () => {
+    let input;
+    const r = await call({ AI: { run: async (id, i) => { input = i; return { choices: [{ message: { content: GOOD } }], usage }; } } });
+    expect(r.body.model).toBe('@cf/openai/gpt-oss-120b');
+    expect(r.body.chat.proposals[0].name).toBe('Netflix');
+    expect(input.reasoning_effort).toBe('low');
+    const { schema } = input.response_format.json_schema;
+    expect(schema.properties.working.maxLength).toBeGreaterThan(0);
+    expect(JSON.stringify(CLAUDE_CHAT_SCHEMA)).not.toContain('maxLength');
   });
 });

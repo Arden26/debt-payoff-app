@@ -23,7 +23,19 @@ export const MODELS = {
     outPerToken: 204805 / 1e6,
     maxTokens: 900,
   },
-  // The in-app assistant: same model as the coach. Room for its private working plus the reply.
+  // The in-app assistant (Dec 24 2026): the best of the free models tried on its real prompt. It
+  // answered in 2-9 s, kept to plans over several messages and filled in every change asked for.
+  // It thinks before it answers (kept low), so maxTokens has room for that.
+  oss: {
+    id: '@cf/openai/gpt-oss-120b',
+    inPerToken: 31818 / 1e6,
+    outPerToken: 68182 / 1e6,
+    maxTokens: 2000,
+    format: 'named_schema',
+    extra: { reasoning_effort: 'low' },
+  },
+  // The assistant's first backup. It was first choice until it kept getting lost in its private
+  // working: writing sums until it was cut off (~40 s), then starting over.
   chat: {
     id: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
     inPerToken: 26668 / 1e6,
@@ -67,7 +79,7 @@ export const MODELS = {
  * documented on Workers AI, so it isn't trusted with them).
  */
 export const MODEL_CHAINS = {
-  chat: ['chat', 'scout', 'mistral'],
+  chat: ['oss', 'chat', 'scout', 'mistral'],
   vision: ['vision'],
   coach: ['coach', 'scout', 'mistral'],
   categorize: ['categorize', 'scout'],

@@ -25,12 +25,22 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
-    version: '1.28.0',
+    version: '1.29.0',
     date: '2026-12-25',
     title: 'Purchases from your email',
     items: [
       { icon: 'zap', title: 'Bank alerts, added fast', text: 'Connect your email in Settings and bank alerts land here as they arrive.' },
       { icon: 'shield', title: 'Never counted twice', text: 'When your bank sync brings the same purchase, the two become one.' },
+    ],
+  },
+  {
+    version: '1.28.0',
+    date: '2026-12-25',
+    title: 'A quicker, sharper assistant',
+    items: [
+      { icon: 'zap', title: 'Faster answers', text: 'The assistant answers in seconds and moves on by itself if one try gets stuck.' },
+      { icon: 'card', title: 'Checks your card plans', text: 'Pay a card, then use it for a bill? See if it fits, the dates and what it costs.' },
+      { icon: 'sparkles', title: 'Remembers your plan', text: 'Ask “should I do that?” and it still knows which plan you mean.' },
     ],
   },
   {

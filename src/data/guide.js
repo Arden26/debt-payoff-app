@@ -60,7 +60,10 @@ export const GUIDE = [
   },
   {
     id: 'assistant', aiOnly: true, title: 'Assistant',
-    tips: ['Tap ✦ to ask about your money or add things by typing. Nothing saves until you say so.'],
+    tips: [
+      'Tap ✦ to ask about your money or add things by typing. Nothing saves until you say so.',
+      'Tell it a plan, like paying a card and then using it for a bill. It checks dates, room and cost.',
+    ],
   },
   {
     id: 'agents', page: 'settings', title: 'Agent apps',

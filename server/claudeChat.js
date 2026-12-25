@@ -15,7 +15,8 @@ export function strictSchema(schema) {
   if (Array.isArray(schema)) return schema.map(strictSchema);
   if (!schema || typeof schema !== 'object') return schema;
   const out = {};
-  for (const [k, v] of Object.entries(schema)) out[k] = strictSchema(v);
+  // Claude's structured outputs refuse length limits.
+  for (const [k, v] of Object.entries(schema)) if (k !== 'maxLength') out[k] = strictSchema(v);
   if (out.type === 'object') out.additionalProperties = false;
   return out;
 }

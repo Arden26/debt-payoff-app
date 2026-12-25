@@ -170,7 +170,7 @@ describe('/api/ai with the homelab first', () => {
     globalThis.fetch = vi.fn(async () => new Response('', { status: 530 }));
     const r = await call(SECRETS);
     expect(r.status).toBe(200);
-    expect(r.body.model).toMatch(/llama-3\.3/);
+    expect(r.body.model).toMatch(/gpt-oss/);
     expect(aiRun).toHaveBeenCalledTimes(1);
     const perAccount = [...r.db.rows.entries()].filter(([k]) => !k.endsWith('|*')).map(([, v]) => v.calls);
     expect(perAccount).toEqual([1]);
@@ -180,7 +180,7 @@ describe('/api/ai with the homelab first', () => {
     globalThis.fetch = vi.fn(async () => ollamaStream({ nonsense: true }));
     const r = await call(SECRETS);
     expect(r.status).toBe(200);
-    expect(r.body.model).toMatch(/llama-3\.3/);
+    expect(r.body.model).toMatch(/gpt-oss/);
   });
 
   it('with LOCAL_AI_FALLBACK "none", says the homelab is offline instead of using the cloud', async () => {
@@ -227,7 +227,7 @@ describe('/api/ai with the homelab first', () => {
     globalThis.fetch = vi.fn(async () => ollamaStream(GOOD, { finish: 'length' }));
     const r = await call(SECRETS);
     expect(r.status).toBe(200);
-    expect(r.body.model).toMatch(/llama-3\.3/);
+    expect(r.body.model).toMatch(/gpt-oss/);
   });
 
   it('runs CSV categorizing on the homelab too', async () => {
