@@ -24,9 +24,10 @@ where the phone offers the saved password. Unknown apps get the password form he
 The Allow and sign-in pages are `server/connectPage.js`. Allow is the only button in its form (the
 keyboard's Go key presses a form's first button, which used to be Deny), and a form sends once.
 
-FinanceOS never pays anything. The agent opens the pay link in its own browser, where the person
-signs in to the biller, and the server instructions tell it to ask before the final pay button and
-to call `mark_bill_paid` only once the page confirms.
+FinanceOS never pays anything. The agent opens the pay link in its own browser, signed in
+with the login the person saved in the agent app (never in FinanceOS) or the app's own sign-in form.
+The server instructions tell it to stop if the bill is already paid or on autopay, to ask before the
+final pay button, and to call `mark_bill_paid` only once the page confirms.
 
 **Server URL**:
 

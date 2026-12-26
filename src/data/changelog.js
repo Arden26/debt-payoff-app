@@ -25,6 +25,16 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.31.0',
+    date: '2026-12-26',
+    title: 'Paying bills, fewer taps',
+    items: [
+      { icon: 'zap', title: 'Straight to Claude', text: 'Pay for me now opens Claude with the bill and its website already filled in.' },
+      { icon: 'calendar', title: 'Bills as they come due', text: 'Set up Claude Duet once in Settings. It gets each payment ready and asks you first.' },
+      { icon: 'shield', title: 'No paying twice', text: 'Claude is told to stop if the bill is already paid or on autopay.' },
+    ],
+  },
+  {
     version: '1.30.1',
     date: '2026-12-25',
     title: 'Mention it, log it',

@@ -2,18 +2,21 @@ import { useState } from 'react';
 import { Bot, Plus } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { notify } from '../../lib/notify.js';
-import { SHOW_AGENTS } from '../../lib/agents.js';
+import { claudeLink, payMessage, SHOW_AGENTS } from '../../lib/agents.js';
 import { cleanPayLink, payLinkFor } from '../../utils/payLink.js';
 import { Modal } from './Modal.jsx';
 import { PayLink, PayLinkField } from './PayLink.jsx';
 
 /**
  * Under a bill or debt: "Pay online" (or "Add pay link"), and "Pay for me" for accounts that can
- * use agent apps. The sheets open from <BillSheet>, which the page renders outside its rows.
+ * use agent apps. With a pay link and only Claude connected there is nothing to choose, so "Pay for
+ * me" goes straight to Claude. Otherwise the sheets open from <BillSheet>, which the page renders outside its rows.
  */
-export function BillActions({ recurringId, debtId, name, canAsk, onOpen, className = '' }) {
+export function BillActions({ recurringId, debtId, name, agents, onOpen, className = '' }) {
   const { state } = useFinance();
-  const linked = Boolean(payLinkFor(state, { recurringId, debtId }));
+  const payLink = payLinkFor(state, { recurringId, debtId });
+  const linked = Boolean(payLink);
+  const onlyClaude = agents?.apps.length > 0 && agents.apps.every((a) => /claude/i.test(a.name));
   const open = (kind) => (e) => { e.stopPropagation(); onOpen({ kind, recurringId, debtId, name }); };
   return (
     <div className={`flex flex-wrap gap-1.5 ${className}`}>
@@ -22,7 +25,19 @@ export function BillActions({ recurringId, debtId, name, canAsk, onOpen, classNa
           <Plus size={13} aria-hidden="true" />Add pay link
         </button>
       )}
-      {canAsk && (
+      {agents && linked && onlyClaude && (
+        <a
+          className="pay-link"
+          href={claudeLink(payMessage({ name, isDebt: !recurringId, payLink }))}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Pay ${name} for me with Claude`}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <Bot size={13} aria-hidden="true" />Pay for me
+        </a>
+      )}
+      {agents && !(linked && onlyClaude) && (
         <button type="button" className="pay-link" onClick={open('ask')} aria-label={`Pay ${name} for me`}>
           <Bot size={13} aria-hidden="true" />Pay for me
         </button>
@@ -64,8 +79,9 @@ function AddLinkSheet({ recurringId, debtId, name, onClose }) {
 
 function AskSheet({ recurringId, debtId, name, apps, onOpen, onClose }) {
   const { state } = useFinance();
-  const linked = Boolean(payLinkFor(state, { recurringId, debtId }));
-  const ask = `Pay my ${name} ${recurringId ? 'bill' : 'debt payment'} using FinanceOS.`;
+  const payLink = payLinkFor(state, { recurringId, debtId });
+  const linked = Boolean(payLink);
+  const ask = payMessage({ name, isDebt: !recurringId, payLink });
   const has = (app) => apps.some((a) => a.name.toLowerCase().includes(app));
   const copy = () => navigator.clipboard?.writeText(ask)
     .then(() => notify({ title: 'Message copied', text: 'Paste it in your agent app and send.' }))
@@ -93,7 +109,7 @@ function AskSheet({ recurringId, debtId, name, apps, onOpen, onClose }) {
         ) : (
           <>
             {has('claude') && (
-              <a className="btn-primary w-full flex items-center justify-center" href={`https://claude.ai/new?q=${encodeURIComponent(ask)}`} target="_blank" rel="noopener noreferrer" onClick={copy}>Ask Claude</a>
+              <a className="btn-primary w-full flex items-center justify-center" href={claudeLink(ask)} target="_blank" rel="noopener noreferrer" onClick={copy}>Ask Claude</a>
             )}
             {has('muse') && (
               <a className="btn-secondary w-full flex items-center justify-center" href="https://muse.ai/" target="_blank" rel="noopener noreferrer" onClick={copy}>Ask Muse</a>
