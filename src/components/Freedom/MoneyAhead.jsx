@@ -37,7 +37,7 @@ export function OnHandEditor({ onHand, compact = false, onDone }) {
         {onHand && (
           <span>
             {onHand.source === 'bank'
-              ? `From your bank${onHand.at ? `, synced ${dayName(onHand.at)}` : ''}.`
+              ? `From your bank${onHand.at ? `, synced ${dayName(onHand.at)}` : ''}${onHand.cash > 0 ? `, plus ${usd(onHand.cash)} cash` : ''}.`
               : `From the ${usd(onHand.typed)} you had on ${dayName(onHand.at)}${onHand.moves ? `, plus what you’ve logged since` : ''}.`}
           </span>
         )}
@@ -52,7 +52,7 @@ export function OnHandEditor({ onHand, compact = false, onDone }) {
   }
   return (
     <form onSubmit={save} className="space-y-2">
-      <label className="label" htmlFor="fr-onhand">What you have right now (cash + checking)</label>
+      <label className="label" htmlFor="fr-onhand">What you have right now (cash + checking{(state.pockets || []).some((p) => p.kind !== 'cash') ? ', not counting pockets' : ''})</label>
       <div className="flex gap-2">
         <input id="fr-onhand" className="input flex-1 min-w-0" inputMode="decimal" placeholder="e.g. 640" value={value} onChange={(e) => setValue(e.target.value)} autoComplete="off" />
         <button type="submit" className="btn-primary shrink-0" disabled={!value.trim()}>Save</button>
@@ -180,7 +180,7 @@ function ShortPlan({ safe }) {
 
 /** 1. One number for today. */
 export function SafeToSpendCard({ className }) {
-  const { safe, onHand, payday } = useFreedom();
+  const { safe, onHand, payday, money } = useFreedom();
   const [why, setWhy] = useState(false);
 
   if (safe.status === 'none') {
@@ -244,6 +244,11 @@ export function SafeToSpendCard({ className }) {
               {safe.basis === 'money'
                 ? `Your plan’s spending money would allow ${usd(Math.max(0, safe.other.perDay))} a day. This uses the lower of the two.`
                 : `What you have would allow ${usd(Math.max(0, safe.other.perDay))} a day after bills and set-asides. This uses the lower of the two.`}
+            </p>
+          )}
+          {money.total - (onHand?.amount || 0) > 0.5 && (
+            <p className="text-xs text-muted-foreground">
+              You have {usd(money.total)} in all. Pockets and savings stay out of this number. <a className="font-semibold text-primary hover:underline" href="#/savings">See it all</a>
             </p>
           )}
           <EssentialsFloor floor={safe.floor} />

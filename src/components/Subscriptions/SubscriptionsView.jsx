@@ -11,6 +11,8 @@ import { PageHeader, StatTile } from '../ui/layout.jsx';
 import { RowActions, SwipeRow } from '../ux/RowActions.jsx';
 import { useUndo } from '../../hooks/useUndo.js';
 import { MissedBills, PayBackSheet } from './MissedBills.jsx';
+import { notify } from '../../lib/notify.js';
+import { pocketList } from '../../utils/pockets.js';
 import { unpaidMissed, monthsLabel } from '../../utils/missedBills.js';
 import { billDebtIds } from '../../utils/billDebts.js';
 import { billDebtTotal } from '../../utils/recurringLink.js';
@@ -31,10 +33,15 @@ export function SubscriptionsView() {
   // Income amounts: pay that varies counts as what you usually get (utils/comingIn.js).
   const amountOf = (r) => (r.type === 'income' ? usualPay(state, r) || 0 : r.amount);
 
+  const pockets = useMemo(() => pocketList(state), [state]);
+  const pocketOf = (item) => pockets.find((p) => p.bill?.id === item.id);
+
   function handlePay(item) {
     if (justPaid[item.id]) return; // a quick second tap would record the payment twice
     if (item.type === 'income' && amountVaries(item)) { setLogging({ itemId: item.id, amount: usualPay(state, item) }); return; }
     dispatch({ type: 'MARK_RECURRING_PAID', id: item.id });
+    const pocket = pocketOf(item);
+    if (pocket?.balance > 0) notify({ title: `${fmt.currency(Math.min(pocket.balance, item.amount))} taken from your ${pocket.name} pocket` });
     setJustPaid((p) => ({ ...p, [item.id]: true }));
     setTimeout(() => setJustPaid((p) => ({ ...p, [item.id]: false })), 1500);
   }
@@ -182,6 +189,11 @@ export function SubscriptionsView() {
                               </div>
                             );
                           })()}
+                          {pocketOf(item) && (
+                            <a href="#/savings" className="block text-xs text-primary font-medium hover:underline">
+                              {pocketOf(item).name} pocket: {fmt.currency(pocketOf(item).balance)} of {fmt.currency(item.amount)}
+                            </a>
+                          )}
                           {item.priceChange && Math.abs(item.priceChange.to - item.amount) < 0.005 && (
                             <div className="text-xs text-slate-500">
                               {item.priceChange.to > item.priceChange.from ? 'Went up' : 'Went down'} from {fmt.currencyExact(item.priceChange.from)} on {fmt.dateShort(item.priceChange.at)}, from your bank

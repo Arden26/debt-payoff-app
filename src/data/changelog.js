@@ -25,12 +25,22 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
-    version: '1.35.0',
+    version: '1.36.0',
     date: '2026-12-26',
     title: 'Less scrolling',
     items: [
       { icon: 'zap', title: 'Long sections fold away', text: 'Settings, Debt and Your plan are far shorter. Each closed card still shows where you stand.' },
       { icon: 'chart', title: 'A tidier Budget', text: 'Categories with nothing spent wait behind one tap.' },
+    ],
+  },
+  {
+    version: '1.35.0',
+    date: '2026-12-26',
+    title: 'All your money counts',
+    items: [
+      { icon: 'wallet', title: 'Bank, cash and savings', text: 'Savings now shows everything you have in one total. Add the cash you hold in one tap.' },
+      { icon: 'calendar', title: 'Pockets for bills', text: 'Keep cash for rent in its own pocket. Mark rent paid and the pocket empties by itself.' },
+      { icon: 'shield', title: 'Nothing held twice', text: 'Safe to spend knows what a pocket already covers, so that bill stops shrinking your day.' },
     ],
   },
   {

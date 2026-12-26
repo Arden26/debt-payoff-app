@@ -7,6 +7,7 @@ import { PageHeader, StatTile } from '../ui/layout.jsx';
 import { RowActions } from '../ux/RowActions.jsx';
 import { useUndo } from '../../hooks/useUndo.js';
 import { fmt, daysUntil } from '../../utils/formatters.js';
+import { MoneyCard, Pockets } from './MoneyYouHave.jsx';
 import { ProgressRing } from '../ui/ring.jsx';
 
 export function SavingsView() {
@@ -41,11 +42,15 @@ export function SavingsView() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Savings goals"
-        subtitle="Put money aside for the things that matter."
-        actions={<button onClick={() => setShowForm(true)} className="btn-primary text-xs">+ Add goal</button>}
-      />
+      <PageHeader title="Savings and cash" subtitle="Everything you have, and what it’s for." />
+
+      <MoneyCard />
+      <Pockets />
+
+      <div className="flex items-end justify-between gap-3">
+        <h2 className="font-display text-2xl">Savings goals</h2>
+        <button onClick={() => setShowForm(true)} className="btn-secondary text-xs shrink-0">+ Add goal</button>
+      </div>
 
       {/* Summary */}
       {state.savingsGoals.length > 0 && (

@@ -81,7 +81,7 @@ export function createServer(env) {
     { ...READ, title: 'List transactions' },
     read(listTransactions));
   tool('get_summary',
-    'Totals for a date range: income, expenses, net cash flow, and totals by category.',
+    'Totals for a date range: income, expenses, net cash flow, and totals by category. money_now is what the user has today (bank, cash, pockets and savings), whatever the date range.',
     { ...READ, title: 'Cash flow summary' },
     read(summary));
   tool('list_bills',
