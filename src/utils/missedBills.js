@@ -291,3 +291,19 @@ export function addMissedMonth(state, id, date, { today = new Date() } = {}) {
   next.missedDates = [...next.missedDates].sort();
   return { debts: state.debts.map((d) => (d.id === debt.id ? next : d)) };
 }
+
+/**
+ * The months ('YYYY-MM') a bill is known to be paid for, oldest first: logged for that month, or
+ * a missed one since paid back. A month in neither this nor `unpaidMissed` is unknown.
+ */
+export function paidMonths(state, item) {
+  const debt = catchUpDebt(state, item);
+  const open = new Set((unpaidMissed(state, item)?.dates || []).map((d) => d.slice(0, 7)));
+  const months = new Set();
+  for (const t of state.transactions || []) {
+    if (t.recurringId === item.id && t.recurringDue) months.add(t.recurringDue.slice(0, 7));
+    if (t.missedDue && (t.missedBill === item.id || (debt && t.debtId === debt.id))) months.add(t.missedDue.slice(0, 7));
+  }
+  for (const d of debt?.missedDates || []) months.add(d.slice(0, 7));
+  return [...months].filter((m) => !open.has(m)).sort();
+}

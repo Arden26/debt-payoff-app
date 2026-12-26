@@ -14,7 +14,8 @@ import { DIRECTIONS } from '../../../src/utils/friendDebts.js';
 import { addDays, generateId, nextOccurrence, todayISO } from '../../../src/utils/formatters.js';
 import { billDebtIds } from '../../../src/utils/billDebts.js';
 import { debtSchedule } from '../../../src/utils/debtSchedule.js';
-import { unpaidMissed } from '../../../src/utils/missedBills.js';
+import { unpaidMissed, paidMonths } from '../../../src/utils/missedBills.js';
+import { sameName } from '../../../src/utils/recurringLink.js';
 import { payLinkFor } from '../../../src/utils/payLink.js';
 import { apply } from './store.js';
 
@@ -257,6 +258,7 @@ function billView(state, bill, today) {
     frequency,
     ...(debts.length ? { pays_debts: debts } : {}),
     ...missedView(state, item),
+    ...paidView(state, item),
     pay_link: link || null,
   };
 }
@@ -268,13 +270,26 @@ function missedView(state, item) {
   return { missed: { count: m.count, total: cents(m.owed), each: cents(m.each), months: m.dates.map((d) => ({ month: d.slice(0, 7), due_date: d })) } };
 }
 
+/** The latest months this bill is known to be paid for. */
+function paidView(state, item) {
+  const months = item ? paidMonths(state, item).slice(-24) : [];
+  return months.length ? { paid_months: months } : {};
+}
+
+/** The bank's copy of this payment, already brought in but not counted for the bill yet. */
+function bankCopy(state, item, args) {
+  return (state.transactions || []).find((t) => t.source === 'bank' && t.type === 'expense' && t.recurringId === undefined
+    && Math.abs(Number(t.amount) - args.amount) < 0.5 && Math.abs(Date.parse(t.date) - Date.parse(args.paid_on)) <= 5 * 86400000
+    && sameName(t, item));
+}
+
 /** A payment for a month before the upcoming one: it settles that month, never the next bill. */
 function payPastMonth(state, args, item, mcpKey, now) {
   const month = args.due_date.slice(0, 7);
   const missed = unpaidMissed(state, item);
   const due = missed?.dates.find((d) => d.slice(0, 7) === month);
   if (!due && !args.older_month) return null;
-  if (!due && (state.transactions || []).some((t) => (t.recurringId === item.id && String(t.recurringDue || '').startsWith(month)) || (t.missedBill === item.id && t.missedDue?.startsWith(month)))) {
+  if (!due && paidMonths(state, item).includes(month)) {
     return fail(`Nothing logged: ${month} is already paid.`);
   }
   const before = new Set((state.transactions || []).map((t) => t.id));
@@ -355,37 +370,43 @@ export function markBillPaid(state, args, now = Date.now()) {
   const { item, debt } = bill;
   const paysDebt = debt?.id ?? billDebtIds(item)[0];
   const before = new Set((state.transactions || []).map((t) => t.id));
-  let next = apply(state, {
+  // Already in from the bank (too early to have counted by itself): that one is the payment.
+  const bank = item ? bankCopy(state, item, args) : null;
+  const fields = {
+    category: paysDebt ? 'Debt Payment' : item?.category,
+    ...(item ? { recurringId: item.id } : {}),
+    ...(paysDebt ? { debtId: paysDebt } : {}),
+    mcpKey,
+  };
+  let next = apply(state, bank ? { type: 'UPDATE_TRANSACTION', payload: { ...bank, ...fields } } : {
     type: 'ADD_TRANSACTION',
     payload: {
       type: 'expense',
       name: item ? item.name : `Debt Payment: ${debt.name}`,
       amount: cents(args.amount),
       date: args.paid_on,
-      category: paysDebt ? 'Debt Payment' : item.category,
       notes: args.confirmation ? `Confirmation ${args.confirmation}` : '',
-      ...(item ? { recurringId: item.id } : {}),
-      ...(paysDebt ? { debtId: paysDebt } : {}),
+      ...fields,
       addedBy: 'claude',
       addedAt: now,
-      mcpKey,
     },
   });
+  const isThis = (t) => (bank ? t.id === bank.id : !before.has(t.id));
   // Paid well ahead of the due date: the app only counts a payment for a bill when it's close to
   // its date, but here it's known which due date this one covers.
   if (item && next.recurringItems.find((r) => r.id === item.id)?.nextDate === args.due_date) {
     next = apply({
       ...next,
       recurringItems: next.recurringItems.map((r) => (r.id === item.id ? { ...r, nextDate: nextOccurrence(r) } : r)),
-      transactions: next.transactions.map((t) => (before.has(t.id) ? t : { ...t, recurringDue: args.due_date })),
+      transactions: next.transactions.map((t) => (isThis(t) ? { ...t, recurringDue: args.due_date } : t)),
     }, { type: 'REFRESH' });
   }
-  const added = next.transactions.filter((t) => !before.has(t.id));
+  const added = next.transactions.filter(isThis);
   const nextBill = currentBills(next, args.paid_on).find((b) => (item ? b.item?.id === item.id : b.debt?.id === debt.id));
   return {
     state: next,
     result: { paid: true, transactions: added.map(txView), next_due_date: nextBill?.due ?? null },
-    audit: added.map((t) => ({ record_id: t.id, before: null, after: t })),
+    audit: added.map((t) => ({ record_id: t.id, before: bank ?? null, after: t })),
   };
 }
 

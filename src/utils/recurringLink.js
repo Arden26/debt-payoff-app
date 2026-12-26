@@ -83,7 +83,7 @@ export function matchRecurring(t, items) {
  * and this month would never be counted. The link is removed (balance and history stay). Picking
  * it again yourself sets `paysOwnMissed`, which keeps it.
  */
-function unlinkOwnCatchUp(state) {
+export function unlinkOwnCatchUp(state) {
   let changed = false;
   const recurringItems = (state?.recurringItems || []).map((r) => {
     if (!r?.catchUpDebtId || r.paysOwnMissed || !billPays(r, r.catchUpDebtId)) return r;

@@ -72,4 +72,30 @@ describe('a bill and its own missed payments', () => {
     expect(bill(old.state).nextDate).toBe('2027-01-01');
     expect(old.state.debts[0].balance).toBe(600);
   });
+
+  it('pays January through a connected app without touching June, before anything was saved', () => {
+    const stored = base({ debtId: 'd', debtIds: ['d'], category: 'Debt Payment' });
+    const s = reducer(stored, { type: 'HYDRATE', payload: stored });
+    const res = markBillPaid(s, { bill_id: 'bill:b', due_date: '2027-01-01', amount: 100, paid_on: '2026-12-28' });
+    expect(res.result.next_due_date).toBe('2027-02-01');
+    expect(res.state.debts.find((d) => d.id === 'd').balance).toBe(700);
+  });
+
+  it('uses the bank’s early charge instead of logging the payment twice', () => {
+    const s = base();
+    s.transactions.push({ id: 'bk', type: 'expense', name: 'Academy', amount: 100, date: '2026-12-20', category: 'Education', source: 'bank' });
+    const res = markBillPaid(s, { bill_id: 'bill:b', due_date: '2027-01-01', amount: 100, paid_on: '2026-12-21' });
+    expect(res.state.transactions).toHaveLength(2);
+    expect(res.state.transactions.find((t) => t.id === 'bk')).toMatchObject({ recurringId: 'b', recurringDue: '2027-01-01' });
+    expect(res.result.next_due_date).toBe('2027-02-01');
+  });
+
+  it('says which months are paid, so unknown ones aren’t taken as paid', () => {
+    let s = base();
+    s = reducer(s, { type: 'MAKE_DEBT_PAYMENT', debtId: 'd', debtName: 'x', amount: 100, date: '2026-12-26' });
+    const listed = listBills(s, { days: 31, today: '2026-12-28' }).bills.find((b) => b.bill_id === 'bill:b');
+    expect(listed.paid_months).toEqual(['2026-05', '2026-06']);
+    const again = markBillPaid(s, { bill_id: 'bill:b', due_date: '2026-06-01', older_month: true, amount: 100, paid_on: '2026-12-28' });
+    expect(again.error).toBeTruthy();
+  });
 });
