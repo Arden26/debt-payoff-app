@@ -25,6 +25,15 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.34.1',
+    date: '2026-12-26',
+    title: 'Bills counted right',
+    items: [
+      { icon: 'shield', title: 'Missed months stay put', text: 'Paying a bill through a connected app no longer takes it off your missed months.' },
+      { icon: 'bank', title: 'No double payments', text: 'An early bank charge is counted once when a connected app marks that bill paid.' },
+    ],
+  },
+  {
     version: '1.34.0',
     date: '2026-12-26',
     title: 'Know what you missed',

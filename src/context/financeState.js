@@ -16,7 +16,7 @@ import { billDebtIds, debtLinkFields, billPays } from '../utils/billDebts.js';
 import { newFriendDebt, editFriendDebt, addFriendPayment } from '../utils/friendDebts.js';
 import { rollPaydays } from '../utils/comingIn.js';
 import { applyPayment, reversePayment, linkExistingPayments, unlinkDebt, matchDebt, isDebtPayment } from '../utils/debtLink.js';
-import { linkRecurringToDebts, linkRecurringPayments, undoRecurringPayment, setBillDebt, linkToBill, splitForBill, syncBillAmounts, resolveRecurringCheck } from '../utils/recurringLink.js';
+import { linkRecurringToDebts, linkRecurringPayments, undoRecurringPayment, setBillDebt, linkToBill, splitForBill, syncBillAmounts, resolveRecurringCheck, unlinkOwnCatchUp } from '../utils/recurringLink.js';
 
 // ─── Initial State ────────────────────────────────────────────────────────────
 
@@ -591,12 +591,14 @@ export function reducer(state, action) {
       const saved = data.budgetCategories.length ? data.budgetCategories : INITIAL_STATE.budgetCategories;
       const names = new Set(saved.map((c) => c.name));
       const budgetCategories = [...saved, ...INITIAL_STATE.budgetCategories.filter((c) => !names.has(c.name))];
-      return linkExistingPayments({
+      // A bill never keeps paying its own missed payments, also before the first change is saved
+      // (connected apps read and log against this).
+      return unlinkOwnCatchUp(linkExistingPayments({
         ...INITIAL_STATE,
         ...data,
         settings: { ...INITIAL_STATE.settings, ...data.settings },
         budgetCategories,
-      });
+      }));
     }
 
     // Another device's changes merged with this one's (see utils/syncMerge.js). Stamped as a new
