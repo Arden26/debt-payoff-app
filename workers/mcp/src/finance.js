@@ -16,6 +16,7 @@ import { billDebtIds } from '../../../src/utils/billDebts.js';
 import { debtSchedule } from '../../../src/utils/debtSchedule.js';
 import { unpaidMissed, paidMonths } from '../../../src/utils/missedBills.js';
 import { sameName } from '../../../src/utils/recurringLink.js';
+import { moneyTotal } from '../../../src/utils/freedom.js';
 import { payLinkFor } from '../../../src/utils/payLink.js';
 import { apply } from './store.js';
 
@@ -205,6 +206,18 @@ export function listTransactions(state, args) {
   };
 }
 
+/** What the user has today, each dollar once: the same total the Savings page shows. */
+function moneyNow(state) {
+  const m = moneyTotal(state, { today: todayISO() });
+  if (!m.ready) return null;
+  return {
+    total: m.total,
+    bank_and_cash: cents(m.total - m.pocketsApart - m.savings.amount),
+    savings: m.savings.amount,
+    pockets: m.pockets.map((p) => ({ name: p.name, amount: p.balance, for_bill: p.bill?.name ?? null, kept_in: p.inBank ? 'bank' : 'cash' })),
+  };
+}
+
 export function summary(state, { start_date, end_date }) {
   if (start_date > end_date) return fail('start_date must be on or before end_date');
   const totals = { income: 0, expense: 0 };
@@ -228,6 +241,7 @@ export function summary(state, { start_date, end_date }) {
     totals: { income: cents(totals.income), expense: cents(totals.expense) },
     net_cash_flow: cents(totals.income - totals.expense),
     by_category: { income: list(groups.income), expense: list(groups.expense) },
+    money_now: moneyNow(state),
   };
 }
 

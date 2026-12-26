@@ -114,6 +114,7 @@ export function buildAssistantFacts(state, { today = new Date(), page } = {}) {
     } : null,
     payday: freedom?.payday ? { date: freedom.payday.date, inDays: freedom.payday.days, amount: r0(freedom.payday.amount) } : null,
     onHand: freedom?.onHand ? r2(freedom.onHand.amount) : null,
+    money: moneyFacts(freedom?.money),
     forecastWarning: freedom?.forecast?.ready && freedom.forecast.warning ? {
       date: freedom.forecast.warning.date,
       shortBy: r2(freedom.forecast.warning.short),
@@ -218,6 +219,19 @@ export function buildAssistantFacts(state, { today = new Date(), page } = {}) {
 }
 
 // ── History: what happened before today ─────────────────────────────────────────
+
+/** Everything they have, each dollar once (utils/freedom.js → moneyTotal). */
+export function moneyFacts(m) {
+  if (!m?.ready) return null;
+  return {
+    total: r2(m.total),
+    ...(m.typed != null ? { cashAndChecking: r2(m.typed) } : {}),
+    ...(m.bank != null ? { bank: r2(m.bank) } : {}),
+    ...(m.cash != null ? { cash: r2(m.cash) } : {}),
+    savings: r2(m.savings.amount),
+    pockets: m.pockets.slice(0, 12).map((p) => ({ name: clean(p.name, 40), amount: r2(p.balance), forBill: p.bill ? clean(p.bill.name, 40) : null, keptIn: p.inBank ? 'bank' : 'cash' })),
+  };
+}
 
 export const HISTORY_RECENT_DAYS = 60;
 export const HISTORY_RECENT_MAX = 120;

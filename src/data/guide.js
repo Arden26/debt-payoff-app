@@ -49,6 +49,7 @@ export const GUIDE = [
       'A bill you’re behind on shows which months you missed. Pay back settles the oldest first.',
       'Give a bill its payment website to pay early or retry a failed charge in one tap.',
       'Planned expenses are future costs you can save for bit by bit.',
+      'Savings adds up all you have: bank, cash, pockets and goals. A pocket can pay a bill, like rent.',
       'Money coming in keeps your paydays and money you’re expecting.',
     ],
   },

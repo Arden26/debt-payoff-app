@@ -76,7 +76,8 @@ function Group({ w, go }) {
   // "$50 set aside" beside a payment you've been saving for.
   const kept = (d) => {
     const a = asides[d.recurringId || d.debtId];
-    return a && a.due === (d.dueDate ?? d.date) ? money(Math.min(a.saved, d.amount)) : null;
+    const saved = (a && a.due === (d.dueDate ?? d.date) ? a.saved : 0) + (d.fromPocket || 0);
+    return saved > 0 ? money(Math.min(saved, d.amount)) : null;
   };
   // The bills folded into one "2 bills" row that have a payment website get a line each.
   const linkedBills = w.due.filter((d) => !d.isDebt && payLinkFor(state, d));
