@@ -4,6 +4,9 @@ import { test, expect, openApp, STYLES } from './fixtures.js';
 
 for (const style of STYLES) {
   test(`${style}: the debt charts draw and the PDF report downloads`, async ({ page, errors }) => {
+    // Safari's engine on a Mac has a share sheet, which an iPhone would get instead of a download
+    // (e2e/native.spec.js covers that). Turn it off so the file itself can be checked.
+    await page.addInitScript(() => Object.defineProperty(navigator, 'canShare', { value: () => false, configurable: true }));
     await openApp(page, { style, route: 'debt' });
     await expect(page.locator('[data-jump="Chart"] canvas')).toBeVisible();
     const [download] = await Promise.all([
