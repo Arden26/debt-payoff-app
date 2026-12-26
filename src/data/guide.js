@@ -91,6 +91,7 @@ export const GUIDE = [
       'Keep your recovery code safe: it gets you back in if you forget your password.',
       'Add FinanceOS to your home screen to get reminders on your phone.',
       'Settings has your look, reminders, bank connections and backups.',
+      'If a screen breaks or looks cut off, the app reports it to be fixed, without anything written on it.',
     ],
   },
 ];

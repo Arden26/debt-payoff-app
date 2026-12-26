@@ -1,6 +1,6 @@
 /**
  * Every page, in every style, with every data set: no crash, no console error, no error card,
- * nothing wider than the screen. This is the check that would have caught PR #51's blank screen
+ * nothing wider than the screen, cut off or overlapping. This is the check that would have caught PR #51's blank screen
  * (it only happened when "what you have now" was set).
  */
 import { test, expect, openApp, SCENARIOS, STYLES, ROUTES } from './fixtures.js';
@@ -16,6 +16,9 @@ async function visitAll(page, errors, { width } = {}) {
     if (overflow > 1) problems.push(`${name}: ${overflow}px wider than the screen${width ? ` at ${width}px` : ''}`);
     const main = await page.evaluate(() => document.body.innerText.trim().length);
     if (main < 40) problems.push(`${name}: page is blank`);
+    // The app's own screen checks (lib/screenCheck.js): the same ones that run for real people.
+    const faults = await page.evaluate(() => window.__fosScan());
+    problems.push(...faults.map((f) => `${name}: ${f.check} by ${f.over}px on ${f.target}`));
   }
   expect(problems, problems.join('\n')).toEqual([]);
   expect(errors, errors.join('\n')).toEqual([]);

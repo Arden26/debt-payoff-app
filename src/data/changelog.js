@@ -25,6 +25,15 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.36.0',
+    date: '2026-12-26',
+    title: 'Fixes itself sooner',
+    items: [
+      { icon: 'search', title: 'Spots broken screens', text: 'The app now notices cut-off or off-screen bits and reports them, so they get fixed faster.' },
+      { icon: 'shield', title: 'Your words stay yours', text: 'Those reports never include anything written on your screen, only which part broke.' },
+    ],
+  },
+  {
     version: '1.35.0',
     date: '2026-12-26',
     title: 'All your money counts',
