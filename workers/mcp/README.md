@@ -27,7 +27,9 @@ keyboard's Go key presses a form's first button, which used to be Deny), and a f
 FinanceOS never pays anything. The agent opens the pay link in its own browser, signed in
 with the login the person saved in the agent app (never in FinanceOS) or the app's own sign-in form.
 The server instructions tell it to stop if the bill is already paid or on autopay, to ask before the
-final pay button, and to call `mark_bill_paid` only once the page confirms.
+final pay button, and to call `mark_bill_paid` only once the page confirms, and then always. "Pay for me" opens
+Claude Duet's one thread by default, because a Claude chat can't delete itself; Settings can switch
+it to a new Claude chat with the message typed in.
 
 **Server URL**:
 

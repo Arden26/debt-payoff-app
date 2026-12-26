@@ -283,7 +283,11 @@ export function listBills(state, { days, query, today = todayISO() }) {
   const bills = currentBills(state, today)
     .map((b) => billView(state, b, today))
     .filter((b) => (want?.length ? want.every((w) => b.name.toLowerCase().includes(w)) : b.due_date <= until));
-  return { today, bills };
+  return {
+    today,
+    bills,
+    ...(bills.length ? { after_paying: 'As soon as the payment page confirms a payment, call mark_bill_paid with that bill_id and due_date. Do not wait to be asked.' } : {}),
+  };
 }
 
 /**

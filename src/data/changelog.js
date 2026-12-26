@@ -25,6 +25,15 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.33.0',
+    date: '2026-12-26',
+    title: 'One chat for all your bills',
+    items: [
+      { icon: 'sparkles', title: 'No more chat pile-up', text: 'Pay for me now uses one Claude Duet chat. Want new chats instead? Switch it in Settings.' },
+      { icon: 'zap', title: 'Marked paid for you', text: 'Claude is now told to mark every bill paid here as soon as the payment goes through.' },
+    ],
+  },
+  {
     version: '1.32.1',
     date: '2026-12-26',
     title: 'Opens on a weak signal',

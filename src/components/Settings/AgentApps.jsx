@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bot, Link2 } from 'lucide-react';
+import { useFinance } from '../../context/FinanceContext.jsx';
+import { Switch } from './Switch.jsx';
 import { notify } from '../../lib/notify.js';
 import { track } from '../../lib/usage.js';
 import { confirmSheet } from '../../lib/confirm.js';
-import { agentsApi, ROUTINE_MESSAGE, SHOW_AGENTS } from '../../lib/agents.js';
+import { agentsApi, copyForDuet, DUET_URL, paysInDuet, ROUTINE_MESSAGE, SHOW_AGENTS } from '../../lib/agents.js';
 
 const CONNECTOR = 'https://financeos-mcp.spotterlink.app';
 const MCP_URL = `${CONNECTOR}/mcp`;
@@ -22,6 +24,7 @@ const day = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'short', d
  * one-time ticket, so the Allow page already knows who you are.
  */
 export function AgentApps() {
+  const { state, dispatch } = useFinance();
   const [apps, setApps] = useState(null); // null until the server says this account may connect
   const [ticket, setTicket] = useState('');
   const [started, setStarted] = useState(''); // the app whose Connect was tapped
@@ -71,11 +74,6 @@ export function AgentApps() {
     setStarted(to);
     if (to === 'muse') copy(MUSE_MESSAGE).then((ok) => { if (ok) notify({ title: 'Message copied', text: 'Paste it in Muse and send.' }); });
     setTimeout(newTicket, 1500); // that ticket is used now
-  };
-  const startRoutine = () => {
-    copy(ROUTINE_MESSAGE).then((ok) => {
-      if (ok) notify({ title: 'Message copied', text: 'Paste it in Claude Duet and send.' });
-    });
   };
   const copyLink = async () => {
     const ok = await copy(MCP_URL);
@@ -138,13 +136,27 @@ export function AgentApps() {
 
         {has('claude') && (
           <div className="border-t border-border pt-4 space-y-3">
+            <div className="flex items-start gap-4">
+              <div className="flex-1 min-w-0 space-y-1">
+                <div className="text-sm font-semibold text-foreground">Keep bill payments in one chat</div>
+                <p className="text-xs text-muted-foreground">
+                  Pay for me opens Claude Duet, so your chat list stays short. We copy the message; paste it and send.
+                  Off starts a new Claude chat with the message typed in.
+                </p>
+              </div>
+              <Switch
+                checked={paysInDuet(state.settings)}
+                label="Keep bill payments in one chat"
+                onChange={(v) => dispatch({ type: 'UPDATE_SETTINGS', payload: { payInDuet: v } })}
+              />
+            </div>
             <div className="space-y-1">
               <div className="text-sm font-semibold text-foreground">Pay bills as they come due</div>
               <p className="text-xs text-muted-foreground">
                 Claude Duet gets each payment ready and asks you first. We copy the message; paste it there once.
               </p>
             </div>
-            <a href="https://claude.ai/duet" target="_blank" rel="noopener noreferrer" onClick={startRoutine} className="btn-secondary w-full flex items-center justify-center">Set it up in Claude Duet</a>
+            <a href={DUET_URL} target="_blank" rel="noopener noreferrer" onClick={() => copyForDuet(ROUTINE_MESSAGE)} className="btn-secondary w-full flex items-center justify-center">Set it up in Claude Duet</a>
             <p className="text-xs text-muted-foreground">
               Tired of typing passwords? The next time Claude shows its sign-in form, tick “Save for next time”.
             </p>

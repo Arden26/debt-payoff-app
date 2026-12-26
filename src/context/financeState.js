@@ -45,6 +45,7 @@ export const INITIAL_STATE = {
     reminderHour: 9,      // reminders that arrive when the app is closed start at this hour of your day (utils/pushReminders.js)
     aiEnabled: false,     // AI features are opt-in (summaries go to the owner's AI server or Cloudflare Workers AI)
     aiReadAhead: false,   // "Faster answers": the summary goes to the owner's AI server when the chat opens, before a question
+    payInDuet: true,      // "Pay for me" uses Claude Duet's one thread; false starts a new Claude chat each time (lib/agents.js)
     incomeMode: 'mixed',  // main income: 'cash' | 'bank' | 'mixed' (see utils/incomeSource.js)
   },
 };
