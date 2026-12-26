@@ -84,6 +84,9 @@ describe('one-tap connecting', () => {
   });
   it('skips the password only for known hosts', () => {
     for (const h of ['claude.ai', 'www.muse.ai']) expect(isKnownHost(h)).toBe(true);
+    // Arden's own attendance app: these exact addresses only.
+    for (const h of ['tw-attendance.spotterlink.app', 'my-attendance-log.pages.dev']) expect(isKnownHost(h)).toBe(true);
+    for (const h of ['spotterlink.app', 'x.tw-attendance.spotterlink.app', 'preview.my-attendance-log.pages.dev', 'pages.dev']) expect(isKnownHost(h)).toBe(false);
     for (const h of ['evilclaude.ai', 'claude.ai.evil.com', '', undefined]) expect(isKnownHost(h)).toBe(false);
   });
 });
