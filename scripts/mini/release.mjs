@@ -178,7 +178,7 @@ async function release(sha, state) {
   log(`Releasing ${label}`);
   await installIfNeeded(state);
 
-  const verify = await run('npm', ['run', 'verify'], { timeout: VERIFY_TIMEOUT });
+  const verify = await run('npm', ['run', 'verify'], { env: { MINI_RELEASE: '1' }, timeout: VERIFY_TIMEOUT });
   if (verify.code !== 0) {
     writeState({ failed: sha, lastFailure: { sha, at: new Date().toISOString(), output: tail(verify.out, 40) } });
     await notify('blocked', `FinanceOS ${pkg.version} (${short}) failed its checks, so it was not released. The live app is unchanged. Details in ~/financeos-release/release.log.`);
