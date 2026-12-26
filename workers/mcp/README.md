@@ -21,6 +21,9 @@ iPhone, another one on a Mac). Then `/authorize` sends it through the app's `/ap
 signed in there means straight back to one Allow; otherwise it signs in on the app's own address,
 where the phone offers the saved password. Unknown apps get the password form here.
 
+The attendance app (`OWN_HOSTS` in `src/apps.js`) connects from its own School payments card and
+counts as known, so it gets the same one Allow.
+
 The Allow and sign-in pages are `server/connectPage.js`. Allow is the only button in its form (the
 keyboard's Go key presses a form's first button, which used to be Deny), and a form sends once.
 

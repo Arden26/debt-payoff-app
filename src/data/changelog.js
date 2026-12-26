@@ -25,6 +25,14 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.33.2',
+    date: '2026-12-26',
+    title: 'One tap for school',
+    items: [
+      { icon: 'zap', title: 'Attendance app, one tap', text: 'Signed in here? Connecting your attendance app now takes a single Allow, no password.' },
+    ],
+  },
+  {
     version: '1.33.1',
     date: '2026-12-26',
     title: 'Lighter behind the scenes',

@@ -264,6 +264,16 @@ describe('OAuth', () => {
     const stranger = await open('https://evil.example/cb');
     expect(stranger.html).not.toContain('Signed in as');
     expect((await stranger.allow()).status).toBe(401);
+    // The attendance app gets the same one Allow, and without a sign-in here it asks for one first.
+    const attendance = await open('https://tw-attendance.spotterlink.app/financeos');
+    expect(attendance.html).toContain('arden@example.com');
+    const noOne = new URLSearchParams({
+      response_type: 'code', client_id: await register(main, 'https://tw-attendance.spotterlink.app/financeos'), redirect_uri: 'https://tw-attendance.spotterlink.app/financeos', state: 's',
+      code_challenge: b64url(createHash('sha256').update('v'.repeat(43)).digest()), code_challenge_method: 'S256', resource: RESOURCE,
+    });
+    const toSignIn = await fetch(`${main.base}/authorize?${noOne}`, { redirect: 'manual' });
+    expect(toSignIn.status).toBe(302);
+    expect(toSignIn.headers.get('Location')).toMatch(/^https:\/\/debt-payoff-app\.pages\.dev\/api\/auth\/connect/);
     const claude = await open(REDIRECT);
     expect(claude.html).toContain('arden@example.com');
     const done = await claude.allow();
