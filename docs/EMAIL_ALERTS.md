@@ -6,7 +6,7 @@ transactions, and the bank sync, Apple Pay taps and hand entries never count the
 
 - `server/mail/`: `imap.js` (read-only IMAP), `mime.js`, `alerts.js` (sender list and patterns),
   `read.js`, `store.js` (D1 `mail_links`, `mail_items`), `api.js` (behind `/api/mail`).
-- Checked when the app opens, comes back to the front, and every minute while open. Nothing
+- Checked when the app opens, comes back to the front, and every 5 minutes while open. Nothing
   runs while the app is closed.
 - Apple Mail (iCloud), Gmail, Yahoo, AOL and Fastmail connect with an app password.
   Outlook/Hotmail would need a Microsoft app registration (not built).

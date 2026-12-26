@@ -1,21 +1,9 @@
-# Opt-in cloud run of the unit tests and Playwright end-to-end suite.
-#
-# Normally these run locally with `npm run verify` before pushing. This workflow only runs on a
-# pull request to main that carries the "run-e2e" label: adding the label starts a run, and new
-# pushes to a labelled PR run it again. Without the label the job is skipped and costs nothing.
-name: E2E (label run-e2e)
+# The unit tests and Playwright end-to-end suite in the cloud, by hand only (Actions tab > Run
+# workflow). Normally they run locally with `npm run verify` before pushing.
+name: E2E (manual)
 
 on:
-  pull_request:
-    branches: [main]
-    types: [labeled, synchronize, reopened]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - 'assets/**'
-      - 'screenshots/**'
-      - 'LICENSE'
-      - '.vscode/**'
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -23,9 +11,6 @@ concurrency:
 
 jobs:
   e2e:
-    if: >-
-      contains(github.event.pull_request.labels.*.name, 'run-e2e') &&
-      (github.event.action != 'labeled' || github.event.label.name == 'run-e2e')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

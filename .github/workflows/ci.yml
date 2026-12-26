@@ -1,16 +1,13 @@
-# Cloud CI: lint, typecheck and build, then deploy that build to Cloudflare Pages.
-#
-# Heavy checks (unit tests and the Playwright end-to-end suite) run on the dev machine with
-# `npm run verify` before every push (see CONTRIBUTING.md). Add the "run-e2e" label to a PR to
-# run them in the cloud too (e2e.yml). They don't run here.
+# Deploy only: build and put the app on Cloudflare Pages. No checks run here. Lint, typecheck,
+# unit and end-to-end tests run with `npm run verify` before every push (CONTRIBUTING.md), and
+# again on the Mac mini before it releases. Nothing starts on pull requests.
 #
 # Why the build happens here: the Cloudflare Pages project "debt-payoff-app" is a Direct Upload
-# project (not connected to Git), so Cloudflare never builds it. This job is the only build.
+# project (not connected to Git), so Cloudflare never builds it.
 #
 # Mac mini releases (docs/MINI_RELEASES.md): once the repository variable MINI_RELEASES is "on",
-# the always-on job on the Mac mini tests, deploys and checks every commit on main, so pushes to
-# main skip every job here (0 minutes). Pull requests still get lint, typecheck, build and a
-# preview. A manual run (workflow_dispatch) still deploys from here, as a fallback.
+# the mini deploys every commit on main and pushes skip every job here. A manual run
+# (workflow_dispatch) still deploys from here, as a fallback.
 name: CI and deploy
 
 on:
@@ -24,17 +21,8 @@ on:
       - 'screenshots/**'
       - 'LICENSE'
       - '.vscode/**'
-  pull_request:
-    branches: [main]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - 'assets/**'
-      - 'screenshots/**'
-      - 'LICENSE'
-      - '.vscode/**'
 
-# A newer push to the same branch or PR cancels the run still going for the older one.
+# A newer push to the same branch cancels the run still going for the older one.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -64,21 +52,14 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Lint
-        run: npm run lint
-
-      - name: Typecheck
-        run: npm run typecheck
-
       - name: Build
         run: npm run build
 
-      # PR checkouts are a detached HEAD, so without an explicit branch wrangler files every
-      # PR under "HEAD" and they all overwrite head.debt-payoff-app.pages.dev.
+      # A manual run on another branch gets its own preview URL.
       - name: Resolve branch
         id: branch
         env:
-          RAW_BRANCH: ${{ github.head_ref || github.ref_name }}
+          RAW_BRANCH: ${{ github.ref_name }}
         run: echo "name=$(printf '%s' "$RAW_BRANCH" | tr -c 'A-Za-z0-9._-' '-')" >> "$GITHUB_OUTPUT"
 
       - name: Deploy to Cloudflare Pages

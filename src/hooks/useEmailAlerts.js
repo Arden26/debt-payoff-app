@@ -5,7 +5,8 @@ import { fmt } from '../utils/formatters.js';
 import { notify } from '../lib/notify.js';
 import { track } from '../lib/usage.js';
 
-const EVERY_MS = 60 * 1000;
+const EVERY_MS = 60 * 1000; // at most this often when the app comes back to the front
+const OPEN_MS = 5 * 60 * 1000; // while it stays on screen (each check is a request against the free plan)
 
 /** The app's side of /api/mail. Returns the JSON (with `error` when refused), or null offline. */
 export async function mailApi(body) {
@@ -21,7 +22,7 @@ export async function mailApi(body) {
 
 /**
  * While an inbox is connected (settings.emailAlerts.on), look for new bank alerts when the app
- * opens, when it comes back to the front and every minute it stays there.
+ * opens, when it comes back to the front and every 5 minutes it stays there.
  */
 export function useEmailAlerts() {
   const { state, dispatch, synced } = useFinance();
@@ -62,7 +63,7 @@ export function useEmailAlerts() {
       if (document.visibilityState === 'visible' && Date.now() - last.current > EVERY_MS) pull();
     };
     document.addEventListener('visibilitychange', check);
-    const timer = setInterval(check, EVERY_MS + 1000);
+    const timer = setInterval(check, OPEN_MS);
     return () => { document.removeEventListener('visibilitychange', check); clearInterval(timer); };
   }, [synced, on, pull]);
 }

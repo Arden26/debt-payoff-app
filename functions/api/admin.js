@@ -23,6 +23,7 @@ import { OWNER_LINK_HOURS, createResetToken, resetUrl, emailConfigured } from '.
 import { createInviteLink, listInviteLinks, revokeInviteLink, inviteUrl } from '../../server/inviteLinks.js';
 import { approveRequest, declineRequest, getSignupMode, listRequests, setSignupMode } from '../../server/signupAccess.js';
 import { supabaseKeyKind } from '../../server/dataSafety.js';
+import { supabaseUse } from '../../server/supabaseUse.js';
 import { serverStatus, serverReady, testServer, switchServerOff } from '../../server/aiRoute.js';
 import { isOwner, adminOverview, setFeedbackStatus, deleteFeedback, grantAi, revokeAi, recordAuthEvent } from '../../server/usage.js';
 
@@ -36,7 +37,7 @@ export async function onRequest({ request, env, data }) {
   const db = env.USAGE_DB;
 
   if (request.method === 'GET') {
-    const safety = { dbKey: supabaseKeyKind(env.SUPABASE_KEY), resetEmail: emailConfigured(env) };
+    const safety = { dbKey: supabaseKeyKind(env.SUPABASE_KEY), resetEmail: emailConfigured(env), use: await supabaseUse(db) };
     return json({ ...(await adminOverview(db)), inviteLinks: await listInviteLinks(db), signupMode: await getSignupMode(db), requests: await listRequests(db), safety, aiServer: await serverStatus(env, db) });
   }
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);

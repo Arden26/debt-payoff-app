@@ -12,6 +12,7 @@
 import { INITIAL_STATE, reducer } from '../src/context/financeState.js';
 import { remindersToPush } from '../src/utils/pushReminders.js';
 import { sendPush, validSubscription, vapidFrom } from './webpush.js';
+import { countTraffic, supabaseUse } from './supabaseUse.js';
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS push_subscriptions (
@@ -142,16 +143,65 @@ export async function notifyOwner(env, message, { fetchImpl = fetch } = {}) {
   return deliver(db, results, message, vapid, fetchImpl);
 }
 
-/** The account's synced data, as the app sees it after loading. null when there's none. */
-async function loadState(env, sessionId, fetchImpl) {
-  const res = await fetchImpl(
-    `${env.SUPABASE_URL}/rest/v1/sessions?session_id=eq.${encodeURIComponent(sessionId)}&select=data`,
-    { headers: { apikey: env.SUPABASE_KEY, Authorization: `Bearer ${env.SUPABASE_KEY}` } },
-  );
+const CACHE_SCHEMA = 'CREATE TABLE IF NOT EXISTS push_cache (session_id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, data TEXT NOT NULL)';
+const CACHE_MAX_CHARS = 1_800_000; // a D1 row holds 2 MB
+
+const supabaseGet = async (env, query, fetchImpl) => {
+  const res = await fetchImpl(`${env.SUPABASE_URL}/rest/v1/sessions?${query}`, {
+    headers: { apikey: env.SUPABASE_KEY, Authorization: `Bearer ${env.SUPABASE_KEY}` },
+  });
   if (!res.ok) throw new Error(`supabase ${res.status}`);
-  const rows = await res.json();
-  const data = Array.isArray(rows) && rows[0]?.data;
-  return data ? reducer(INITIAL_STATE, { type: 'HYDRATE', payload: data }) : null;
+  const text = await res.text();
+  await countTraffic(env.USAGE_DB, text.length);
+  return JSON.parse(text);
+};
+
+/**
+ * The account's synced data, as the app sees it after loading. null when there's none.
+ * Supabase only sends it when it changed since the copy kept in `push_cache`, so a run that finds
+ * nothing new downloads almost nothing. With `stop` (traffic nearly used up) the copy is used as is.
+ */
+export async function loadState(env, sessionId, fetchImpl, { stop = false } = {}) {
+  const db = env.USAGE_DB;
+  await db.prepare(CACHE_SCHEMA).run();
+  const cached = await db.prepare('SELECT updated_at, data FROM push_cache WHERE session_id = ?1').bind(sessionId).first();
+  let text = cached?.data;
+  if (!(stop && cached)) {
+    const newer = cached ? `&updated_at=neq.${cached.updated_at}` : '';
+    const [row] = await supabaseGet(env, `session_id=eq.${encodeURIComponent(sessionId)}&select=data,updated_at${newer}`, fetchImpl);
+    if (row?.data) {
+      text = JSON.stringify(row.data);
+      if (Number.isInteger(row.updated_at) && text.length <= CACHE_MAX_CHARS) {
+        await db.prepare('INSERT OR REPLACE INTO push_cache (session_id, updated_at, data) VALUES (?1, ?2, ?3)')
+          .bind(sessionId, row.updated_at, text).run();
+      }
+    }
+  }
+  return text ? reducer(INITIAL_STATE, { type: 'HYDRATE', payload: JSON.parse(text) }) : null;
+}
+
+/**
+ * Once a day (the 12:00 UTC run): a small real query, so the free Supabase project is never paused
+ * even with no reminder devices, and a note to the owner once a month if a limit is getting close.
+ */
+async function dailyCare(env, now, fetchImpl) {
+  if (now.getUTCHours() !== 12 || now.getUTCMinutes() >= 30) return;
+  const db = env.USAGE_DB;
+  try {
+    if (env.SUPABASE_URL && env.SUPABASE_KEY) await supabaseGet(env, 'select=session_id&limit=1', fetchImpl);
+    if ((await supabaseUse(db, now)).level === 'ok') return;
+    const key = `supabase-${now.toISOString().slice(0, 7)}`;
+    if (await db.prepare("SELECT key FROM push_sent WHERE user_id = 'owner' AND key = ?1").bind(key).first()) return;
+    const delivered = await notifyOwner(env, {
+      title: 'Supabase free plan is filling up',
+      body: 'Over 70% of a limit is used. Open Admin to see which.',
+      tag: key,
+      url: '/#/admin',
+    }, { fetchImpl });
+    if (delivered) await db.prepare("INSERT OR IGNORE INTO push_sent (user_id, key, sent_at) VALUES ('owner', ?1, ?2)").bind(key, now.getTime()).run();
+  } catch (err) {
+    console.error('reminders: daily care failed', String(err?.message || err).slice(0, 120));
+  }
 }
 
 /**
@@ -163,8 +213,11 @@ export async function runReminders(env, { now = new Date(), fetchImpl = fetch, l
   if (!vapid) return { error: 'not_configured' };
   const db = env.USAGE_DB;
   await ensurePushSchema(db);
-  const loadFor = load || ((sessionId) => loadState(env, sessionId, fetchImpl));
   if (!load && (!env.SUPABASE_URL || !env.SUPABASE_KEY)) return { error: 'not_configured' };
+
+  await dailyCare(env, now, fetchImpl);
+  const stop = !load && (await supabaseUse(db, now)).level === 'stop';
+  const loadFor = load || ((sessionId) => loadState(env, sessionId, fetchImpl, { stop }));
 
   await db.prepare('DELETE FROM push_sent WHERE sent_at < ?1').bind(now.getTime() - KEEP_SENT_MS).run();
   const { results = [] } = await db.prepare(

@@ -65,3 +65,10 @@ financeos-reminders → Logs (`reminders run 200 {"accounts":1,...}`).
   VAPID signature verifies), `pushReminders.test.js` (timing, once-only, paydays, grouping, the run
   on SQLite, API and secret).
 - Real device: Settings → Reminders → **Send a test**.
+
+## Free-plan safeguards
+
+- A run only downloads an account's data from Supabase when it changed (copy kept in D1 `push_cache`).
+- The 12:00 UTC run makes one small Supabase query, so the free project is never paused.
+- `server/supabaseUse.js` counts traffic: the owner is told at 70%, and at 90% reminders use their
+  copy instead of fetching. Loading and saving are never stopped.

@@ -56,6 +56,7 @@ export async function deleteAccount(env, account, { fetchImpl = fetch } = {}) {
     await del(db, 'DELETE FROM simplefin_links WHERE scope = ?1', await simplefinScope(sessionId));
     await del(db, 'DELETE FROM teller_enrollments WHERE scope = ?1', await tellerScope(sessionId));
     await del(db, 'DELETE FROM data_backups WHERE session_id = ?1', sessionId);
+    await del(db, 'DELETE FROM push_cache WHERE session_id = ?1', sessionId); // reminders' copy (server/push.js)
   }
   await del(db, 'DELETE FROM feature_usage WHERE user_id = ?1', userId);
   await del(db, 'DELETE FROM auth_events WHERE user_id = ?1', userId);
