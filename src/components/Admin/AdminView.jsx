@@ -9,6 +9,7 @@ import { haptic } from '../../lib/native.js';
 import { cn } from '../../lib/utils.js';
 import { confirmSheet } from '../../lib/confirm.js';
 import { Switch } from '../Settings/Switch.jsx';
+import { BugLog } from './BugLog.jsx';
 
 /**
  * The owner's admin panel (#/admin): who has an account, sign-ins and sign-ups, which parts of
@@ -20,6 +21,7 @@ const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'people', label: 'People' },
   { id: 'feedback', label: 'Feedback' },
+  { id: 'bugs', label: 'Bugs' },
 ];
 
 const DAY = 86400000;
@@ -44,7 +46,8 @@ const dayAgo = (iso, now = Date.now()) => {
 const joined = (ms) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
 export function AdminView({ onBack }) {
-  const [tab, setTab] = useState('overview');
+  // #/admin/bugs opens straight on the bug log.
+  const [tab, setTab] = useState(() => (window.location.hash.endsWith('/bugs') ? 'bugs' : 'overview'));
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -78,6 +81,7 @@ export function AdminView({ onBack }) {
 
   const newCount = data?.totals.newFeedback ?? 0;
   const asking = data?.requests?.length ?? 0;
+  const bugCount = data?.bugLog?.bugs.filter((b) => b.status === 'new' || b.status === 'fixing').length ?? 0;
 
   return (
     <div className="admin-view space-y-6">
@@ -96,7 +100,7 @@ export function AdminView({ onBack }) {
         />
       </div>
 
-      <div role="tablist" aria-label="Admin sections" className="seg grid grid-cols-3 rounded-full border border-border bg-card/60 p-1 gap-1 max-w-md">
+      <div role="tablist" aria-label="Admin sections" className="seg grid grid-cols-4 rounded-full border border-border bg-card/60 p-1 gap-1 max-w-md">
         {TABS.map(({ id, label }) => (
           <button
             key={id}
@@ -112,6 +116,10 @@ export function AdminView({ onBack }) {
             {id === 'people' && asking > 0 && (
               <span className={cn('min-w-[18px] h-[18px] px-1 rounded-full text-[11px] font-bold leading-[18px] text-center',
                 tab === id ? 'bg-primary-foreground text-primary' : 'bg-attention text-white')}>{asking}</span>
+            )}
+            {id === 'bugs' && bugCount > 0 && (
+              <span className={cn('min-w-[18px] h-[18px] px-1 rounded-full text-[11px] font-bold leading-[18px] text-center',
+                tab === id ? 'bg-primary-foreground text-primary' : 'bg-attention text-white')}>{bugCount}</span>
             )}
             {id === 'feedback' && newCount > 0 && (
               <span className={cn('min-w-[18px] h-[18px] px-1 rounded-full text-[11px] font-bold leading-[18px] text-center',
@@ -129,6 +137,7 @@ export function AdminView({ onBack }) {
       {data && tab === 'overview' && <Overview data={data} onGo={setTab} />}
       {data && tab === 'people' && <People data={data} post={post} />}
       {data && tab === 'feedback' && <FeedbackInbox items={data.feedback} post={post} />}
+      {data?.bugLog && tab === 'bugs' && <BugLog log={data.bugLog} post={post} />}
     </div>
   );
 }

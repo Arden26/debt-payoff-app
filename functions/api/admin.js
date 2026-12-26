@@ -28,6 +28,7 @@ import { supabaseKeyKind } from '../../server/dataSafety.js';
 import { supabaseUse } from '../../server/supabaseUse.js';
 import { serverStatus, serverReady, testServer, switchServerOff } from '../../server/aiRoute.js';
 import { isOwner, adminOverview, setFeedbackStatus, deleteFeedback, grantAi, revokeAi, recordAuthEvent } from '../../server/usage.js';
+import { bugOverview, connectFixer, disconnectFixer, testFixer, fireIfDue, setBugStatus } from '../../server/bugLog.js';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -40,7 +41,7 @@ export async function onRequest({ request, env, data, waitUntil }) {
 
   if (request.method === 'GET') {
     const safety = { dbKey: supabaseKeyKind(env.SUPABASE_KEY), resetEmail: emailConfigured(env), use: await supabaseUse(db) };
-    return json({ ...(await adminOverview(db)), inviteLinks: await listInviteLinks(db), signupMode: await getSignupMode(db), requests: await listRequests(db), safety, trailhead: trailheadReady(env) ? { notice: await noticeOn(db) } : null, aiServer: await serverStatus(env, db) });
+    return json({ ...(await adminOverview(db)), inviteLinks: await listInviteLinks(db), signupMode: await getSignupMode(db), requests: await listRequests(db), safety, trailhead: trailheadReady(env) ? { notice: await noticeOn(db) } : null, aiServer: await serverStatus(env, db), bugLog: await bugOverview(db) });
   }
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
@@ -53,6 +54,19 @@ export async function onRequest({ request, env, data, waitUntil }) {
   if (body?.action === 'feedback_delete') {
     return (await deleteFeedback(db, body.id)) ? json({ ok: true }) : json({ error: 'bad_id' }, 400);
   }
+
+  if (body?.action === 'bug_status') {
+    return (await setBugStatus(db, body.sig, body.status, body.version)) ? json({ ok: true }) : json({ error: 'bad_status' }, 400);
+  }
+  if (body?.action === 'bug_connect') {
+    return (await connectFixer(db, body.url, body.token)) ? json({ ok: true }) : json({ error: 'bad_connection' }, 400);
+  }
+  if (body?.action === 'bug_disconnect') { await disconnectFixer(db); return json({ ok: true }); }
+  if (body?.action === 'bug_test') {
+    const result = await testFixer(db);
+    return result.ok ? json(result) : json({ error: 'test_failed' }, 502);
+  }
+  if (body?.action === 'bug_send') return json({ ok: true, ...(await fireIfDue(db)) });
 
   if (body?.action === 'ai_server_test') {
     if (!serverReady(env)) return json({ error: 'not_configured' }, 409);
