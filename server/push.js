@@ -129,6 +129,19 @@ export async function sendTest(env, userId, endpoint, { fetchImpl = fetch } = {}
   return delivered ? { ok: true, delivered } : { error: 'send_failed' };
 }
 
+/** A message to the owner's own devices, if they turned reminders on. */
+export async function notifyOwner(env, message, { fetchImpl = fetch } = {}) {
+  const vapid = vapidFrom(env);
+  const db = env.USAGE_DB;
+  if (!vapid || !db) return 0;
+  await ensurePushSchema(db);
+  const { results = [] } = await db.prepare(
+    `SELECT s.* FROM push_subscriptions s JOIN users u ON u.id = s.user_id
+     WHERE u.role = 'admin' OR lower(u.email) = ?1`,
+  ).bind(String(env.ADMIN_EMAIL || '').trim().toLowerCase()).all();
+  return deliver(db, results, message, vapid, fetchImpl);
+}
+
 /** The account's synced data, as the app sees it after loading. null when there's none. */
 async function loadState(env, sessionId, fetchImpl) {
   const res = await fetchImpl(

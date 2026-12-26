@@ -25,6 +25,15 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.32.0',
+    date: '2026-12-26',
+    title: 'New ways to join',
+    items: [
+      { icon: 'sparkles', title: 'One-time invite links', text: 'The owner can now send a link that lets one new person join with any email they like.' },
+      { icon: 'shield', title: 'Choose who can join', text: 'The owner picks invite only, approve each request, or open to everyone.' },
+    ],
+  },
+  {
     version: '1.31.0',
     date: '2026-12-26',
     title: 'Paying bills, fewer taps',

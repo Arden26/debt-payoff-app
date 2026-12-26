@@ -41,9 +41,32 @@ const ERRORS = {
   offline: 'Can’t reach the server. Check your connection.',
   bad_link: 'This reset link has expired or was already used. Ask for a new one.',
   bad_code: 'That email or username and recovery code don’t match. A code works only once.',
+  pending: 'Your request is still waiting for approval.',
+  signups_full: 'Sign-ups are full for today. Try again tomorrow.',
+  requests_full: 'Too many people are waiting right now. Try again later.',
+  bad_invite: 'This invite link has expired or was already used. Ask for a new one.',
 };
 /** Where a password reset link puts its one-time token: /#reset=<64 hex>. */
 export const resetTokenFromHash = (hash = window.location.hash) => (/^#reset=([0-9a-f]{64})$/.exec(hash) || [])[1] || null;
+
+/** Where an invite link puts its one-time token: /#invite=<64 hex>. */
+export const inviteTokenFromHash = (hash = window.location.hash) => (/^#invite=([0-9a-f]{64})$/.exec(hash) || [])[1] || null;
+
+/** Whether an invite link still works: true, false, or null when the server couldn't be asked. */
+export async function checkInvite(token) {
+  try {
+    const res = await fetch('/api/auth/invite', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
+    });
+    if (res.ok) return true;
+    return res.status === 400 ? false : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What signup() resolves to when the account now waits for the owner's approval. */
+export const REQUESTED = 'requested';
 
 function readCached() {
   try { return JSON.parse(localStorage.getItem(LS_ACCOUNT) || 'null'); } catch { return null; }
@@ -56,6 +79,8 @@ export function AuthProvider({ children }) {
   const [status, setStatus] = useState('loading');
   const [account, setAccount] = useState(null);
   const [offline, setOffline] = useState(false);
+  // Who can join, as the server says when nobody is signed in: 'invite' | 'approval' | 'open'.
+  const [signupMode, setSignupMode] = useState('invite');
   // A recovery code just made, waiting to be saved. Only ever in memory.
   const [recoveryCode, setRecoveryCode] = useState(null);
 
@@ -82,7 +107,12 @@ export function AuthProvider({ children }) {
       .then(async (res) => {
         if (cancelled) return;
         if (res.ok) { signedIn((await res.json()).account); return; }
-        if (res.status === 401) { signedOut(); return; }
+        if (res.status === 401) {
+          const body = await res.json().catch(() => ({}));
+          if (body.signup) setSignupMode(body.signup);
+          signedOut();
+          return;
+        }
         throw new Error(`HTTP ${res.status}`);
       })
       .catch(() => {
@@ -107,15 +137,20 @@ export function AuthProvider({ children }) {
     }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return ERRORS[data.error] || 'Something went wrong. Please try again.';
+    if (data.requested) return REQUESTED;
     if (data.recovery) setRecoveryCode(data.recovery);
     if (action === 'signup') { try { localStorage.setItem('financeos_tour', '1'); } catch { /* no tour then */ } }
+    // The invite is used up now: take it out of the address bar and history.
+    if (action === 'signup' && fields.invite) {
+      try { window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#/dashboard`); } catch { /* ignore */ }
+    }
     signedIn(data.account);
     return null;
   }, [signedIn]);
 
   /** `login` is an email or a username. */
   const login = useCallback((login, password) => submit('login', { login, password }), [submit]);
-  const signup = useCallback((email, username, password) => submit('signup', { email, username, password }), [submit]);
+  const signup = useCallback((email, username, password, invite) => submit('signup', { email, username, password, ...(invite ? { invite } : {}) }), [submit]);
   /** Set a new password from a reset link; signs in here. Resolves to an error message, or null. */
   const resetPassword = useCallback((token, password) => submit('reset', { token, password }), [submit]);
 
@@ -215,7 +250,7 @@ export function AuthProvider({ children }) {
   const tellerReady = Boolean(account?.teller);
 
   return (
-    <AuthContext.Provider value={{ status, account, offline, canConnectBanks, tellerReady, login, signup, forgotPassword, resetPassword, recover, recoveryCode, newRecovery, dismissRecovery, logout, expired, setUsername, changePassword, signOutOthers, deleteAccount }}>
+    <AuthContext.Provider value={{ status, account, signupMode, offline, canConnectBanks, tellerReady, login, signup, forgotPassword, resetPassword, recover, recoveryCode, newRecovery, dismissRecovery, logout, expired, setUsername, changePassword, signOutOthers, deleteAccount }}>
       {children}
     </AuthContext.Provider>
   );

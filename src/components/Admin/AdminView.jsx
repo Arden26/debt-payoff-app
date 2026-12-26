@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ChevronLeft, Loader2, RefreshCw, UserPlus, X, Check, Trash2, Eye, ShieldCheck, Inbox, Sparkles,
-  KeyRound, Copy, ShieldAlert,
+  KeyRound, Copy, ShieldAlert, Link2, Share,
 } from 'lucide-react';
 import { notify } from '../../lib/notify.js';
 import { PageHeader, StatTile } from '../ui/layout.jsx';
@@ -65,7 +65,9 @@ export function AdminView({ onBack }) {
   }, []);
   useEffect(() => { refresh(); }, [refresh]);
 
+  /** Sends an owner action and reloads; `post(null)` only reloads. */
   const post = useCallback(async (body) => {
+    if (!body) { await refresh(); return null; }
     const res = await fetch('/api/admin', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     });
@@ -75,6 +77,7 @@ export function AdminView({ onBack }) {
   }, [refresh]);
 
   const newCount = data?.totals.newFeedback ?? 0;
+  const asking = data?.requests?.length ?? 0;
 
   return (
     <div className="admin-view space-y-6">
@@ -106,6 +109,10 @@ export function AdminView({ onBack }) {
             )}
           >
             {label}
+            {id === 'people' && asking > 0 && (
+              <span className={cn('min-w-[18px] h-[18px] px-1 rounded-full text-[11px] font-bold leading-[18px] text-center',
+                tab === id ? 'bg-primary-foreground text-primary' : 'bg-attention text-white')}>{asking}</span>
+            )}
             {id === 'feedback' && newCount > 0 && (
               <span className={cn('min-w-[18px] h-[18px] px-1 rounded-full text-[11px] font-bold leading-[18px] text-center',
                 tab === id ? 'bg-primary-foreground text-primary' : 'bg-attention text-white')}>{newCount}</span>
@@ -130,10 +137,11 @@ export function AdminView({ onBack }) {
 
 function Overview({ data, onGo }) {
   const { totals, series, days, features } = data;
+  const waiting = data.invites.length + (data.inviteLinks?.length ?? 0);
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatTile label="Accounts" value={String(totals.accounts)} sub={`${data.invites.length} invite${data.invites.length === 1 ? '' : 's'} waiting`} tone="primary" onClick={() => onGo('people')} />
+        <StatTile label="Accounts" value={String(totals.accounts)} sub={`${waiting} invite${waiting === 1 ? '' : 's'} waiting`} tone="primary" onClick={() => onGo('people')} />
         <StatTile label="Active this week" value={String(totals.active7)} sub="used the app in 7 days" tone="income" />
         <StatTile label="Sign-ins" value={String(totals.logins30)} sub="last 30 days" tone="muted" />
         <StatTile label="Sign-ups" value={String(totals.signups30)} sub="last 30 days" tone="attention" />
@@ -295,10 +303,12 @@ function People({ data, post }) {
 
   return (
     <div className="space-y-6">
+      <JoinRequests requests={data.requests ?? []} post={post} />
+      <WhoCanJoin mode={data.signupMode ?? 'invite'} post={post} />
       <section className="card p-4 space-y-3">
         <div>
           <div className="text-sm font-semibold text-foreground">Invite someone</div>
-          <p className="text-xs text-muted-foreground mt-0.5">Only invited emails can create an account. Each person gets their own private data.</p>
+          <p className="text-xs text-muted-foreground mt-0.5">People you invite get in right away. Each person gets their own private data.</p>
         </div>
         <form onSubmit={invite} className="flex gap-2">
           <input
@@ -328,6 +338,7 @@ function People({ data, post }) {
             ))}
           </ul>
         )}
+        <InviteLinks links={data.inviteLinks ?? []} post={post} />
       </section>
 
       <AiAccess data={data} post={post} />
@@ -463,6 +474,180 @@ function AiServer({ status, post }) {
 }
 
 /** Makes a one-time password reset link for this account (24 hours) for you to send them. */
+const JOIN_CHOICES = [
+  { id: 'invite', label: 'Invite only', text: 'Only people you invite can join.' },
+  { id: 'approval', label: 'Ask me first', text: 'Anyone can ask. They get in only after you approve.' },
+  { id: 'open', label: 'Open to everyone', text: 'Anyone who finds the app can make an account.' },
+];
+
+function WhoCanJoin({ mode, post }) {
+  const [error, setError] = useState('');
+
+  async function choose(id) {
+    if (id === mode) return;
+    if (id === 'open' && !(await confirmSheet({
+      message: 'Let anyone join? Strangers will use your server’s free space and daily AI helper allowance.',
+      confirmLabel: 'Open to everyone',
+    }))) return;
+    setError('');
+    const err = await post({ action: 'signup_mode', mode: id });
+    if (err) setError('Couldn’t save. Try again.');
+    else haptic();
+  }
+
+  return (
+    <section className="card p-4 space-y-2">
+      <div className="text-sm font-semibold text-foreground" id="who-can-join">Who can join</div>
+      <div role="radiogroup" aria-labelledby="who-can-join" className="space-y-1.5">
+        {JOIN_CHOICES.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            role="radio"
+            aria-checked={mode === c.id}
+            onClick={() => choose(c.id)}
+            className={cn('w-full text-left rounded-lg border px-3 py-2 min-h-[44px] flex items-center gap-2',
+              mode === c.id ? 'border-primary bg-primary/10' : 'border-border')}
+          >
+            <span className="flex-1">
+              <span className="block text-sm font-semibold text-foreground">{c.label}</span>
+              <span className="block text-xs text-muted-foreground">{c.text}</span>
+            </span>
+            {mode === c.id && <Check className="w-4 h-4 text-primary shrink-0" />}
+          </button>
+        ))}
+      </div>
+      {mode === 'open' && (
+        <p className="text-xs text-attention">
+          Strangers can use your server’s free space and daily AI helper allowance (category guesses and the coach). The assistant and Plaid banks stay off unless you turn them on.
+        </p>
+      )}
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+    </section>
+  );
+}
+
+function JoinRequests({ requests, post }) {
+  const [busy, setBusy] = useState('');
+
+  async function answer(email, action) {
+    setBusy(email);
+    const err = await post({ action, email });
+    setBusy('');
+    if (err) notify({ id: 'join-answer', title: 'Couldn’t save that. Try again.', tone: 'error' });
+    else if (action === 'request_approve') { notify({ id: 'join-answer', title: 'Approved.', text: 'Tell them they can sign in now.' }); haptic(); }
+  }
+
+  if (!requests.length) return null;
+  return (
+    <section className="card p-4 space-y-2">
+      <div className="text-sm font-semibold text-foreground">Waiting to join</div>
+      <p className="text-xs text-muted-foreground">Anyone can type any email, so approve only people you know.</p>
+      <ul className="space-y-2">
+        {requests.map((r) => (
+          <li key={r.email} className="rounded-lg bg-muted/50 p-3 space-y-2">
+            <div>
+              <div className="text-sm font-semibold text-foreground break-all">{r.email}</div>
+              <div className="text-xs text-muted-foreground">@{r.username} · asked {ago(r.created_at)}</div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button onClick={() => answer(r.email, 'request_approve')} disabled={busy === r.email} aria-label={`Approve ${r.email}`} className="btn-primary text-sm min-h-[44px]">Approve</button>
+              <button onClick={() => answer(r.email, 'request_decline')} disabled={busy === r.email} aria-label={`Decline ${r.email}`} className="btn-secondary text-sm min-h-[44px]">Decline</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** A one-time link instead of an email: whoever opens it picks their own email. */
+function InviteLinks({ links, post }) {
+  const [busy, setBusy] = useState(false);
+  const [url, setUrl] = useState('');
+  const [error, setError] = useState('');
+  const canShare = typeof navigator.share === 'function';
+
+  async function make() {
+    setBusy(true);
+    setError('');
+    try {
+      const res = await fetch('/api/admin', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'invite_link' }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || !out.url) throw new Error();
+      setUrl(out.url);
+      haptic();
+      await post(null);
+    } catch {
+      setError('Couldn’t make a link. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // A second tap on purpose: iPhones only open the share sheet straight from a tap.
+  async function share() {
+    try {
+      await navigator.share({ title: 'Your FinanceOS invite', url });
+    } catch { /* closed the share sheet */ }
+  }
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      notify({ id: 'invite-link', title: 'Invite link copied.', text: 'It works once, for 7 days.' });
+      haptic();
+    } catch {
+      setError('Couldn’t copy. Press and hold the link to copy it.');
+    }
+  }
+
+  return (
+    <div className="border-t border-border pt-3 space-y-2">
+      <p className="text-xs text-muted-foreground">No email needed: send a link that lets one person create an account.</p>
+      {url && (
+        <>
+          <div className="flex items-center gap-2 rounded-lg bg-muted/50 pl-3 pr-1 py-1">
+            <span data-testid="invite-url" className="font-mono text-[11px] text-foreground truncate flex-1 select-all" title={url}>{url}</span>
+            <button onClick={copy} aria-label="Copy invite link" className="w-10 h-10 flex items-center justify-center text-primary">
+              <Copy className="w-4 h-4" />
+            </button>
+          </div>
+          {canShare && (
+            <button onClick={share} className="btn-primary text-sm w-full min-h-[44px] flex items-center justify-center gap-1.5">
+              <Share className="w-4 h-4" /> Send link
+            </button>
+          )}
+          <p className="text-xs text-muted-foreground">Send it now; it won’t be shown again. It works once, for 7 days.</p>
+        </>
+      )}
+      <button onClick={make} disabled={busy} className="btn-secondary text-sm w-full min-h-[44px] flex items-center justify-center gap-1.5">
+        {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Link2 className="w-4 h-4" />} {url ? 'Make another link' : 'Make invite link'}
+      </button>
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+      {links.length > 0 && (
+        <ul className="space-y-1.5">
+          {links.map((l) => (
+            <li key={l.id} className="flex items-center gap-2 rounded-lg bg-muted/50 pl-3 pr-1 py-1">
+              <span className="text-sm text-foreground truncate flex-1">Unused link</span>
+              <span className="font-mono text-[11px] uppercase tracking-wider text-attention">Made {ago(l.created_at)}</span>
+              <button
+                onClick={() => { setUrl(''); post({ action: 'invite_link_revoke', id: l.id }); }}
+                aria-label={`Cancel invite link made ${ago(l.created_at)}`}
+                className="w-10 h-10 flex items-center justify-center text-muted-foreground hover:text-destructive"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function ResetLink({ email }) {
   const [busy, setBusy] = useState(false);
   const [url, setUrl] = useState('');
