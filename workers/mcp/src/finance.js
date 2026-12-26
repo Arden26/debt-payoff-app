@@ -14,6 +14,7 @@ import { DIRECTIONS } from '../../../src/utils/friendDebts.js';
 import { addDays, generateId, nextOccurrence, todayISO } from '../../../src/utils/formatters.js';
 import { billDebtIds } from '../../../src/utils/billDebts.js';
 import { debtSchedule } from '../../../src/utils/debtSchedule.js';
+import { unpaidMissed } from '../../../src/utils/missedBills.js';
 import { payLinkFor } from '../../../src/utils/payLink.js';
 import { apply } from './store.js';
 
@@ -86,7 +87,8 @@ export const schemas = {
   }).strict(),
   mark_bill_paid: z.object({
     bill_id: id.describe('From list_bills.'),
-    due_date: isoDate.describe('The due_date list_bills gave for this bill. Refused if that date is already paid.'),
+    due_date: isoDate.describe('The due_date list_bills gave for this bill, or one of its missed.months due dates to pay that missed month (the upcoming payment stays due). Refused if that date is already paid.'),
+    older_month: z.boolean().optional().describe('True when due_date is a past month list_bills does not show as due or missed: the payment is logged for that month and the upcoming bill stays due.'),
     amount: amount.describe('What was actually paid.'),
     paid_on: isoDate.describe('The day it was paid, where the user is.'),
     confirmation: text(200).optional().describe('The confirmation number the payment page showed.'),
@@ -254,7 +256,49 @@ function billView(state, bill, today) {
     status: due < today ? 'overdue' : due === today ? 'due_today' : 'upcoming',
     frequency,
     ...(debts.length ? { pays_debts: debts } : {}),
+    ...missedView(state, item),
     pay_link: link || null,
+  };
+}
+
+/** Missed payments still owed on a bill: the months and total the app shows on Recurring. */
+function missedView(state, item) {
+  const m = item && unpaidMissed(state, item);
+  if (!m) return {};
+  return { missed: { count: m.count, total: cents(m.owed), each: cents(m.each), months: m.dates.map((d) => ({ month: d.slice(0, 7), due_date: d })) } };
+}
+
+/** A payment for a month before the upcoming one: it settles that month, never the next bill. */
+function payPastMonth(state, args, item, mcpKey, now) {
+  const month = args.due_date.slice(0, 7);
+  const missed = unpaidMissed(state, item);
+  const due = missed?.dates.find((d) => d.slice(0, 7) === month);
+  if (!due && !args.older_month) return null;
+  if (!due && (state.transactions || []).some((t) => (t.recurringId === item.id && String(t.recurringDue || '').startsWith(month)) || (t.missedBill === item.id && t.missedDue?.startsWith(month)))) {
+    return fail(`Nothing logged: ${month} is already paid.`);
+  }
+  const before = new Set((state.transactions || []).map((t) => t.id));
+  const next = apply(state, {
+    type: 'ADD_TRANSACTION',
+    payload: {
+      type: 'expense',
+      name: due ? `Debt Payment: ${missed.debt.name}` : item.name,
+      amount: cents(args.amount),
+      date: args.paid_on,
+      category: due ? 'Debt Payment' : item.category,
+      notes: args.confirmation ? `Confirmation ${args.confirmation}` : '',
+      // recurringId '' = not the upcoming bill's payment.
+      ...(due ? { debtId: missed.debt.id, missedDue: due, recurringId: '' } : { missedBill: item.id, missedDue: args.due_date, recurringId: '' }),
+      addedBy: 'claude',
+      addedAt: now,
+      mcpKey,
+    },
+  });
+  const added = next.transactions.filter((t) => !before.has(t.id));
+  return {
+    state: next,
+    result: { paid: true, month, transactions: added.map(txView), next_due_date: item.nextDate, ...missedView(next, item) },
+    audit: added.map((t) => ({ record_id: t.id, before: null, after: t })),
   };
 }
 
@@ -302,6 +346,10 @@ export function markBillPaid(state, args, now = Date.now()) {
   if (seen) return { state, result: { already_paid: true, transaction: txView(seen) } };
   const bill = currentBills(state, args.paid_on).find((b) => (kind === 'bill' ? b.item?.id === recordId : kind === 'debt' && b.debt?.id === recordId));
   if (!bill) return NOT_FOUND;
+  if (bill.item && args.due_date < bill.due) {
+    const past = payPastMonth(state, args, bill.item, mcpKey, now);
+    if (past) return past;
+  }
   if (bill.due !== args.due_date) return fail(`Nothing logged: this bill's current due date is ${bill.due}, not ${args.due_date}. It may already be marked paid. Check with list_bills.`);
 
   const { item, debt } = bill;

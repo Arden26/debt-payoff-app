@@ -34,6 +34,12 @@ final pay button, and to call `mark_bill_paid` only once the page confirms, and 
 Claude Duet's one thread by default, because a Claude chat can't delete itself; Settings can switch
 it to a new Claude chat with the message typed in.
 
+**Missed payments.** A bill that's behind comes back from `list_bills` with
+`missed: { count, total, each, months: [{ month, due_date }] }`, the same months Recurring shows.
+`mark_bill_paid` with one of those `due_date`s settles that month and leaves the upcoming bill due.
+For a month from before that's in neither, add `older_month: true`: it's logged for that month only.
+`add_transaction` can't say which month it was for, so near a due date it counts as the upcoming bill.
+
 **Server URL**:
 
 ```

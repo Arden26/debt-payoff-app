@@ -15,7 +15,7 @@ import { getUpcomingReminders } from './reminders.js';
 import { countedIncome } from './incomeSource.js';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from './categoryConfig.js';
 import { toISODate, addDays, monthlyEquivalent } from './formatters.js';
-import { findMissedBills } from './missedBills.js';
+import { findMissedBills, unpaidMissed, monthsLabel } from './missedBills.js';
 import { debtSchedule } from './debtSchedule.js';
 
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
@@ -42,6 +42,14 @@ const shortDate = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('en-U
  * A compact summary of your money for the assistant: totals, debts, bills, budgets and goals.
  * Names and amounts only: no notes, no account numbers, no sync code, no raw transaction list.
  */
+/** How many payments a catch-up debt still covers, and for which months. */
+function catchUpFacts(state, d, todayIso) {
+  const bill = (state.recurringItems || []).find((r) => r.catchUpDebtId === d.id);
+  const missed = bill && unpaidMissed(state, bill);
+  if (!missed?.count) return {};
+  return { catchUpFor: { missedPayments: missed.count, months: monthsLabel(missed.dates), since: missed.dates[0], daysBehind: daysSince(missed.dates[0], todayIso) } };
+}
+
 const daysSince = (fromIso, toIso) => Math.max(0, Math.round((new Date(`${toIso}T12:00:00`) - new Date(`${fromIso}T12:00:00`)) / 86400000));
 
 export function buildAssistantFacts(state, { today = new Date(), page } = {}) {
@@ -141,9 +149,7 @@ export function buildAssistantFacts(state, { today = new Date(), page } = {}) {
           paidOff: out?.date ?? null,
           paidOffInMonths: out?.month ?? null,
           // A catch-up debt made from a bill's missed payments (Recurring): how far behind it started.
-          ...(d.fromRecurringId && d.missedDates?.length ? {
-            catchUpFor: { missedPayments: d.missedDates.length, since: d.missedDates[0], daysBehind: daysSince(d.missedDates[0], todayIso) },
-          } : {}),
+          ...catchUpFacts(state, d, todayIso),
         };
       }),
     },

@@ -17,6 +17,7 @@
  */
 import { addDays, nextOccurrence, toISODate, monthlyEquivalent } from './formatters.js';
 import { billDebtIds, billShares } from './billDebts.js';
+import { sameName } from './recurringLink.js';
 
 /** Days after a due date before a bill counts as missed (it may be paid and not ticked yet). */
 export const MISSED_GRACE_DAYS = 3;
@@ -134,7 +135,8 @@ export function catchUpDebtFor(missed, existing, newId) {
         // Progress counts from what was owed; a paid-off one starts again.
         originalBalance: paidOff ? missed.owed : toCents(num(existing.originalBalance ?? existing.balance) + missed.owed),
         minPayment: num(existing.minPayment) > 0 ? existing.minPayment : toCents(Math.min(balance, monthlyEquivalent(missed.amount, missed.frequency))),
-        missedDates: [...(existing.missedDates || []), ...missed.dates],
+        // Paid off before: those months are settled, so only the new ones count.
+        missedDates: paidOff ? [...missed.dates] : [...(existing.missedDates || []), ...missed.dates],
       },
     };
   }
@@ -208,4 +210,84 @@ export function behindOn(state, item) {
   const debt = catchUpDebt(state, item);
   if (!debt || num(debt.balance) <= 0) return null;
   return { debt, owed: toCents(num(debt.balance)) };
+}
+
+/**
+ * The missed payments still owed on a bill's catch-up debt, so Recurring, the assistant and
+ * connected apps name the same months. Read from the debt's balance (the one number for what's
+ * behind): a payment naming a month (`missedDue`) settles that month, any other payment settles
+ * the oldest first. { debt, owed, each, count, dates, partial } or null when nothing is owed.
+ */
+export function unpaidMissed(state, item) {
+  const behind = behindOn(state, item);
+  if (!behind) return null;
+  const { debt, owed } = behind;
+  const all = [...new Set(debt.missedDates || [])].sort();
+  const each = toCents(all.length && num(debt.originalBalance) > 0 ? num(debt.originalBalance) / all.length : num(item.amount));
+  const named = new Set((state.transactions || []).filter((t) => t.debtId === debt.id && t.missedDue).map((t) => t.missedDue));
+  const open = all.filter((d) => !named.has(d));
+  const count = each > 0 ? Math.min(open.length, Math.ceil(owed / each - 0.001)) : open.length;
+  const dates = open.slice(open.length - count);
+  return { debt, owed, each, count, dates, partial: count > 0 && owed < toCents(each * count) - 0.005 };
+}
+
+const monthName = (ym, withYear) => new Date(`${ym}-15T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC', ...(withYear ? { year: 'numeric' } : {}) });
+const monthAfter = (ym) => {
+  const [y, mo] = ym.split('-').map(Number);
+  return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`;
+};
+
+/** "Mar – Apr, Jun – Dec" for a list of due dates; years are shown when they differ. */
+export function monthsLabel(dates) {
+  const months = [...new Set((dates || []).map((d) => d.slice(0, 7)))].sort();
+  if (!months.length) return '';
+  const withYear = months[0].slice(0, 4) !== months[months.length - 1].slice(0, 4);
+  const runs = [];
+  for (const ym of months) {
+    const run = runs[runs.length - 1];
+    if (run && monthAfter(run[1]) === ym) run[1] = ym;
+    else runs.push([ym, ym]);
+  }
+  return runs.map(([a, b]) => (a === b ? monthName(a, withYear) : `${monthName(a, withYear)} – ${monthName(b, withYear)}`)).join(', ');
+}
+
+/**
+ * Months in the past year that could have been missed before the app was counting: not already
+ * owed, and with no payment logged for them. Monthly bills with a catch-up debt only.
+ * [{ date (the due date), label }], oldest first.
+ */
+export function earlierMissedChoices(state, item, { today = new Date() } = {}) {
+  const debt = catchUpDebt(state, item);
+  if (!debt || item.frequency !== 'monthly' || !item.nextDate) return [];
+  const todayIso = iso(today);
+  const taken = new Set((debt.missedDates || []).map((d) => d.slice(0, 7)));
+  for (const t of state.transactions || []) {
+    if (t.missedBill === item.id) taken.add(String(t.missedDue).slice(0, 7));
+    else if (t.recurringId === item.id || (t.recurringId !== '' && sameName(t, item))) taken.add(String(t.recurringDue || t.date || '').slice(0, 7));
+  }
+  const day = parseInt(item.nextDate.slice(8, 10), 10);
+  const out = [];
+  let [y, mo] = todayIso.split('-').map(Number);
+  for (let i = 0; i < 12; i++) {
+    mo -= 1;
+    if (mo === 0) { mo = 12; y -= 1; }
+    const ym = `${y}-${String(mo).padStart(2, '0')}`;
+    const last = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+    const date = `${ym}-${String(Math.min(day, last)).padStart(2, '0')}`;
+    if (!taken.has(ym)) out.unshift({ date, label: monthName(ym, true) });
+  }
+  return out;
+}
+
+/** You missed an earlier month too: one more payment on the catch-up debt. { debts } or null. */
+export function addMissedMonth(state, id, date, { today = new Date() } = {}) {
+  const item = (state?.recurringItems || []).find((r) => r.id === id);
+  if (!item || !earlierMissedChoices(state, item, { today }).some((c) => c.date === date)) return null;
+  const debt = catchUpDebt(state, item);
+  const n = new Set(debt.missedDates || []).size;
+  const each = toCents(n && num(debt.originalBalance) > 0 ? num(debt.originalBalance) / n : num(item.amount));
+  if (!(each > 0)) return null;
+  const { debt: next } = catchUpDebtFor({ dates: [date], owed: each, amount: num(item.amount), frequency: item.frequency }, debt);
+  next.missedDates = [...next.missedDates].sort();
+  return { debts: state.debts.map((d) => (d.id === debt.id ? next : d)) };
 }

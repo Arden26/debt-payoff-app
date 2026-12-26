@@ -25,6 +25,16 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.34.0',
+    date: '2026-12-26',
+    title: 'Know what you missed',
+    items: [
+      { icon: 'calendar', title: 'Missed months, listed', text: 'A bill you’re behind on now shows how many payments you missed and which months.' },
+      { icon: 'wallet', title: 'New months stay separate', text: 'Paying this month’s bill no longer comes off what you owe for missed ones.' },
+      { icon: 'sparkles', title: 'You set the pace', text: 'In Pay back, add an earlier month you missed or change how much you pay back each month.' },
+    ],
+  },
+  {
     version: '1.33.3',
     date: '2026-12-26',
     title: 'A shorter Settings page',

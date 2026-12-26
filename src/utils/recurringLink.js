@@ -28,7 +28,9 @@ export const earlyDays = (item) => Math.min(7, Math.floor((GAP_DAYS[item?.freque
 /** A bank copy of a payment you already ticked: within this many days of it. */
 const SAME_PAYMENT_DAYS = 5;
 
-const words = (s) => normalizeMerchant(s).split(' ').filter((w) => w.length > 1);
+// "Schools" on a bank statement is the "School" bill.
+const singular = (w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
+const words = (s) => normalizeMerchant(s).split(' ').filter((w) => w.length > 1).map(singular);
 
 /** True when transaction `t` is the same kind of money as recurring item `r` (in vs out). */
 const sameDirection = (t, r) => (r.type === 'income' ? t.type === 'income' : t.type === 'expense');
@@ -77,11 +79,37 @@ export function matchRecurring(t, items) {
 }
 
 /**
+ * A bill set to pay its own missed payments would take this month's payment off what's behind,
+ * and this month would never be counted. The link is removed (balance and history stay). Picking
+ * it again yourself sets `paysOwnMissed`, which keeps it.
+ */
+function unlinkOwnCatchUp(state) {
+  let changed = false;
+  const recurringItems = (state?.recurringItems || []).map((r) => {
+    if (!r?.catchUpDebtId || r.paysOwnMissed || !billPays(r, r.catchUpDebtId)) return r;
+    changed = true;
+    const left = billDebtIds(r).filter((id) => id !== r.catchUpDebtId);
+    const next = { ...r, ...debtLinkFields(left) };
+    if (!left.length) {
+      delete next.syncAmount;
+      // Linking made it a "Debt Payment": back to what its payments were filed as, if any say.
+      if (r.category === DEBT_CATEGORY) {
+        const past = (state.transactions || []).find((t) => t.recurringId === r.id && t.category && t.category !== DEBT_CATEGORY);
+        if (past) next.category = past.category;
+      }
+    }
+    return next;
+  });
+  return changed ? { ...state, recurringItems } : state;
+}
+
+/**
  * Recurring bills with "Debt Payment" as their category and no debt picked yet get the debt their
  * name matches (same rule as payments, utils/debtLink.js). Otherwise Today would count the bill and
  * the debt's minimum as two payments. Returns the same state when nothing changes.
  */
-export function linkRecurringToDebts(state) {
+export function linkRecurringToDebts(start) {
+  const state = unlinkOwnCatchUp(start);
   const items = state?.recurringItems || [];
   const debts = state?.debts || [];
   if (!items.length || !debts.length) return state;
@@ -119,6 +147,9 @@ export function linkRecurringPayments(state) {
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   if (!fresh.length) return state;
 
+  // Paying back what was missed is never this month's payment, and nor is the bank's copy of it.
+  const catchUp = new Set(items.filter((r) => !r.paysOwnMissed && r.catchUpDebtId).map((r) => r.catchUpDebtId));
+  const paidBack = state.transactions.filter((o) => catchUp.has(o.debtId));
   const next = new Map(items.map((r) => [r.id, r.nextDate]));
   const linked = new Map(); // txn id -> fields to set
   const newAmounts = new Map(); // bill id -> { amount, from, at }: its price changed
@@ -132,6 +163,9 @@ export function linkRecurringPayments(state) {
   }
   for (const t of fresh) {
     if (t.recurringCheck) continue; // waiting on you (Recurring → Check these payments)
+    if (catchUp.has(t.debtId)) continue;
+    if (t.source === 'bank' && paidBack.some((o) => Math.abs(daysApart(o.date, t.date)) <= SAME_PAYMENT_DAYS && Math.abs(num(o.amount) - num(t.amount)) < 0.5
+      && items.some((r) => r.catchUpDebtId === o.debtId && sameName(t, r)))) { linked.set(t.id, { recurringId: '' }); continue; }
     const r = matchRecurring(t, items);
     if (r) {
       // Ticked as paid already, and this is the bank's copy of it.
@@ -345,7 +379,7 @@ export function billsPaying(state, debtId) {
 export function setBillDebt(recurringItems, { recurringId, debtId, onlyFor }) {
   return recurringItems.map((r) => {
     if (r.id === recurringId && r.type !== 'income') {
-      return debtId ? { ...r, ...debtLinkFields([...billDebtIds(r), debtId]), category: DEBT_CATEGORY, syncAmount: true } : { ...r, ...debtLinkFields([]) };
+      return debtId ? { ...r, ...debtLinkFields([...billDebtIds(r), debtId]), category: DEBT_CATEGORY, syncAmount: true, ...(debtId === r.catchUpDebtId ? { paysOwnMissed: true } : {}) } : { ...r, ...debtLinkFields([]) };
     }
     if (onlyFor && r.id !== recurringId && billPays(r, onlyFor)) return { ...r, ...debtLinkFields(billDebtIds(r).filter((id) => id !== onlyFor)) };
     return r;

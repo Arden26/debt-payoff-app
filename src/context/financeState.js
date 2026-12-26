@@ -11,8 +11,8 @@ import { applyWalletTaps } from '../utils/walletTaps.js';
 import { linkKlarnaPayments, refreshKlarnaBalances, keepKlarnaEdits } from '../utils/klarna.js';
 import { mergeDuplicate, isReviewableIncome } from '../utils/cleanup.js';
 import { recordDebtHistory, syncDebtPlan, makeDebtPlan } from '../utils/debtProgress.js';
-import { recurringPaymentTxns, settleMissedBill } from '../utils/missedBills.js';
-import { billDebtIds, debtLinkFields } from '../utils/billDebts.js';
+import { recurringPaymentTxns, settleMissedBill, addMissedMonth } from '../utils/missedBills.js';
+import { billDebtIds, debtLinkFields, billPays } from '../utils/billDebts.js';
 import { newFriendDebt, editFriendDebt, addFriendPayment } from '../utils/friendDebts.js';
 import { rollPaydays } from '../utils/comingIn.js';
 import { applyPayment, reversePayment, linkExistingPayments, unlinkDebt, matchDebt, isDebtPayment } from '../utils/debtLink.js';
@@ -71,6 +71,9 @@ function withoutApplied(t) {
   const { debtApplied, ...rest } = t; // eslint-disable-line no-unused-vars
   return rest;
 }
+
+// A bill you set to pay its own missed payments keeps that link (utils/recurringLink.js).
+const keepOwnMissed = (r) => (r.catchUpDebtId && billPays(r, r.catchUpDebtId) ? { ...r, paysOwnMissed: true } : r);
 
 export function reducer(state, action) {
   switch (action.type) {
@@ -167,7 +170,7 @@ export function reducer(state, action) {
     case 'ADD_RECURRING':
       return { ...state, recurringItems: [{ ...action.payload, id: generateId(), isActive: true }, ...state.recurringItems] };
     case 'UPDATE_RECURRING':
-      return { ...state, recurringItems: state.recurringItems.map((r) => r.id === action.payload.id ? action.payload : r) };
+      return { ...state, recurringItems: state.recurringItems.map((r) => r.id === action.payload.id ? keepOwnMissed(action.payload) : r) };
     case 'DELETE_RECURRING':
       return { ...state, recurringItems: state.recurringItems.filter((r) => r.id !== action.id) };
     // Checking a recurring item as paid logs it as a transaction for that
@@ -209,6 +212,12 @@ export function reducer(state, action) {
       const { debtChanged, ...rest } = res;
       // A paid-off catch-up debt that's owed again: the payoff plan starts over from today.
       return { ...state, ...rest, ...(debtChanged ? { debtPlan: null } : {}) };
+    }
+
+    // A month missed from before the app was counting: one more on the catch-up debt.
+    case 'ADD_MISSED_MONTH': {
+      const res = addMissedMonth(state, action.id, action.date, { today: action.today || new Date() });
+      return res ? { ...state, ...res, debtPlan: null } : state;
     }
 
     // A bank payment that didn't match its bill's amount: you said it's right, fix the bill, or not
