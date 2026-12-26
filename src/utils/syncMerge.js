@@ -34,13 +34,14 @@ export const LIST_KEYS = {
   expectedIncome: 'id',
   deletedTransactions: 'id',
   billAsides: 'id',
+  pockets: 'id',
 };
 
 // Lists where new items go at the top (the rest add to the end).
 const NEWEST_FIRST = new Set(['transactions', 'recurringItems', 'savingsGoals', 'plannedExpenses', 'bankInbox', 'friendDebts', 'expectedIncome', 'deletedTransactions']);
 
 // Running totals: when both sides moved one, both moves count.
-const ADDITIVE = { debts: ['balance'], savingsGoals: ['currentAmount'], plannedExpenses: ['saved'], friendDebts: ['balance'] };
+const ADDITIVE = { debts: ['balance'], savingsGoals: ['currentAmount'], plannedExpenses: ['saved'], friendDebts: ['balance'], pockets: ['put'] };
 
 const toCents = (n) => Math.round((Number(n) || 0) * 100) / 100;
 

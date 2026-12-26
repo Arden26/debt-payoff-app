@@ -12,6 +12,7 @@ const TOUCHES = {
   SET_ASIDE_PLANNED: ['plannedExpenses', 'transactions'],
   PAY_PLANNED: ['plannedExpenses', 'transactions'],
   REOPEN_PLANNED: ['plannedExpenses'],
+  DELETE_POCKET: ['pockets', 'settings'],
   DELETE_RECURRING: ['recurringItems'],
   DELETE_DEBT: ['debts', 'transactions', 'recurringItems'],
 };

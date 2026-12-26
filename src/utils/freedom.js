@@ -7,6 +7,7 @@ import { isDebtPayment } from './debtLink.js';
 import { billDebtIds, billShares, monthlyMin } from './billDebts.js';
 import { debtDueDates, debtSchedule, usualMonthlyOut, FREQ_TEXT } from './debtSchedule.js';
 import { billAsides } from './billAside.js';
+import { pocketList, pocketPart, cashOf, coverBills, checkingAccounts, savingsAccounts, accountMoney, typedOnHand, haveSource } from './pockets.js';
 import { findCategoryFixes } from './categorySuggest.js';
 
 /**
@@ -165,30 +166,97 @@ export function billsBetween(state, from, to) {
  * What you have right now.
  *  - typed: the amount you said you had (Settings → or the Safe to spend card), moved on by
  *    everything logged since: income that counts in, spending out.
- *  - bank: the available balance of connected checking accounts (savings left out: that's a cushion).
+ *  - bank: the available balance of connected checking accounts (savings left out: that's a cushion),
+ *    plus the loose cash you said you hold (utils/pockets.js).
+ * Money in pockets is never in here: moneyTotal below adds everything up.
  * null when neither is known.
  */
 export function moneyOnHand(state, { today = new Date() } = {}) {
   const todayIso = iso(today);
   const typed = state?.settings?.onHand;
-  if (typed && Number.isFinite(Number(typed.amount)) && typed.at) {
+  if (typedOnHand(state)) {
+    const fromPocket = pocketPart(state);
     const counted = new Set(countedIncome(state.transactions || [], state.settings).map((t) => t.id));
-    let amount = Number(typed.amount);
+    // `moved`: put into pockets (-) or taken back out (+) since.
+    let amount = Number(typed.amount) + num(typed.moved);
     let moves = 0;
     for (const t of state.transactions || []) {
       if (!t.date || t.date <= typed.at || t.date > todayIso) continue;
       if (t.type === 'income' && counted.has(t.id)) { amount += t.amount || 0; moves++; }
-      else if (t.type === 'expense') { amount -= t.amount || 0; moves++; }
+      else if (t.type === 'expense') { amount -= (t.amount || 0) - fromPocket(t); moves++; }
     }
-    return { amount: round2(amount), source: 'typed', at: typed.at, typed: Number(typed.amount), moves };
+    return { amount: round2(amount), source: 'typed', at: typed.at, typed: round2(Number(typed.amount) + num(typed.moved)), moves };
   }
-  const accounts = (state?.bankLinks || []).flatMap((l) => (l.accounts || []).map((a) => ({ ...a, lastSync: l.lastSync })))
-    .filter((a) => a.type === 'depository' && a.subtype !== 'savings' && a.subtype !== 'cd' && a.subtype !== 'money market');
-  const withMoney = accounts.filter((a) => Number.isFinite(a.available) || Number.isFinite(a.balance));
-  if (!withMoney.length) return null;
-  const amount = withMoney.reduce((s, a) => s + (Number.isFinite(a.available) ? a.available : a.balance), 0);
-  const lastSync = Math.max(...withMoney.map((a) => a.lastSync || 0));
-  return { amount: round2(amount), source: 'bank', accounts: withMoney.length, at: lastSync ? toISODate(new Date(lastSync)) : null };
+  const accounts = checkingAccounts(state);
+  if (!accounts.length) return null;
+  const bank = round2(accounts.reduce((s, a) => s + accountMoney(a), 0));
+  const cash = cashOf(state);
+  const lastSync = Math.max(...accounts.map((a) => a.lastSync || 0));
+  return {
+    amount: round2(bank + (cash?.amount || 0)), source: 'bank', bank, accounts: accounts.length, at: lastSync ? toISODate(new Date(lastSync)) : null,
+    ...(cash ? { cash: cash.amount, cashAt: cash.at } : {}),
+  };
+}
+
+/**
+ * Savings the app knows about (goals and planned expenses you've put money toward, and connected
+ * savings accounts), without counting the same money twice. settings.savingsKept says where the
+ * goal money is:
+ *  - 'savings': in the connected savings account, so the bigger of the two counts, once.
+ *    Assumed when a savings account is connected and you haven't said.
+ *  - 'checking': still inside what you have. Not added; `inside` is held from Safe to spend.
+ *  - 'apart': somewhere the app can't see. Added. Assumed otherwise.
+ */
+export function savingsMoney(state, { today = new Date() } = {}) {
+  const tracked = round2((state?.savingsGoals || []).reduce((s, g) => s + Math.max(0, num(g.currentAmount)), 0)
+    + (state?.plannedExpenses || []).filter((p) => p && !p.doneAt).reduce((s, p) => s + Math.max(0, num(p.saved)), 0));
+  const accounts = savingsAccounts(state);
+  const bank = round2(accounts.reduce((s, a) => s + accountMoney(a), 0));
+  const source = haveSource(state);
+  const said = state?.settings?.savingsKept || null;
+  const kept = said === 'checking' && source ? 'checking' : (said === 'savings' || !said) && accounts.length ? 'savings' : 'apart';
+  let amount = bank + tracked;
+  let inside = 0;
+  if (kept === 'savings') amount = Math.max(bank, tracked);
+  if (kept === 'checking') {
+    // A typed amount already went down by what you've put aside since you typed it.
+    const at = state.settings.onHand?.at;
+    const taken = source === 'typed'
+      ? (state.transactions || []).filter((t) => t.type === 'expense' && t.category === 'Savings' && t.date > at && t.date <= iso(today)).reduce((s, t) => s + num(t.amount), 0)
+      : 0;
+    const out = Math.min(tracked, taken);
+    inside = round2(tracked - out);
+    amount = bank + out;
+  }
+  // Worth asking: there is goal money, and a bank balance it could be hiding in.
+  return { amount: round2(amount), tracked, bank, kept, said, inside, accounts: accounts.length, ask: !said && tracked > 0 && source === 'bank' };
+}
+
+/**
+ * All the money you have: bank and cash, pockets and savings, each dollar once. The one total
+ * every screen, the assistant and connected apps read. `ready` is false when nothing is known.
+ */
+export function moneyTotal(state, { today = new Date(), onHand } = {}) {
+  const have = onHand !== undefined ? onHand : moneyOnHand(state, { today });
+  const pockets = pocketList(state);
+  const savings = savingsMoney(state, { today });
+  const cash = have?.source === 'typed' ? null : cashOf(state);
+  const apart = round2(pockets.filter((p) => !p.held).reduce((s, p) => s + p.balance, 0));
+  const inBank = round2(pockets.filter((p) => p.held).reduce((s, p) => s + p.balance, 0));
+  const spendable = have ? have.amount : cash?.amount ?? 0;
+  return {
+    ready: Boolean(have) || Boolean(cash) || pockets.length > 0 || savings.amount > 0,
+    total: round2(spendable + apart + savings.amount),
+    source: have?.source ?? null,
+    typed: have?.source === 'typed' ? have.amount : null,
+    bank: have?.source === 'bank' ? have.bank : null,
+    cash: cash?.amount ?? null,
+    cashAt: cash?.at ?? null,
+    pockets,
+    pocketsApart: apart,
+    pocketsInBank: inBank,
+    savings,
+  };
 }
 
 // ── The plan's set-asides ───────────────────────────────────────────────────────
@@ -369,6 +437,9 @@ export function toggleShortPlan(state, period, key, on = true) {
   return keys.size ? { period, keys: [...keys] } : null;
 }
 
+/** What a bill still needs once its pocket has paid its part. */
+const netOf = (b) => b.amount - (b.fromPocket || 0);
+
 /** Ways to cover a shortfall, most painless first; each says how much it frees. */
 function shortfallOptions({ state, bills, parts, fund, pay, applied, planned }) {
   const out = [];
@@ -392,23 +463,25 @@ function shortfallOptions({ state, bills, parts, fund, pay, applied, planned }) 
     if (b.kind !== 'debt' || !b.recurringId || !b.debtId) continue;
     const min = billMinimum(state, b);
     const key = `min:${b.recurringId}`;
-    if (min > 0 && b.amount - min > 0.5 && !applied.has(key) && !applied.has(`defer:${b.id}`)) {
-      out.push({ key, amount: b.amount - min, title: `Pay the ${usdText(min)} minimum on ${b.name}`, detail: `It’s set to pay ${usdText(b.amount)} on ${niceDay(b.date)}. The minimum keeps it in good standing; pay the rest next payday.` });
+    // What its pocket covers doesn't come out of the money before payday, so it frees nothing.
+    const frees = b.amount - Math.max(min, b.fromPocket || 0);
+    if (min > 0 && frees > 0.5 && !applied.has(key) && !applied.has(`defer:${b.id}`)) {
+      out.push({ key, amount: frees, title: `Pay the ${usdText(min)} minimum on ${b.name}`, detail: `It’s set to pay ${usdText(b.amount)} on ${niceDay(b.date)}. The minimum keeps it in good standing; pay the rest next payday.` });
     }
   }
   for (const b of bills) {
-    if (b.kind !== 'subscription' || applied.has(`defer:${b.id}`)) continue;
-    out.push({ key: `defer:${b.id}`, amount: b.amount, title: `Pause ${b.name}`, detail: `Due ${niceDay(b.date)}. Pause or skip it this month and turn it back on after payday.` });
+    if (b.kind !== 'subscription' || applied.has(`defer:${b.id}`) || netOf(b) < 0.5) continue;
+    out.push({ key: `defer:${b.id}`, amount: netOf(b), title: `Pause ${b.name}`, detail: `Due ${niceDay(b.date)}. Pause or skip it this month and turn it back on after payday.` });
   }
   if (pay) {
     const late = bills
-      .filter((b) => b.kind !== 'subscription' && !b.late && billRank(b) > 0 && !applied.has(`defer:${b.id}`))
+      .filter((b) => b.kind !== 'subscription' && !b.late && billRank(b) > 0 && netOf(b) >= 0.5 && !applied.has(`defer:${b.id}`))
       .map((b) => ({ b, wait: daysBetween(b.date, pay.date) }))
       .filter(({ wait }) => wait > 0 && wait <= 5)
       .sort((x, y) => x.wait - y.wait);
     for (const { b, wait } of late) {
       const min = applied.has(`min:${b.recurringId}`);
-      const amount = min ? (out.find((o) => o.key === `min:${b.recurringId}`)?.amount ?? b.amount) : b.amount;
+      const amount = min ? (out.find((o) => o.key === `min:${b.recurringId}`)?.amount ?? netOf(b)) : netOf(b);
       out.push({
         key: `defer:${b.id}`, amount, wait, title: `Pay ${b.name} on payday`,
         detail: b.kind === 'debt'
@@ -458,7 +531,7 @@ export function safeToSpend(state, { today = new Date(), income, payday, onHand,
 
   // The trades you said yes to, applied.
   const chosen = [];
-  const bills = [];
+  const kept = [];
   const deferred = [];
   for (const b of allBills) {
     if (applied.has(`defer:${b.id}`)) { deferred.push(b); continue; }
@@ -467,12 +540,14 @@ export function safeToSpend(state, { today = new Date(), income, payday, onHand,
       const min = billMinimum(state, b) || b.amount;
       if (min < b.amount) {
         chosen.push({ key: minKey, amount: b.amount - min, title: `Paying the ${usdText(min)} minimum on ${b.name}` });
-        bills.push({ ...b, amount: min, full: b.amount });
+        kept.push({ ...b, amount: min, full: b.amount });
         continue;
       }
     }
-    bills.push(b);
+    kept.push(b);
   }
+  // A bill with a pocket: that part is already put by.
+  const bills = coverBills(state, kept);
   for (const b of deferred) chosen.push({ key: `defer:${b.id}`, amount: b.amount, title: b.kind === 'subscription' ? `${b.name} paused` : `${b.name} paid on payday` });
   const holdExtra = parts && !applied.has('extra') ? parts.debtExtra : 0;
   const holdSavings = parts && !applied.has('savings') ? parts.savings : 0;
@@ -486,6 +561,11 @@ export function safeToSpend(state, { today = new Date(), income, payday, onHand,
   if (parts && applied.has('savings') && parts.savings > 0.5) chosen.splice(applied.has('extra') ? 1 : 0, 0, { key: 'savings', amount: parts.savings, title: 'Savings skipped this paycheck' });
 
   const billsTotal = bills.reduce((s, b) => s + b.amount, 0);
+  const covered = bills.reduce((s, b) => s + (b.fromPocket || 0), 0);
+  const coveredBy = [...new Set(bills.filter((b) => b.fromPocket).map((b) => b.pocketName))];
+  // Pockets and savings that sit inside the bank balance are spoken for.
+  const holdPockets = pocketList(state).filter((p) => p.held).reduce((s, p) => s + p.balance, 0);
+  const holdKept = savingsMoney(state, { today: todayIso }).inside;
   // Money put by for bills after payday stays held. Ones due sooner are in `bills` in full.
   const holdAside = Object.values(billAsides(state, dateOf(todayIso)))
     .filter((a) => a.due > until)
@@ -493,13 +573,17 @@ export function safeToSpend(state, { today = new Date(), income, payday, onHand,
 
   let fromMoney = null;
   if (cash) {
-    const free = cash.amount - billsTotal - holdExtra - holdSavings - holdPlanned - holdAside;
+    const free = cash.amount - billsTotal - holdExtra - holdSavings - holdPlanned - holdAside + covered - holdPockets - holdKept;
     fromMoney = {
       total: free,
       perDay: free / days,
       lines: [
-        { label: cash.source === 'bank' ? 'In your bank' : 'Money you have', amount: cash.amount },
+        { label: cash.source === 'bank' ? 'In your bank' : 'Money you have', amount: cash.amount - (cash.cash || 0) },
+        ...(cash.cash > 0 ? [{ label: 'Cash you hold', amount: cash.cash }] : []),
         ...(billsTotal > 0 ? [{ label: `${bills.length} bill${bills.length === 1 ? '' : 's'} before payday`, amount: -billsTotal }] : []),
+        ...(covered > 0 ? [{ label: coveredBy.length === 1 ? `Paid from your ${coveredBy[0]} pocket` : 'Paid from your pockets', amount: covered }] : []),
+        ...(holdPockets > 0.5 ? [{ label: 'In pockets (in your bank)', amount: -holdPockets }] : []),
+        ...(holdKept > 0.5 ? [{ label: 'Kept in your checking for savings', amount: -holdKept }] : []),
         ...(holdExtra > 0.5 ? [{ label: fund.holdingExtra ? 'Starter fund (instead of extra debt)' : 'Extra for debt (your plan)', amount: -holdExtra }] : []),
         ...(holdSavings > 0.5 ? [{ label: 'Savings (your plan)', amount: -holdSavings }] : []),
         ...(!planned.skipped && planned.savingTotal > 0.5 ? [{ label: 'Set aside for planned expenses', amount: -planned.savingTotal }] : []),
@@ -546,13 +630,13 @@ export function safeToSpend(state, { today = new Date(), income, payday, onHand,
       covered += o.amount;
     }
     // Bills in the order to pay them, after keeping the floor for essentials.
-    let left = cash.amount - need - holdExtra - holdSavings - holdPlanned;
+    let left = cash.amount - need - holdExtra - holdSavings - holdPlanned - holdPockets - holdKept;
     const order = [...bills]
       .sort((a, b) => billRank(a) - billRank(b) || a.date.localeCompare(b.date) || b.amount - a.amount)
       .map((b) => {
         const rank = billRank(b);
-        const ok = left >= b.amount - 0.005;
-        if (ok) left -= b.amount;
+        const ok = left >= netOf(b) - 0.005;
+        if (ok) left -= netOf(b);
         return { ...b, rank, why: RANK_WHY[rank], covered: ok };
       });
     short = {
@@ -612,7 +696,7 @@ export function cashForecast(state, { today = new Date(), income, payday, onHand
   const secondPay = pay ? stepFrom(pay.date, pay.cadence) : null;
   const span = Math.min(35, Math.max(14, secondPay ? daysBetween(todayIso, secondPay) : 14));
   const end = addDays(todayIso, span);
-  const bills = billsBetween(state, todayIso, end);
+  const bills = coverBills(state, billsBetween(state, todayIso, end));
   // Planned expenses with a date come out then too (what isn't set aside yet).
   for (const item of state?.plannedExpenses || []) {
     if (!item || item.doneAt || !isoOk(item.date) || item.date > end) continue;
@@ -636,7 +720,8 @@ export function cashForecast(state, { today = new Date(), income, payday, onHand
     // Pay lands first, then the day's bills, then a day of ordinary spending.
     balance += paid;
     for (const b of due) {
-      balance -= b.amount;
+      // Cash in a pocket pays its part; a pocket kept in the bank still comes out of the bank.
+      balance -= b.pocketHeld ? b.amount : netOf(b);
       if (!warning && balance < -0.005) warning = { date, bill: b, short: -balance, days: i };
     }
     if (i > 0) balance -= daily;
@@ -1174,7 +1259,7 @@ export function debtPayments(state, { today = new Date(), income, payday, safe, 
   const p2 = pay ? stepFrom(p1, cadence) : addDays(p1, 7);
   const p3 = pay ? stepFrom(p2, cadence) : addDays(p2, 7);
   const edges = [todayIso, addDays(p1, buffer), addDays(p2, buffer), addDays(p3, buffer)];
-  const all = billsBetween(state, todayIso, addDays(edges[3], -1));
+  const all = coverBills(state, billsBetween(state, todayIso, addDays(edges[3], -1)));
   const recurCat = Object.fromEntries((state?.recurringItems || []).map((r) => [r.id, r.category]));
   for (const b of all) if (b.recurringId && recurCat[b.recurringId]) b.category = recurCat[b.recurringId];
 
@@ -1202,7 +1287,7 @@ export function debtPayments(state, { today = new Date(), income, payday, safe, 
         id: b.id, name: b.name, amount: b.amount, date: b.date, dueDate: b.dueDate ?? b.date, kind: b.kind,
         debtId: b.debtId ?? null, ...(b.debtIds ? { debtIds: b.debtIds } : {}), recurringId: b.recurringId ?? null, late: Boolean(b.late), early,
         frequency: b.frequency || 'monthly', often: FREQ_TEXT[b.frequency || 'monthly'] ?? 'monthly',
-        isDebt: Boolean(debt),
+        isDebt: Boolean(debt), ...(b.fromPocket ? { fromPocket: b.fromPocket } : {}),
       };
     });
     for (const d of due) {
@@ -1217,7 +1302,7 @@ export function debtPayments(state, { today = new Date(), income, payday, safe, 
     // (rent week, a yearly bill). A light paycheck never adds more than the plan's extra: the
     // money the plan keeps for bills is still needed for the heavier weeks.
     const share = w === 0 ? Math.min(1, (daysBetween(from, edges[1]) || 1) / periodDays) : 1;
-    const heavy = Math.max(0, dueTotal - usual * share);
+    const heavy = Math.max(0, due.reduce((s2, d) => s2 + netOf(d), 0) - usual * share);
     let extra = parts ? Math.max(0, planExtra * share - heavy) : 0;
     let note = null;
     let bump = null;
@@ -1270,6 +1355,8 @@ export function debtPayments(state, { today = new Date(), income, payday, safe, 
   const laterFrom = edges[3];
   const laterTo = addDays(todayIso, LATER_DAYS);
   const asides = billAsides(state, dateOf(todayIso));
+  const soon = new Set(all.map((b) => b.recurringId).filter(Boolean));
+  const pockets = new Map(pocketList(state).filter((p) => p.bill && !soon.has(p.billId)).map((p) => [p.billId, p.balance]));
   const seen = new Set();
   const later = laterTo >= laterFrom
     ? billsBetween(state, laterFrom, laterTo)
@@ -1283,7 +1370,7 @@ export function debtPayments(state, { today = new Date(), income, payday, safe, 
       .map((b) => {
         const billId = b.recurringId || b.debtId;
         const kept = asides[billId];
-        const saved = Math.min(kept?.saved ?? 0, b.amount);
+        const saved = Math.min(round2((kept?.saved ?? 0) + (pockets.get(billId) || 0)), b.amount);
         const checks = pay ? Math.max(1, Math.floor(daysBetween(todayIso, b.date) / periodDays)) : Math.max(1, Math.floor(daysBetween(todayIso, b.date) / 7));
         return { id: b.id, billId, name: b.name, amount: b.amount, date: b.date, often: FREQ_TEXT[b.frequency], paychecks: checks, perPaycheck: round2((b.amount - saved) / checks), saved, lastId: kept?.ids.at(-1) ?? null };
       })
@@ -1333,6 +1420,7 @@ export function buildFreedom(state, { today = new Date(), income: given } = {}) 
   const onHand = moneyOnHand(state, { today: todayIso });
   const starter = starterFund(state, { income, today: day });
   const out = {
+    money: moneyTotal(state, { today: todayIso, onHand }),
     income,
     payday,
     onHand,

@@ -61,9 +61,13 @@ const RULES = {
   },
   bankInbox: (a, b) => (both(a, b, 'bankTxnId') ? 'certain' : null),
   deletedTransactions: (a, b) => (both(a, b, 'bankTxnId') ? 'certain' : null),
+  pockets(a, b) {
+    if (a.kind !== b.kind || !sameText(a, b, 'name')) return null;
+    return sameMoney(a, b, 'put') ? 'likely' : 'maybe';
+  },
   billAsides: () => null, // compared after the bills they belong to are known
 };
-const ORDER = ['debts', 'recurringItems', 'savingsGoals', 'plannedExpenses', 'friendDebts', 'expectedIncome', 'transactions', 'bankInbox', 'deletedTransactions', 'billAsides'];
+const ORDER = ['debts', 'recurringItems', 'savingsGoals', 'plannedExpenses', 'friendDebts', 'expectedIncome', 'pockets', 'transactions', 'bankInbox', 'deletedTransactions', 'billAsides'];
 const NEWEST_FIRST = new Set(['transactions', 'bankInbox', 'deletedTransactions']);
 const STRENGTHS = ['certain', 'likely', 'maybe'];
 
@@ -142,6 +146,7 @@ const LABELS = {
   plannedExpenses: (x) => ({ label: x.name, amount: Number(x.high ?? x.low) || 0, date: x.date || '' }),
   friendDebts: (x) => ({ label: x.person, amount: Number(x.balance) || 0, date: x.date || '' }),
   expectedIncome: (x) => ({ label: x.name, amount: Number(x.amount) || 0, date: x.date || '' }),
+  pockets: (x) => ({ label: x.name, amount: Number(x.put) || 0, date: '' }),
 };
 
 const union = (a, b) => {
@@ -208,6 +213,9 @@ export function mergeAccounts(keepData, otherData, choices = {}) {
 
   const stayingDebts = new Set(plan.debts.B.filter((d) => !plan.debts.twin.has(d)).map((d) => d.id));
   const debtMoved = (t) => stayingDebts.has(t.debtId);
+  // A joined pocket keeps the kept account's money, so the other's payments never came out of it.
+  const joinedPockets = new Set([...plan.pockets.twin.keys()].map((p) => p.id));
+  const unpocket = (t) => (joinedPockets.has(t.pocketId) ? { ...t, fromPocket: 0 } : t);
   const data = { ...other, ...keep };
   for (const name of ORDER) {
     const { A, B, twin } = plan[name];
@@ -216,10 +224,10 @@ export function mergeAccounts(keepData, otherData, choices = {}) {
       const b = fills.get(a);
       if (!b) return a;
       const moved = debtMoved(b);
-      return fill(name, a, remap(b, ids), () => moved);
+      return fill(name, a, remap(name === 'transactions' ? unpocket(b) : b, ids), () => moved);
     });
     let theirs = B.filter((b) => !twin.has(b)).map((b) => {
-      const x = remap(b, ids);
+      const x = remap(name === 'transactions' ? unpocket(b) : b, ids);
       // A payment on a debt that's now the kept account's was never taken off that balance.
       if (name === 'transactions' && x.debtApplied && !debtMoved(b)) delete x.debtApplied;
       if (name === 'debts' && x.bankAccountId) delete x.bankAccountId; // its bank connection stays behind

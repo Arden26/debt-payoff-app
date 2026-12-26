@@ -8,7 +8,7 @@ import { fmt } from '../../utils/formatters.js';
 import { Switch } from './Switch.jsx';
 
 const KINDS = {
-  debts: 'Debt', recurringItems: 'Recurring', savingsGoals: 'Savings goal', plannedExpenses: 'Planned',
+  debts: 'Debt', recurringItems: 'Recurring', savingsGoals: 'Savings goal', plannedExpenses: 'Planned', pockets: 'Pocket',
   friendDebts: 'Friends', expectedIncome: 'Coming in', transactions: 'Activity',
 };
 const n = (count, one, many) => `${count} ${count === 1 ? one : many}`;

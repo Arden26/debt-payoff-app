@@ -14,6 +14,7 @@ import { recordDebtHistory, syncDebtPlan, makeDebtPlan } from '../utils/debtProg
 import { recurringPaymentTxns, settleMissedBill, addMissedMonth } from '../utils/missedBills.js';
 import { billDebtIds, debtLinkFields, billPays } from '../utils/billDebts.js';
 import { newFriendDebt, editFriendDebt, addFriendPayment } from '../utils/friendDebts.js';
+import { pocketReducer, drawFromPockets, redraw } from '../utils/pockets.js';
 import { rollPaydays } from '../utils/comingIn.js';
 import { applyPayment, reversePayment, linkExistingPayments, unlinkDebt, matchDebt, isDebtPayment } from '../utils/debtLink.js';
 import { linkRecurringToDebts, linkRecurringPayments, undoRecurringPayment, setBillDebt, linkToBill, splitForBill, syncBillAmounts, resolveRecurringCheck, unlinkOwnCatchUp } from '../utils/recurringLink.js';
@@ -36,6 +37,7 @@ export const INITIAL_STATE = {
   expectedIncome: [],     // money you expect that isn't a paycheck: { id, name, amount, date ('' = no date yet), target, notes, createdAt, receivedAt?, received?, txnId?, notIds? } (utils/comingIn.js)
   deletedTransactions: [], // transactions deleted through the Claude connector, kept so they can be restored: { ...transaction, deletedAt }
   billAsides: [],         // money put by for a later bill: { id, billId, amount, due, date } (utils/billAside.js)
+  pockets: [],            // cash and named pockets: { id, name, icon, put, billId?, inBank? }; 'cash' is loose cash (utils/pockets.js)
   settings: {
     extraDebtPayment: 0,
     debtStrategy: STRATEGIES.AVALANCHE,
@@ -52,7 +54,7 @@ export const INITIAL_STATE = {
 
 // ─── Reducer ──────────────────────────────────────────────────────────────────
 
-export const ARRAY_KEYS = ['transactions', 'recurringItems', 'savingsGoals', 'plannedExpenses', 'debts', 'budgetCategories', 'bankLinks', 'bankInbox', 'debtHistory', 'friendDebts', 'expectedIncome', 'deletedTransactions', 'billAsides'];
+export const ARRAY_KEYS = ['transactions', 'recurringItems', 'savingsGoals', 'plannedExpenses', 'debts', 'budgetCategories', 'bankLinks', 'bankInbox', 'debtHistory', 'friendDebts', 'expectedIncome', 'deletedTransactions', 'billAsides', 'pockets'];
 const toCents = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 // Imported backups and cloud rows are untrusted: a non-array here would crash every view.
@@ -103,7 +105,7 @@ export function reducer(state, action) {
       // Remember that the person re-categorised a bank transaction, so syncs and
       // future bank imports of the same merchant use their choice.
       const edited = old.source === 'bank' && action.payload.category !== old.category;
-      const payload = edited ? { ...action.payload, categoryEdited: true } : action.payload;
+      const payload = redraw(old, edited ? { ...action.payload, categoryEdited: true } : action.payload);
       // Put the old payment back on its debt, then apply the edited one.
       // A payment that was linked without moving the balance (history, bank-tracked debts)
       // keeps it that way while it stays on the same debt. Linking it to a debt is a choice
@@ -313,6 +315,15 @@ export function reducer(state, action) {
     }
     case 'REMOVE_BILL_ASIDE':
       return { ...state, billAsides: (state.billAsides || []).filter((a) => a.id !== action.id) };
+
+    // Cash and pockets (utils/pockets.js). Moving money isn't spending, so nothing is logged.
+    case 'SET_CASH':
+    case 'ADD_POCKET':
+    case 'UPDATE_POCKET':
+    case 'MOVE_POCKET':
+    case 'DELETE_POCKET':
+    case 'POCKET_NOT_USED':
+      return pocketReducer(state, action, { newId: generateId, today: todayISO() });
 
     // Debts
     // `paidByRecurringId` (from the debt form): the recurring payment that pays this debt, or ''
@@ -721,7 +732,8 @@ export function reducer(state, action) {
 export function stampedReducer(state, action) {
   const changed = reducer(state, action);
   if (action.type === 'HYDRATE') return changed;
-  const next = refreshDerived(changed);
+  // A bill just paid from its pocket takes the money out of it (utils/pockets.js).
+  const next = drawFromPockets(state, refreshDerived(changed), action);
   if (next === state) return state;
   return { ...next, updatedAt: Date.now() };
 }
