@@ -4,6 +4,8 @@
  *   build's id at build time (vite.config.js `define`), and old caches are deleted on activate.
  * - /version.json is NEVER cached: the app asks it which build is live (src/lib/updates.js).
  * - Page loads: network first, the cached app after ~3 s or offline.
+ * - Cloudflare answers /index.html with a redirect to /, and Safari refuses to open a page from a
+ *   response that was redirected, so files are cached without that mark (see `unredirected`).
  * - Hashed files (/assets/...): cache first. API calls: never cached.
  */
 
@@ -18,6 +20,11 @@ const PRECACHE = (self.__WB_MANIFEST || []).map((e) => (typeof e === 'string' ? 
 
 const toUrl = (path) => new URL(path, self.registration.scope).href;
 
+/** The same response without the "redirected" mark, which a page load from the cache can't have. */
+const unredirected = (res) => (res.redirected
+  ? new Response(res.body, { status: res.status, statusText: res.statusText, headers: res.headers })
+  : res);
+
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
@@ -25,7 +32,7 @@ self.addEventListener('install', (event) => {
     await Promise.all(PRECACHE.map(async (path) => {
       try {
         const res = await fetch(toUrl(path), { cache: 'reload' });
-        if (res.ok) await cache.put(toUrl(path), res);
+        if (res.ok) await cache.put(toUrl(path), unredirected(res));
       } catch { /* fetched again when needed */ }
     }));
     await self.skipWaiting();

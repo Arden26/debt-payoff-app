@@ -25,6 +25,14 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.32.1',
+    date: '2026-12-26',
+    title: 'Opens on a weak signal',
+    items: [
+      { icon: 'phone', title: 'No more blank error page', text: 'FinanceOS opens again when your connection is slow or offline, instead of showing a Safari error.' },
+    ],
+  },
+  {
     version: '1.32.0',
     date: '2026-12-26',
     title: 'New ways to join',
