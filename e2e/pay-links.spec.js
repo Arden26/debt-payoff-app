@@ -71,6 +71,15 @@ test('add a link from the row, then hand the payment to an agent', async ({ page
 
   apps = [{ id: 'a', name: 'Claude', connectedAt: 0 }];
   await page.evaluate(() => { location.hash = '#/subscriptions'; });
+  // Only Claude connected and a link saved: one tap goes straight to Claude, naming the site.
+  const direct = page.getByRole('link', { name: `Pay ${item.name} for me with Claude` });
+  await expect(direct).toHaveAttribute('href', /claude\.ai\/new\?q=Pay%20my%20Rent%20bill%20at%20rent\.example\.com/);
+
+  // With another app connected too, it asks which one.
+  apps = [...apps, { id: 'b', name: 'Muse', connectedAt: 0 }];
+  await page.evaluate(() => { location.hash = '#/today'; });
+  await expect(direct).toHaveCount(0);
+  await page.evaluate(() => { location.hash = '#/subscriptions'; });
   await page.getByRole('button', { name: `Pay ${item.name} for me` }).click();
   await expect(page.getByRole('link', { name: 'Ask Claude' })).toHaveAttribute('href', /claude\.ai\/new\?q=Pay%20my%20Rent%20bill/);
   await page.waitForTimeout(600);

@@ -43,6 +43,24 @@ test('Connect Claude and Connect Muse are one tap, with the sign-in already carr
   expect(errors).toEqual([]);
 });
 
+test('with Claude connected, one button hands Claude Duet the bills routine', async ({ page, context, errors }) => {
+  await context.route('https://claude.ai/**', (route) => route.fulfill({ contentType: 'text/html', body: 'ok' }));
+  await openSettings(page, { apps: [{ id: 'app1', name: 'Claude', connectedAt: Date.now() }] });
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.copied = t; } } });
+  });
+  const button = page.getByTestId('agent-apps').getByRole('link', { name: 'Set it up in Claude Duet' });
+  await expect(button).toHaveAttribute('href', 'https://claude.ai/duet');
+  await button.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `/tmp/agents-${test.info().project.name}.png` });
+  const popup = page.waitForEvent('popup');
+  await button.click();
+  await (await popup).close();
+  expect(await page.evaluate(() => window.copied)).toMatch(/Never pay without my yes/);
+  await expect(page.getByText('Paste it in Claude Duet and send.')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('a connected app is listed and can be disconnected', async ({ page, errors }) => {
   const now = Date.now();
   const calls = await openSettings(page, { apps: [{ id: 'app1', name: 'Claude', connectedAt: now - 3 * DAY, lastUsed: now - DAY }] });

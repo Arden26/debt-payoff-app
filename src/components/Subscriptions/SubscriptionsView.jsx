@@ -208,7 +208,7 @@ export function SubscriptionsView() {
                         </div>
                         <RowActions what="subscription" onEdit={() => setEditing(item)} onDelete={() => remove({ type: 'DELETE_RECURRING', id: item.id }, `${item.name} deleted`)} className="ml-1 sr-only can-hover:not-sr-only" />
                         {/* On its own line, so both buttons sit side by side on a phone. */}
-                        {type !== 'income' && <BillActions recurringId={item.id} name={item.name} canAsk={Boolean(agents)} onOpen={setSheet} className="basis-full pl-9 text-primary" />}
+                        {type !== 'income' && <BillActions recurringId={item.id} name={item.name} agents={agents} onOpen={setSheet} className="basis-full pl-9 text-primary" />}
                       </div>
                       </SwipeRow>
                     );
