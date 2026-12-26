@@ -3,6 +3,11 @@
  * by hiding the panel in the app.
  * GET  /api/admin → totals, 30-day series, top features, accounts (no financial data), invites, feedback
  * POST /api/admin { action: 'invite' | 'uninvite', email }
+ * POST /api/admin { action: 'invite_link' } → { url, expiresAt }: a one-time link that lets one
+ *      person create an account with any email (server/inviteLinks.js)
+ * POST /api/admin { action: 'invite_link_revoke', id }
+ * POST /api/admin { action: 'signup_mode', mode: 'invite' | 'approval' | 'open' }
+ * POST /api/admin { action: 'request_approve' | 'request_decline', email }  (people asking to join)
  * POST /api/admin { action: 'feedback_status', id, status: 'new' | 'read' | 'done' }
  * POST /api/admin { action: 'feedback_delete', id }
  * POST /api/admin { action: 'ai_grant' | 'ai_revoke', email }  (who may use the AI assistant)
@@ -15,9 +20,11 @@
  */
 import { normalizeEmail, validEmail } from '../../server/auth.js';
 import { OWNER_LINK_HOURS, createResetToken, resetUrl, emailConfigured } from '../../server/passwordReset.js';
+import { createInviteLink, listInviteLinks, revokeInviteLink, inviteUrl } from '../../server/inviteLinks.js';
+import { approveRequest, declineRequest, getSignupMode, listRequests, setSignupMode } from '../../server/signupAccess.js';
 import { supabaseKeyKind } from '../../server/dataSafety.js';
 import { serverStatus, serverReady, testServer, switchServerOff } from '../../server/aiRoute.js';
-import { isOwner, adminOverview, setFeedbackStatus, deleteFeedback, grantAi, revokeAi } from '../../server/usage.js';
+import { isOwner, adminOverview, setFeedbackStatus, deleteFeedback, grantAi, revokeAi, recordAuthEvent } from '../../server/usage.js';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -30,7 +37,7 @@ export async function onRequest({ request, env, data }) {
 
   if (request.method === 'GET') {
     const safety = { dbKey: supabaseKeyKind(env.SUPABASE_KEY), resetEmail: emailConfigured(env) };
-    return json({ ...(await adminOverview(db)), safety, aiServer: await serverStatus(env, db) });
+    return json({ ...(await adminOverview(db)), inviteLinks: await listInviteLinks(db), signupMode: await getSignupMode(db), requests: await listRequests(db), safety, aiServer: await serverStatus(env, db) });
   }
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
@@ -51,9 +58,26 @@ export async function onRequest({ request, env, data }) {
   }
   if (body?.action === 'ai_server_off') { await switchServerOff(db); return json({ ok: true }); }
 
+  if (body?.action === 'invite_link') {
+    const { token, expiresAt } = await createInviteLink(db);
+    return json({ ok: true, url: inviteUrl(new URL(request.url).origin, token), expiresAt });
+  }
+  if (body?.action === 'invite_link_revoke') { await revokeInviteLink(db, body.id); return json({ ok: true }); }
+
+  if (body?.action === 'signup_mode') {
+    return (await setSignupMode(db, body.mode)) ? json({ ok: true }) : json({ error: 'bad_mode' }, 400);
+  }
+
   const email = normalizeEmail(body?.email);
   if (!validEmail(email)) return json({ error: 'bad_email' }, 400);
 
+  if (body.action === 'request_decline') { await declineRequest(db, email); return json({ ok: true }); }
+  if (body.action === 'request_approve') {
+    const user = await approveRequest(db, env, email);
+    if (!user) return json({ error: 'no_request' }, 404);
+    await recordAuthEvent(db, user.id, 'signup');
+    return json({ ok: true });
+  }
   if (body.action === 'ai_grant') { await grantAi(db, email); return json({ ok: true }); }
   if (body.action === 'ai_revoke') { await revokeAi(db, email); return json({ ok: true }); }
 

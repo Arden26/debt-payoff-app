@@ -15,7 +15,7 @@ import { SaveBanner } from './components/Sync/SaveBanner.jsx';
 import { syncMessage } from './utils/syncStatus.js';
 import { PaycheckPrompt, offerSplit } from './components/Split/Paycheck.jsx';
 import { WhatsNewOnUpdate } from './components/WhatsNew/WhatsNew.jsx';
-import { AuthProvider, useAuth, resetTokenFromHash } from './hooks/useAuth.jsx';
+import { AuthProvider, useAuth, resetTokenFromHash, inviteTokenFromHash, checkInvite, REQUESTED } from './hooks/useAuth.jsx';
 import { Tour } from './components/Guide/Tour.jsx';
 import { RecoveryCodeSheet } from './components/Auth/RecoveryCodeSheet.jsx';
 import { InstallLink } from './components/Install/InstallSteps.jsx';
@@ -50,9 +50,20 @@ const PlanView = lazyPage(() => import('./components/Split/IncomePlan.jsx'), 'Pl
 const SettingsView = lazyPage(() => import('./components/Settings/SettingsView.jsx'), 'SettingsView');
 const AdminView = lazyPage(() => import('./components/Admin/AdminView.jsx'), 'AdminView');
 
-function LoginPage() {
-  const { login, signup } = useAuth();
-  const [mode, setMode] = useState('login'); // 'login' | 'signup' | 'recover' | 'forgot'
+function LoginPage({ invite }) {
+  const { login, signup, signupMode } = useAuth();
+  const [requested, setRequested] = useState(false);
+  const [mode, setMode] = useState(invite ? 'signup' : 'login'); // 'login' | 'signup' | 'recover' | 'forgot'
+  // A dead link says so before anyone fills the form in.
+  const [inviteOk, setInviteOk] = useState(null);
+  useEffect(() => {
+    if (!invite) return undefined;
+    let cancelled = false;
+    setInviteOk(null);
+    setMode('signup');
+    checkInvite(invite).then((ok) => { if (!cancelled) setInviteOk(ok); });
+    return () => { cancelled = true; };
+  }, [invite]);
   const [identifier, setIdentifier] = useState(''); // email or username (sign in) / email (sign up)
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -68,13 +79,28 @@ function LoginPage() {
     setError('');
     const err = mode === 'login'
       ? await login(identifier.trim(), password)
-      : await signup(identifier.trim(), username.trim(), password);
+      : await signup(identifier.trim(), username.trim(), password, invite);
+    if (err === REQUESTED) { setRequested(true); setLoading(false); setPassword(''); return; }
     if (err) { setError(err); setLoading(false); }
   }
+
+  // Without an invite link, signing up may only send a request (the owner's setting).
+  const asking = mode === 'signup' && !invite && signupMode === 'approval';
 
   const switchMode = () => { setMode(mode === 'login' ? 'signup' : 'login'); setError(''); };
   const typing = (set) => (e) => { set(e.target.value); setError(''); };
 
+  if (requested) {
+    return (
+      <AuthFrame>
+        <div className="space-y-3 text-center">
+          <h2 className="text-base font-semibold text-foreground">Request sent</h2>
+          <p className="text-sm text-muted-foreground">Once it’s approved, sign in with the email and password you just chose. If you already have an account, sign in now.</p>
+          <Button type="button" className="w-full" size="lg" onClick={() => { setRequested(false); setMode('login'); setError(''); }}>Back to sign in</Button>
+        </div>
+      </AuthFrame>
+    );
+  }
   if (mode === 'recover') return <RecoverAccount initial={identifier.trim()} onBack={() => { setMode('login'); setError(''); }} onNoCode={() => setMode('forgot')} />;
   if (mode === 'forgot') return <ForgotPassword initial={identifier.includes('@') ? identifier.trim() : ''} onBack={() => { setMode('login'); setError(''); }} />;
 
@@ -82,8 +108,12 @@ function LoginPage() {
     <AuthFrame>
             <form onSubmit={handleSubmit} className="space-y-3">
               <h2 className="text-base font-semibold text-foreground">
-                {mode === 'login' ? 'Sign in' : 'Create your account'}
+                {mode === 'login' ? 'Sign in' : asking ? 'Ask to join' : 'Create your account'}
               </h2>
+              {asking && <p className="text-xs text-muted-foreground">Your account opens once it’s approved. Already invited? Use that email and you’re in right away.</p>}
+              {mode === 'signup' && invite && (inviteOk === false
+                ? <p role="alert" className="text-xs text-destructive">This invite link has expired or was already used. Ask for a new one.</p>
+                : <p className="text-xs text-muted-foreground">You’ve been invited. Use any email you like.</p>)}
               <div className="space-y-1.5">
                 <label htmlFor="identifier" className="text-sm font-medium text-foreground">
                   {mode === 'login' ? 'Email or username' : 'Email'}
@@ -139,14 +169,14 @@ function LoginPage() {
               {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
               <Button type="submit" className="w-full" size="lg" disabled={loading || !ready}>
                 {loading ? <><Loader2 className="w-4 h-4 animate-spin" /> One moment…</> : (
-                  <>{mode === 'login' ? 'Sign in' : 'Create account'} <ArrowRight className="w-4 h-4" /></>
+                  <>{mode === 'login' ? 'Sign in' : asking ? 'Send request' : 'Create account'} <ArrowRight className="w-4 h-4" /></>
                 )}
               </Button>
             </form>
             <p className="text-center text-xs text-muted-foreground mt-4">
-              {mode === 'login' ? 'Been invited? ' : 'Already have an account? '}
+              {mode !== 'login' ? 'Already have an account? ' : signupMode === 'invite' || invite ? 'Been invited? ' : 'New here? '}
               <button type="button" onClick={switchMode} className="font-semibold text-primary hover:underline">
-                {mode === 'login' ? 'Create your account' : 'Sign in'}
+                {mode !== 'login' ? 'Sign in' : signupMode === 'approval' && !invite ? 'Ask to join' : 'Create your account'}
               </button>
             </p>
     </AuthFrame>
@@ -418,6 +448,19 @@ function AppShell() {
     });
   }, [account?.recovery]);
 
+  // The owner hears about people waiting to join as soon as the app opens.
+  useEffect(() => {
+    const n = account?.requests;
+    if (!n) return;
+    notify({
+      id: 'join-requests',
+      title: n === 1 ? 'Someone wants to join' : `${n} people want to join`,
+      tone: 'info',
+      duration: 9000,
+      action: { label: 'Review', onClick: () => { window.location.hash = '/admin'; } },
+    });
+  }, [account?.requests]);
+
   // The admin panel is only for the owner (the server checks too); anyone else lands on Settings.
   const shown = page === 'admin' && !account?.admin ? 'settings' : page;
 
@@ -543,6 +586,23 @@ function AppRouter() {
     try { window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#/dashboard`); } catch { /* ignore */ }
     setResetToken(null);
   };
+  // An invite link (/#invite=…) opens "Create your account"; it can also arrive in an open tab.
+  const [invite, setInvite] = useState(() => inviteTokenFromHash());
+  useEffect(() => {
+    const onHash = () => { const t = inviteTokenFromHash(); if (t) setInvite(t); };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  useEffect(() => {
+    if (status !== 'signedIn' || !invite) return;
+    // Take the token out of the address bar. After signing up with it there's nothing to say.
+    const unused = inviteTokenFromHash() === invite;
+    if (unused) {
+      try { window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#/dashboard`); } catch { /* ignore */ }
+      notify({ id: 'invite-signed-in', title: 'You’re already signed in.', text: 'That invite link is for someone new, so it wasn’t used.' });
+    }
+    setInvite(null);
+  }, [status, invite]);
   if (resetToken && status !== 'loading') return <ResetPassword token={resetToken} onDone={endReset} />;
   if (status === 'loading') {
     return (
@@ -551,7 +611,7 @@ function AppRouter() {
       </div>
     );
   }
-  if (status !== 'signedIn') return <LoginPage />;
+  if (status !== 'signedIn') return <LoginPage invite={invite} />;
   return (
     <FinanceProvider>
       <BankProvider><AppShell /></BankProvider>

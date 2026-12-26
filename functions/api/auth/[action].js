@@ -1,8 +1,13 @@
 /**
- * /api/auth/me      GET  → { account } or 401
+ * /api/auth/me      GET  → { account } or 401 { signup } (who can join: 'invite' | 'approval' | 'open')
  * /api/auth/login   POST { login, password }             (login = email or username)
- * /api/auth/signup  POST { email, username, password }   (admin email or invited emails only)
+ * /api/auth/signup  POST { email, username, password, invite? }   (admin email, invited emails,
+ *                        anyone holding a one-time invite link: server/inviteLinks.js, or as the
+ *                        owner's sign-up setting allows: server/signupAccess.js; 'approval'
+ *                        answers { requested: true } and creates no account yet)
  *                        → { account, recovery }: the recovery code, shown this once
+ * /api/auth/invite  POST { token }                   → { ok } while an invite link still works
+ *                    (checking doesn't use it up)
  * /api/auth/recover POST { login, code, password }  → { account, recovery }: forgot password with
  *                    the recovery code: new password, new code, signed out everywhere else
  * /api/auth/recovery_new POST { password }            (signed in) → { recovery }: replaces the code
@@ -20,7 +25,7 @@ import {
   ensureAuthSchema, accountFromRequest, normalizeEmail, validEmail, validPassword,
   normalizeUsername, validUsername,
   hashPassword, checkLogin, isLockedOut, recordFailure, createSession, endSession,
-  sessionCookie, clearCookie, canSignUp, isAdminEmail, newSpaceId, publicAccount,
+  sessionCookie, clearCookie, canSignUp, publicAccount,
   endOtherSessions, checkCurrentPassword, setPassword,
   DEVICE_COOKIE, deviceCookie, readCookie, rememberDevice, isKnownDevice, guessKeys, parseLogin,
   MAX_FAILED_ALL_ADDRESSES,
@@ -33,6 +38,11 @@ import {
   EMAIL_LINK_MINUTES, allowForgot, findAccount, createResetToken, resetUrl, resetEmail, sendEmail,
   emailConfigured, redeemResetToken, validResetToken,
 } from '../../../server/passwordReset.js';
+import {
+  OPEN_SIGNUPS_PER_DAY, REQUESTS_PER_IP, addRequest, createAccount, getSignupMode, isWaiting, listRequests, reservedEmail,
+} from '../../../server/signupAccess.js';
+import { notifyOwner } from '../../../server/push.js';
+import { checkInviteLink, redeemInviteLink, restoreInviteLink } from '../../../server/inviteLinks.js';
 
 /**
  * The account the browser sees, plus `ai` (may use the AI assistant; the server checks again),
@@ -63,7 +73,7 @@ async function readBody(request) {
   try { return JSON.parse(text); } catch { return null; }
 }
 
-export async function onRequest({ request, env, params }) {
+export async function onRequest({ request, env, params, waitUntil }) {
   const db = env.USAGE_DB;
   if (!db) return json({ error: 'not_configured' }, 503);
   try { await ensureAuthSchema(db); await ensureRecoverySchema(db); } catch { return json({ error: 'db' }, 503); }
@@ -80,7 +90,9 @@ export async function onRequest({ request, env, params }) {
 
   if (action === 'me') {
     const account = await accountFromRequest(db, request);
-    return account ? json({ account: await withAi(db, env, account) }) : json({ error: 'auth' }, 401);
+    if (!account) return json({ error: 'auth', signup: await getSignupMode(db) }, 401);
+    const requests = isOwner(env, account) ? (await listRequests(db)).length : 0;
+    return json({ account: { ...(await withAi(db, env, account)), ...(requests ? { requests } : {}) } });
   }
 
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
@@ -169,6 +181,16 @@ export async function onRequest({ request, env, params }) {
     return json({ ok: true, email });
   }
 
+  // Is this invite link still good? Asked when the link is opened; only signing up uses it.
+  if (action === 'invite') {
+    const body = await readBody(request);
+    const keys = [`ip:${request.headers.get('CF-Connecting-IP') || 'local'}`];
+    if (await isLockedOut(db, keys)) return json({ error: 'locked' }, 429);
+    if (await checkInviteLink(db, body?.token)) return json({ ok: true });
+    await recordFailure(db, keys);
+    return json({ error: 'bad_invite' }, 400);
+  }
+
   const body = await readBody(request);
   const password = body?.password;
   if (typeof password !== 'string' || password.length > 200) return json({ error: 'bad_password' }, 400);
@@ -207,7 +229,10 @@ export async function onRequest({ request, env, params }) {
     // One box for "email or username".
     const { user, error } = await checkLogin(db, body?.login ?? body?.email, password, ip, device);
     if (error === 'locked') return json({ error: 'locked' }, 429);
-    if (error) return json({ error: 'wrong' }, 401);
+    if (error) {
+      if (await isWaiting(db, body?.login ?? body?.email, password)) return json({ error: 'pending' }, 403);
+      return json({ error: 'wrong' }, 401);
+    }
     await recordAuthEvent(db, user.id, 'login');
     return signIn(user);
   }
@@ -220,30 +245,65 @@ export async function onRequest({ request, env, params }) {
     if (await isLockedOut(db, keys)) return json({ error: 'locked' }, 429);
     if (!validUsername(username)) return json({ error: 'bad_username' }, 400);
     if (!validPassword(password)) return json({ error: 'weak_password' }, 400);
-    // Invite check first, so people who weren't invited can't probe which usernames exist.
-    if (!(await canSignUp(db, env, email))) {
+    // Invite check first, so people who can't join can't probe which usernames exist.
+    const linked = body?.invite ? await checkInviteLink(db, body.invite) : false;
+    const invited = linked || await canSignUp(db, env, email);
+    // Without an invite, it depends on the owner's choice (server/signupAccess.js).
+    const mode = invited ? 'invite' : await getSignupMode(db);
+    const refuse = async () => {
       await recordFailure(db, keys);
-      return json({ error: 'not_invited' }, 403);
-    }
-    if (await db.prepare('SELECT 1 AS x FROM users WHERE email = ?1').bind(email).first()) return json({ error: 'exists' }, 409);
-    if (await db.prepare('SELECT 1 AS x FROM users WHERE username = ?1').bind(username).first()) return json({ error: 'username_taken' }, 409);
+      return json({ error: body?.invite ? 'bad_invite' : 'not_invited' }, 403);
+    };
+    if (!invited && mode === 'invite') return refuse();
+    const hasAccount = Boolean(await db.prepare('SELECT 1 AS x FROM users WHERE email = ?1').bind(email).first());
+    const usernameTaken = async () => Boolean(await db.prepare('SELECT 1 AS x FROM users WHERE username = ?1').bind(username).first());
 
-    const admin = isAdminEmail(env, email);
-    // The admin's account takes over their existing data (ADMIN_SYNC_CODE); others start fresh.
-    const spaceId = admin && env.ADMIN_SYNC_CODE ? String(env.ADMIN_SYNC_CODE).trim().toLowerCase() : newSpaceId();
-    const id = crypto.randomUUID();
-    try {
-      await db.prepare('INSERT INTO users (id, email, username, pw, role, session_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
-        .bind(id, email, username, await hashPassword(password), admin ? 'admin' : 'user', spaceId, Date.now())
-        .run();
-    } catch {
+    if (mode === 'approval') {
+      const requestKey = [`request:${ip}`];
+      if (await isLockedOut(db, requestKey, Date.now(), REQUESTS_PER_IP)) return json({ error: 'locked' }, 429);
+      await recordFailure(db, requestKey);
+      if (await usernameTaken()) return json({ error: 'username_taken' }, 409);
+      // The same answer whether or not the email has an account, so strangers can't find out.
+      const pw = await hashPassword(password);
+      if (hasAccount) return json({ requested: true });
+      const out = await addRequest(db, { email, username, pw });
+      if (out.error) return json({ error: out.error }, out.error === 'username_taken' ? 409 : 429);
+      if (out.added && !out.quiet) {
+        const ping = notifyOwner(env, {
+          title: 'Someone wants to join', body: 'Open the admin panel to approve or decline.', tag: 'join-request', url: '/#/admin',
+        }).catch(() => {});
+        if (waitUntil) waitUntil(ping); else await ping;
+      }
+      return json({ requested: true });
+    }
+
+    if (mode === 'open') {
+      if (await reservedEmail(db, env, email)) return refuse();
+      const { n } = await db.prepare('SELECT COUNT(*) AS n FROM users WHERE created_at > ?1').bind(Date.now() - 86400000).first();
+      if (n >= OPEN_SIGNUPS_PER_DAY) return json({ error: 'signups_full' }, 429);
+    }
+    // A link lets the holder pick any email, but not one that unlocks something extra.
+    if (linked && await reservedEmail(db, env, email) && !(await canSignUp(db, env, email))) return refuse();
+    if (hasAccount) {
+      // Counted for link and open sign-ups, so they can't be used to look up who has an account.
+      if (linked || mode === 'open') await recordFailure(db, keys);
+      return json({ error: 'exists' }, 409);
+    }
+    if (await usernameTaken()) return json({ error: 'username_taken' }, 409);
+
+    const pw = await hashPassword(password);
+    // Use the link up before creating the account: of two sign-ups at once, only one gets it.
+    const used = linked ? await redeemInviteLink(db, body.invite) : null;
+    if (linked && !used && !(await canSignUp(db, env, email))) return json({ error: 'bad_invite' }, 403);
+    const user = await createAccount(db, env, { email, username, pw });
+    if (!user) {
       // Lost a race for the same email or username.
+      if (used) await restoreInviteLink(db, used);
       return json({ error: 'username_taken' }, 409);
     }
-    await db.prepare('DELETE FROM invites WHERE email = ?1').bind(email).run();
-    await recordAuthEvent(db, id, 'signup');
-    const recovery = await newRecoveryCode(db, id);
-    return signIn({ id, email, username, role: admin ? 'admin' : 'user', session_id: spaceId }, { recovery });
+    await recordAuthEvent(db, user.id, 'signup');
+    const recovery = await newRecoveryCode(db, user.id);
+    return signIn(user, { recovery });
   }
 
   return json({ error: 'not_found' }, 404);
