@@ -4,6 +4,7 @@ import { useFinance } from '../../context/FinanceContext.jsx';
 import { ICONS, previewHoliday } from '../../holidays/HolidayLayer.jsx';
 import { upcomingHolidays, holidayPrefs, isPicked, deviceCountry } from '../../holidays/holidays.js';
 import { Switch } from './Switch.jsx';
+import { FoldRow } from './FoldRow.jsx';
 
 /** Countries whose Mother's Day, Father's Day or Thanksgiving fall on a different day. */
 const COUNTRIES = [
@@ -42,16 +43,15 @@ export function HolidaySection() {
           <div className="flex-1 min-w-0">
             <p className="text-sm font-semibold text-foreground">Celebrate with the app</p>
             <p className="text-xs text-muted-foreground mt-1">
-              A light touch for a few days around each holiday: snow at Christmas, lights for Hanukkah and Diwali, lanterns for Eid.
-              Turns off with Reduce Motion.
+              Seasonal touches around each holiday. Off with Reduce Motion.
             </p>
           </div>
           <Switch checked={prefs.on} label="Holiday looks" onChange={(v) => set({ holidayLooks: v })} />
         </div>
 
         {prefs.on && (
-          <>
-            <ul className="divide-y divide-border border-t border-border -mx-4" aria-label="Holidays">
+          <FoldRow className="border-t border-border pt-2 -mb-2" title="Choose holidays" value={`${list.filter((h) => isPicked(h, prefs)).length} of ${list.length} on`}>
+            <ul className="divide-y divide-border border-y border-border -mx-4" aria-label="Holidays">
               {list.map((h) => {
                 const Icon = ICONS[h.icon] ?? Sparkles;
                 const on = isPicked(h, prefs);
@@ -92,7 +92,7 @@ export function HolidaySection() {
                 {COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
               </select>
             </label>
-          </>
+          </FoldRow>
         )}
       </div>
     </section>

@@ -25,6 +25,12 @@ test('Settings: holiday looks can be turned off, one at a time, and previewed', 
   const layer = page.locator('.hol-layer');
   await expect(layer).toBeAttached();
 
+  // the list starts closed, with a count on the row
+  const fold = page.getByRole('button', { name: /Choose holidays/ });
+  await expect(fold).toContainText(/\d+ of \d+ on/);
+  await expect(page.getByRole('list', { name: 'Holidays' })).toHaveCount(0);
+  await fold.click();
+
   await page.getByRole('switch', { name: 'Christmas' }).click();
   await expect(layer).toHaveCount(0);
   await page.getByRole('switch', { name: 'Christmas' }).click();
@@ -40,6 +46,7 @@ test('Settings: holiday looks can be turned off, one at a time, and previewed', 
 test('Settings: preview a holiday on a quiet day, and pick the country for Mother’s Day', async ({ page, errors }) => {
   await openApp(page, { now: QUIET, route: 'settings' });
   await expect(page.locator('.hol-layer')).toHaveCount(0);
+  await page.getByRole('button', { name: /Choose holidays/ }).click();
   await page.getByRole('button', { name: 'Preview Diwali' }).click();
   await expect(page.locator('.hol-layer[data-effect="lights"]')).toBeAttached();
   await page.clock.fastForward(10000);

@@ -142,7 +142,11 @@ test('switch style and colour mode in Settings, and it sticks after reload', asy
     // goto reloads; let Settings finish asking for its files first (WebKit gotcha).
     await page.waitForLoadState('networkidle');
     await page.goto('/#/settings');
+    // The style list is folded, with the current style on its row.
+    const styles = page.getByRole('button', { name: /^Style/ });
+    if (await styles.getAttribute('aria-expanded') === 'false') await styles.click();
     await page.getByRole('radio', { name: new RegExp(`Add ${style} `) }).click();
+    await expect(styles).toContainText(style);
     await expect(html).toHaveAttribute('data-theme', style.toLowerCase());
     await page.waitForTimeout(400);
     expect(errors, `${style}: ${errors.join('\n')}`).toEqual([]);

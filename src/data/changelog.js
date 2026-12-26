@@ -25,6 +25,14 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.33.3',
+    date: '2026-12-26',
+    title: 'A shorter Settings page',
+    items: [
+      { icon: 'zap', title: 'Lists that fold away', text: 'Styles and holidays now stay closed until you tap them, and still show what you picked.' },
+    ],
+  },
+  {
     version: '1.33.2',
     date: '2026-12-26',
     title: 'One tap for school',
