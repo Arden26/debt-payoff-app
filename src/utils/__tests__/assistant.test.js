@@ -247,7 +247,7 @@ describe('facts: bills that are behind (Dec 8 2026)', () => {
     const debt = { id: 'd1', name: 'Transworld Schools (missed payments)', balance: 700, minPayment: 100, fromRecurringId: 'r1', missedDates: ['2026-06-01', '2026-07-01'] };
     const facts = buildAssistantFacts({ ...base, recurringItems: [{ ...rent, nextDate: '2027-01-01', catchUpDebtId: 'd1' }], debts: [debt] }, { today: '2026-12-08' });
     expect(facts.behind).toEqual([]);
-    expect(facts.debt.debts[0].catchUpFor).toEqual({ missedPayments: 2, since: '2026-06-01', daysBehind: 190 });
+    expect(facts.debt.debts[0].catchUpFor).toEqual({ months: 'Jun – Jul', missedPayments: 2, since: '2026-06-01', daysBehind: 190 });
   });
 });
 

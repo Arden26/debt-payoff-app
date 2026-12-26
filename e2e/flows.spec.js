@@ -344,6 +344,20 @@ test('a missed bill becomes a debt, and paying it back from Recurring lowers tha
   await waitForSave(saves, (s) => s.debts.some((d) => d.fromRecurringId === 'rec-rent' && d.balance === 1000)
     && s.transactions.some((t) => t.category === 'Debt Payment' && t.amount === 200 && t.debtId));
   await expect(page.getByText('$1,000 behind')).toBeVisible();
+  await expect(page.getByText(/^1 missed payment: .*oldest partly paid$/)).toBeVisible();
+
+  // An earlier month is added only when you pick it, and the monthly pay-back can be lowered.
+  await page.getByRole('button', { name: 'Pay back Rent' }).click();
+  const earlier = page.getByLabel('Missed an earlier month too?');
+  await earlier.selectOption({ index: 1 });
+  await page.getByRole('button', { name: 'Add $1,200' }).click();
+  await waitForSave(saves, (s) => s.debts.some((d) => d.fromRecurringId === 'rec-rent' && d.balance === 2200 && d.missedDates.length === 2));
+  const monthly = page.getByLabel('Planned to pay back each month');
+  await monthly.fill('300');
+  await monthly.blur();
+  await waitForSave(saves, (s) => s.debts.some((d) => d.fromRecurringId === 'rec-rent' && d.minPayment === 300));
+  await page.keyboard.press('Escape');
+  await expect(page.getByText(/^2 missed payments: /)).toBeVisible();
 
   await page.goto('/#/debt');
   await expect(page.getByText('Rent (missed payments)').first()).toBeVisible();

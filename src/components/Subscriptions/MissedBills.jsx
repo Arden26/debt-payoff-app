@@ -3,7 +3,7 @@ import { useFinance } from '../../context/FinanceContext.jsx';
 import { PayLink } from '../Shared/PayLink.jsx';
 import { Modal } from '../Shared/Modal.jsx';
 import { fmt, todayISO, FREQ_LABELS, monthlyEquivalent } from '../../utils/formatters.js';
-import { findMissedBills } from '../../utils/missedBills.js';
+import { findMissedBills, unpaidMissed, monthsLabel, earlierMissedChoices } from '../../utils/missedBills.js';
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -76,8 +76,25 @@ export function MissedBills() {
  * Pay back a bill's catch-up debt from Recurring. It's the same debt payment the Debt page
  * records, so both pages, Safe to spend and the plan move together.
  */
-export function PayBackSheet({ debt, billName, onClose }) {
-  const { dispatch } = useFinance();
+export function PayBackSheet({ billId, onClose }) {
+  const { state } = useFinance();
+  const item = state.recurringItems.find((r) => r.id === billId);
+  const missed = item && unpaidMissed(state, item);
+  if (!missed) return null;
+  return <PayBack item={item} missed={missed} onClose={onClose} />;
+}
+
+function PayBack({ item, missed, onClose }) {
+  const { state, dispatch } = useFinance();
+  const { debt } = missed;
+  const billName = item.name;
+  const earlier = earlierMissedChoices(state, item);
+  const [monthly, setMonthly] = useState(String(parseFloat(debt.minPayment) || ''));
+  const saveMonthly = () => {
+    const value = parseFloat(monthly);
+    if (value > 0 && value !== parseFloat(debt.minPayment)) dispatch({ type: 'UPDATE_DEBT', payload: { ...debt, minPayment: value } });
+    else setMonthly(String(parseFloat(debt.minPayment) || ''));
+  };
   const balance = parseFloat(debt.balance) || 0;
   const suggested = Math.min(balance, parseFloat(debt.minPayment) || balance);
   const [amount, setAmount] = useState(String(Math.round(suggested * 100) / 100));
@@ -95,7 +112,7 @@ export function PayBackSheet({ debt, billName, onClose }) {
     <Modal title={`Pay back ${billName}`} onClose={onClose} size="sm">
       <form onSubmit={save} className="space-y-4">
         <p className="text-sm text-muted-foreground">
-          {fmt.currency(balance)} left on {debt.name}. This is recorded as a payment on that debt, so it shows on the Debt page too.
+          {fmt.currency(balance)} left on {debt.name}{missed.count > 0 ? ` (${monthsLabel(missed.dates)})` : ''}. This is recorded as a payment on that debt, so it shows on the Debt page too.
         </p>
         <PayLink debtId={debt.id} name={billName} label="Pay on their website" className="text-primary" />
         <div>
@@ -112,6 +129,39 @@ export function PayBackSheet({ debt, billName, onClose }) {
           <button type="submit" className="btn-primary" disabled={value <= 0}>Pay {fmt.currency(value)}</button>
         </div>
       </form>
+      <div className="mt-4 pt-4 border-t border-slate-100 space-y-4">
+        <div>
+          <label htmlFor="payback-monthly" className="label">Planned to pay back each month</label>
+          <input id="payback-monthly" className="input" type="number" inputMode="decimal" step="0.01" min="0.01"
+            value={monthly} onChange={(e) => setMonthly(e.target.value)} onBlur={saveMonthly} />
+          <p className="text-xs text-slate-400 mt-0.5">This is on top of the regular {billName} payment. Lower it if both is too much.</p>
+        </div>
+        {earlier.length > 0 && <EarlierMonth item={item} choices={earlier} each={missed.each} />}
+      </div>
     </Modal>
+  );
+}
+
+/** Months from before the app was counting: you say which you missed; nothing is added by itself. */
+function EarlierMonth({ item, choices, each }) {
+  const { dispatch } = useFinance();
+  const [date, setDate] = useState('');
+  const picked = choices.find((c) => c.date === date);
+  const add = () => {
+    dispatch({ type: 'ADD_MISSED_MONTH', id: item.id, date });
+    setDate('');
+  };
+  return (
+    <div>
+      <label htmlFor="payback-earlier" className="label">Missed an earlier month too?</label>
+      <div className="flex gap-2">
+        <select id="payback-earlier" className="input flex-1 min-w-0" value={picked ? date : ''} onChange={(e) => setDate(e.target.value)}>
+          <option value="">Pick a month</option>
+          {choices.map((c) => <option key={c.date} value={c.date}>{c.label}</option>)}
+        </select>
+        <button type="button" className="btn-secondary whitespace-nowrap" disabled={!picked} onClick={add}>Add {fmt.currency(each)}</button>
+      </div>
+      <p className="text-xs text-slate-400 mt-0.5">Only months you didn’t pay. Leave paid ones alone.</p>
+    </div>
   );
 }

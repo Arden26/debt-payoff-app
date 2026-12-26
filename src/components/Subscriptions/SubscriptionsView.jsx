@@ -11,7 +11,7 @@ import { PageHeader, StatTile } from '../ui/layout.jsx';
 import { RowActions, SwipeRow } from '../ux/RowActions.jsx';
 import { useUndo } from '../../hooks/useUndo.js';
 import { MissedBills, PayBackSheet } from './MissedBills.jsx';
-import { behindOn } from '../../utils/missedBills.js';
+import { unpaidMissed, monthsLabel } from '../../utils/missedBills.js';
 import { billDebtIds } from '../../utils/billDebts.js';
 import { billDebtTotal } from '../../utils/recurringLink.js';
 import { RecurringChecks } from './RecurringChecks.jsx';
@@ -25,7 +25,7 @@ export function SubscriptionsView() {
   const [editing, setEditing] = useState(null);
   const [typeFilter, setTypeFilter] = useState('all');
   const [justPaid, setJustPaid] = useState({}); // tracks brief ✓ flash per item
-  const [payingBack, setPayingBack] = useState(null); // { debt, billName }
+  const [payingBack, setPayingBack] = useState(null); // { billId }
 
   const [logging, setLogging] = useState(null); // pay that varies: asks what you got
   // Income amounts: pay that varies counts as what you usually get (utils/comingIn.js).
@@ -135,7 +135,7 @@ export function SubscriptionsView() {
                     const days = daysUntil(item.nextDate);
                     const urgent = days <= 3 && type !== 'income';
                     // Missed payments added as a debt: what's left to pay back, read from that debt.
-                    const behind = type !== 'income' ? behindOn(state, item) : null;
+                    const behind = type !== 'income' ? unpaidMissed(state, item) : null;
                     return (
                       <SwipeRow key={item.id} onEdit={() => setEditing(item)} onDelete={() => remove({ type: 'DELETE_RECURRING', id: item.id }, `${item.name} deleted`)}>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 hover:bg-slate-50/60 group transition-colors">
@@ -178,7 +178,7 @@ export function SubscriptionsView() {
                             return (
                               <div className="text-xs text-slate-500">
                                 <div className="truncate">Pays {paid.length > 1 ? `${paid.length} debts: ${paid.map((d) => d.name).join(', ')}` : paid[0].name}</div>
-                                {total && total.owed > 0 && <div>{fmt.currency(total.owed)} left to pay{paid.length > 1 ? ' in total' : ''}</div>}
+                                {total && total.owed > 0 && total.owed !== behind?.owed && <div>{fmt.currency(total.owed)} left to pay{paid.length > 1 ? ' in total' : ''}</div>}
                               </div>
                             );
                           })()}
@@ -190,8 +190,13 @@ export function SubscriptionsView() {
                           {behind && (
                             <div className="flex flex-wrap items-center gap-x-2 text-xs mt-0.5">
                               <span className="text-attention font-medium">{fmt.currency(behind.owed)} behind</span>
+                              {behind.count > 0 && (
+                                <span className="basis-full order-last text-slate-500">
+                                  {behind.count} missed payment{behind.count === 1 ? '' : 's'}: {monthsLabel(behind.dates)}{behind.partial ? ', oldest partly paid' : ''}
+                                </span>
+                              )}
                               <button
-                                onClick={() => setPayingBack({ debt: behind.debt, billName: item.name })}
+                                onClick={() => setPayingBack({ billId: item.id })}
                                 className="text-primary font-medium underline-offset-2 hover:underline"
                                 aria-label={`Pay back ${item.name}`}
                               >

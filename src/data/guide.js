@@ -46,6 +46,7 @@ export const GUIDE = [
     id: 'bills', page: 'subscriptions', title: 'Recurring, planned and coming in',
     tips: [
       'Recurring holds bills and subscriptions. A bill can pay a debt.',
+      'A bill you’re behind on shows which months you missed. Pay back settles the oldest first.',
       'Give a bill its payment website to pay early or retry a failed charge in one tap.',
       'Planned expenses are future costs you can save for bit by bit.',
       'Money coming in keeps your paydays and money you’re expecting.',
