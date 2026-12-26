@@ -118,7 +118,7 @@ export function DebtList({ debts, onEdit, onDelete, onPay }) {
                 />
               </div>
 
-              {!isFullyPaid && <BillActions debtId={debt.id} name={debt.name} canAsk={Boolean(agents)} onOpen={setSheet} className="mt-1.5 text-primary" />}
+              {!isFullyPaid && <BillActions debtId={debt.id} name={debt.name} agents={agents} onOpen={setSheet} className="mt-1.5 text-primary" />}
 
               <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-400 mt-1">
                 <span className="whitespace-nowrap">
