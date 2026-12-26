@@ -5,6 +5,7 @@ import { cn } from '../../lib/utils.js';
 import { todayISO } from '../../utils/formatters.js';
 import { STARTER_MIN, STARTER_MAX, toggleShortPlan } from '../../utils/freedom.js';
 import { useFreedom, usd, dayName, monthsText } from './useFreedom.js';
+import { Collapsible } from '../ux/Collapsible.jsx';
 
 /**
  * Money between now and payday: Safe to spend today, the cash-flow forecast and the starter
@@ -302,8 +303,11 @@ export function ForecastCard({ className }) {
   const { warning, low, days, paydays, payday } = forecast;
   const upcoming = days.flatMap((d) => d.bills.map((b) => ({ ...b, after: d.balance }))).slice(0, 6);
   return (
-    <section className={cn('card p-4 md:p-5 min-w-0 space-y-3', className)}>
-      <CardHead eyebrow={`To ${dayName(forecast.end)}`} title="Cash-flow forecast" />
+    <Collapsible className={className} eyebrow={`To ${dayName(forecast.end)}`} title="Cash-flow forecast" tone={warning ? 'bad' : undefined}
+      value={warning
+        ? `Heads up: ${warning.bill ? warning.bill.name : 'spending'} would take you ${usd(warning.short)} below $0 on ${dayName(warning.date)}`
+        : `Stays above $0, lowest ${usd(low.balance)}`}>
+      <div className="space-y-3">
       {warning ? (
         <div className="rounded-xl border border-expense/30 bg-expense/10 px-3 py-2.5 text-sm" role="alert">
           <b className="text-expense">Heads up: </b>
@@ -335,7 +339,8 @@ export function ForecastCard({ className }) {
         Starts from {usd(forecast.start)}. Takes out bills and minimums on their dates{forecast.daily > 0 ? ` and your usual ${usd(forecast.daily)} a day of day-to-day spending` : ''}, and adds about {usd(payday?.amount || 0)} each payday.
       </p>
       <OnHandEditor onHand={onHand} compact />
-    </section>
+      </div>
+    </Collapsible>
   );
 }
 

@@ -6,6 +6,7 @@ import { notify } from '../../lib/notify.js';
 import { track } from '../../lib/usage.js';
 import { confirmSheet } from '../../lib/confirm.js';
 import { agentsApi, copyForDuet, DUET_URL, paysInDuet, ROUTINE_MESSAGE, SHOW_AGENTS } from '../../lib/agents.js';
+import { FoldRow } from './FoldRow.jsx';
 
 const CONNECTOR = 'https://financeos-mcp.spotterlink.app';
 const MCP_URL = `${CONNECTOR}/mcp`;
@@ -29,6 +30,8 @@ export function AgentApps() {
   const [ticket, setTicket] = useState('');
   const [started, setStarted] = useState(''); // the app whose Connect was tapped
 
+  // Arrived from a bill's "Pay for me": the card starts open.
+  const [asked] = useState(() => Boolean(sessionStorage.getItem(SHOW_AGENTS)));
   const known = useRef(null); // ids seen so far, to notice an app that just connected
 
   const newTicket = useCallback(async () => setTicket((await agentsApi({ action: 'link' }))?.ticket || ''), []);
@@ -57,7 +60,7 @@ export function AgentApps() {
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onShow); };
   }, [load, newTicket]);
 
-  // Arrived from a bill's "Pay for me": bring this card into view.
+  // ...and is brought into view.
   const ready = Boolean(apps);
   useEffect(() => {
     if (!ready || !sessionStorage.getItem(SHOW_AGENTS)) return;
@@ -89,9 +92,10 @@ export function AgentApps() {
   };
 
   return (
-    <section className="space-y-3" aria-labelledby="agent-apps">
-      <h2 id="agent-apps" className="eyebrow !font-mono px-1 scroll-mt-24">Agent apps</h2>
-      <div className="card p-4 space-y-4" data-testid="agent-apps">
+    <section id="agent-apps" className="scroll-mt-24">
+      <FoldRow className="card px-4 py-2" title="Agent apps" defaultOpen={asked || Boolean(started)}
+        value={apps.length ? apps.map((a) => a.name).join(', ') : 'Connect Claude or Muse'}>
+      <div className="space-y-4 pb-2" data-testid="agent-apps">
         <div className="flex items-start gap-3">
           <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
             <Bot className="w-[18px] h-[18px]" />
@@ -167,6 +171,7 @@ export function AgentApps() {
           <Link2 className="w-3.5 h-3.5" /> Copy link for another app
         </button>
       </div>
+      </FoldRow>
     </section>
   );
 }

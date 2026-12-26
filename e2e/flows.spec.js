@@ -201,6 +201,7 @@ test('split calculator splits a typed amount', async ({ page, errors }) => {
 
 test('budget: use all suggested limits', async ({ page, errors }) => {
   const { saves } = await openApp(page, { route: 'budget' });
+  await page.getByRole('button', { name: 'Review' }).click();
   await page.getByRole('button', { name: 'Use all suggested limits' }).click();
   await waitForSave(saves, (s) => s.budgetCategories.some((c) => c.name === 'Food' && Number(c.limit ?? c.budget ?? c.monthlyLimit) > 0));
   expect(errors).toEqual([]);

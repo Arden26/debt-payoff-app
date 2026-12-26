@@ -115,9 +115,9 @@ function MonthOverview({ o }) {
   ].filter((r) => r.amount > 0.5 || r.label === 'Debt payments');
   const short = o.left < 0;
   return (
-    <Card>
-      <CardContent className="pt-5 space-y-4">
-        <CardHead eyebrow="What actually happened · monthly average" title="Your month" />
+    <Collapsible eyebrow="What actually happened · monthly average" title="Your month" tone={short ? 'bad' : undefined}
+      value={`${fmt.currency(Math.abs(o.left))} ${short ? 'short' : 'left'} each month`}>
+      <div className="space-y-4">
         <div className="flex items-baseline justify-between gap-3 text-sm">
           <span className="text-foreground font-semibold">Income</span>
           <span className="font-semibold tabular-nums text-income">{fmt.currency(o.income)}</span>
@@ -143,8 +143,8 @@ function MonthOverview({ o }) {
             ? 'You’ve been spending more than you bring in. The gap usually comes from savings, credit or money you had before.'
             : 'This is what’s free after everything above. The suggestions below say where it would help most.'}
         </p>
-      </CardContent>
-    </Card>
+      </div>
+    </Collapsible>
   );
 }
 
@@ -267,9 +267,8 @@ function NextSteps({ p }) {
 function BudgetTable({ p, setPlanId }) {
   const chosenByYou = p.plan.id !== p.recommendedId;
   return (
-    <Card>
-      <CardContent className="pt-5 space-y-4">
-        <CardHead eyebrow="What to aim for" title={chosenByYou ? `Your plan: ${p.plan.label}` : 'Suggested budget'} />
+    <Collapsible eyebrow="What to aim for" title="Suggested budget" value={chosenByYou ? `Your plan: ${p.plan.label}` : `${p.plan.label} suggested`}>
+      <div className="space-y-4">
         <p className="text-sm text-muted-foreground -mt-1">
           {chosenByYou
             ? `You picked ${p.plan.label}. The split calculator and suggested budget limits use it too. ${p.recommendedReason}`
@@ -345,8 +344,8 @@ function BudgetTable({ p, setPlanId }) {
         {p.month.short > 0 && (
           <p className="text-xs text-expense">Your debt minimums are {fmt.currency(p.month.short)} a month more than this plans on.</p>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </Collapsible>
   );
 }
 

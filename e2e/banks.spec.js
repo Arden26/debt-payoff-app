@@ -2,7 +2,7 @@
  * Settings → Banks: connect SimpleFIN Bridge with a setup token, see its banks, and see a Plaid
  * bank that quietly stopped sending data flagged with a Reconnect button. Every style.
  */
-import { test, expect, openApp, STYLES, SCENARIOS } from './fixtures.js';
+import { test, expect, openApp, STYLES, SCENARIOS, unfold } from './fixtures.js';
 
 const sideways = (page) => page.evaluate(() => {
   const out = [{ what: 'page', by: document.documentElement.scrollWidth - window.innerWidth }];
@@ -37,6 +37,7 @@ for (const style of STYLES) {
     if (isMobile) await page.setViewportSize({ width: 320, height: 800 });
     const { saves } = await openApp(page, { style, scenario: 'empty', route: 'settings' });
     await mockSimplefin(page);
+    await unfold(page, 'Banks');
     const card = page.getByTestId('simplefin-card');
     await card.scrollIntoViewIfNeeded();
     await expect(card.getByText('Connect with SimpleFIN Bridge')).toBeVisible();
@@ -108,6 +109,7 @@ for (const style of STYLES) {
     // Routes were added after the app opened: open Settings again so config is asked through them.
     await page.waitForLoadState('networkidle'); // Safari reports a request cut off by the reload as an error
     await page.reload();
+    await unfold(page, 'Banks');
     const connect = page.getByRole('button', { name: 'Connect a bank' });
     await connect.scrollIntoViewIfNeeded();
     await connect.click();
@@ -129,6 +131,7 @@ test('Connect hides when the free Teller connections are used up', async ({ page
   await mockTeller(page, { remaining: 0 });
   await page.waitForLoadState('networkidle'); // Safari reports a request cut off by the reload as an error
   await page.reload();
+  await unfold(page, 'Banks');
   await expect(page.getByTestId('teller-full')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Connect a bank' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Import a CSV' })).toBeVisible();
@@ -140,6 +143,7 @@ test('Connect with Plaid hides when the Plaid plan is full', async ({ page, erro
   await page.route('**/api/plaid', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ cap: 10, used: 10, remaining: 0 }) }));
   await page.waitForLoadState('networkidle'); // Safari reports a request cut off by the reload as an error
   await page.reload();
+  await unfold(page, 'Banks');
   await expect(page.getByTestId('plaid-full')).toContainText('All 10 Plaid connections');
   await expect(page.getByRole('button', { name: 'Connect a bank' })).toHaveCount(0);
   expect(errors).toEqual([]);

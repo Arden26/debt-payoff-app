@@ -3,7 +3,7 @@ import { useFinance } from '../../context/FinanceContext.jsx';
 import { useTheme } from '../../hooks/useTheme.js';
 import { THEMES } from '../../themes/themes.js';
 import { ReminderSettings } from '../Shared/ReminderSettings.jsx';
-import { DataPanel, SyncBadge } from '../Layout/DataPanel.jsx';
+import { DataPanel } from '../Layout/DataPanel.jsx';
 import { BrandMark } from '../Layout/Brand.jsx';
 import { cn } from '../../lib/utils.js';
 import { PageHeader } from '../ui/layout.jsx';
@@ -24,6 +24,15 @@ const MODES = [
   { id: 'dark', label: 'Dark', Icon: Moon },
   { id: 'system', label: 'Auto', Icon: MonitorSmartphone },
 ];
+
+const SYNC_TEXT = { connected: 'Synced', connecting: 'Syncing', too_large: 'Not saved', server_error: 'Server unavailable' };
+
+function remindersValue({ notificationsEnabled, reminderDaysBefore }) {
+  const allowed = typeof Notification !== 'undefined' && Notification.permission === 'granted';
+  if (!notificationsEnabled || !allowed) return 'Off';
+  const days = reminderDaysBefore ?? 3;
+  return `On · ${days} day${days === 1 ? '' : 's'} before`;
+}
 
 export function SettingsView({ onNavigate }) {
   const { state, dispatch, dbStatus } = useFinance();
@@ -74,20 +83,20 @@ export function SettingsView({ onNavigate }) {
       <IncomeModeSection />
 
       {/* ── Reminders ──────────────────────────────────────────── */}
-      <section className="space-y-3">
-        <h2 className="eyebrow !font-mono px-1">Reminders</h2>
-        <div className="card p-4">
+      <section>
+        <FoldRow className="card px-4 py-2" title="Payment reminders" value={remindersValue(state.settings)}>
           <ReminderSettings inline />
-        </div>
+        </FoldRow>
       </section>
 
-      <BankConnections />
-
-      <EmailAlerts />
-
-      <WalletTaps />
-
-      <AgentApps />
+      {/* ── Connections: banks, emails, Apple Pay, agent apps ─── */}
+      <div className="space-y-3 empty:hidden">
+        <h2 className="eyebrow !font-mono px-1">Connections</h2>
+        <BankConnections />
+        <EmailAlerts />
+        <WalletTaps />
+        <AgentApps />
+      </div>
 
       {/* ── AI coach ───────────────────────────────────────────── */}
       <section className="space-y-3">
@@ -111,14 +120,12 @@ export function SettingsView({ onNavigate }) {
       </section>
 
       {/* ── Backup & sync ──────────────────────────────────────── */}
-      <section className="space-y-3 min-w-0">
-        <div className="flex items-center justify-between px-1">
-          <h2 className="eyebrow !font-mono">Backup & sync</h2>
-          <SyncBadge status={dbStatus} />
-        </div>
-        <div className="card overflow-hidden">
-          <DataPanel onClose={() => {}} full />
-        </div>
+      <section className="min-w-0">
+        <FoldRow className="card px-4 py-2" title="Backup & sync" value={`${SYNC_TEXT[dbStatus] ?? 'Saved on this device'} · export, restore, erase`}>
+          <div className="-mx-4 -mb-2 border-t border-border">
+            <DataPanel onClose={() => {}} full />
+          </div>
+        </FoldRow>
       </section>
       <WhatsNewButton />
 

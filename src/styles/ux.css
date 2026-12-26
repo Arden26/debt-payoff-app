@@ -35,6 +35,7 @@ html[data-layout='pulse'] .ux-jump { --ux-sticky: 58px; }
 .ux-fold b { font-size: 17px; font-weight: 600; }
 .ux-fold svg { flex: none; opacity: .6; transition: transform .2s; }
 .ux-fold[aria-expanded='true'] svg { transform: rotate(180deg); }
+.ux-more-cats { font-size: 13px; font-weight: 600; padding: 4px 2px; opacity: .8; }
 
 /* Row actions and swipe-to-delete */
 .ux-actions { display: flex; gap: 2px; flex: none; }

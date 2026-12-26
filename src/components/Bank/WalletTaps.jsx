@@ -3,6 +3,7 @@ import { Copy, Loader2, SmartphoneNfc } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { walletApi } from '../../hooks/useWalletTaps.js';
 import { notify } from '../../lib/notify.js';
+import { FoldRow } from '../Settings/FoldRow.jsx';
 
 const SHORTCUT_URL = '/shortcuts/FinanceOS-Tap.shortcut';
 const TAP_URL = 'https://debt-payoff-app.pages.dev/api/wallet-tap';
@@ -93,9 +94,9 @@ export function WalletTaps() {
   const skippedLast = working && status?.lastSkipped;
 
   return (
-    <section className="space-y-3">
-      <h2 className="eyebrow !font-mono px-1">Apple Pay taps</h2>
-      <div className="card p-4 space-y-4" data-testid="wallet-taps">
+    <section>
+      <FoldRow className="card px-4 py-2" title="Apple Pay taps" value={!on ? 'Off' : working ? 'On' : 'Almost there'}>
+      <div className="space-y-4 pb-2" data-testid="wallet-taps">
         <div className="flex items-start gap-3">
           <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
             <SmartphoneNfc className="w-[18px] h-[18px]" />
@@ -175,6 +176,7 @@ export function WalletTaps() {
           </div>
         )}
       </div>
+      </FoldRow>
     </section>
   );
 }

@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { test, openApp } from './fixtures.js';
+import { test, openApp, unfold } from './fixtures.js';
 
 /** Settings → Agent apps. The connector itself is tested in workers/mcp and agentApps.test.js. */
 
@@ -31,6 +31,7 @@ async function openSettings(page, opts) {
 test('Connect Claude and Connect Muse are one tap, with the sign-in already carried along', async ({ page, context, errors }) => {
   await context.route('https://financeos-mcp.spotterlink.app/**', (route) => route.fulfill({ contentType: 'text/html', body: 'ok' }));
   await openSettings(page);
+  await unfold(page, 'Agent apps');
   const card = page.getByTestId('agent-apps');
   const claude = card.getByRole('link', { name: 'Connect Claude' });
   await expect(claude).toHaveAttribute('href', `https://financeos-mcp.spotterlink.app/start?to=claude&ticket=${TICKET}`);
@@ -46,6 +47,7 @@ test('Connect Claude and Connect Muse are one tap, with the sign-in already carr
 test('with Claude connected, one button hands Claude Duet the bills routine', async ({ page, context, errors }) => {
   await context.route('https://claude.ai/**', (route) => route.fulfill({ contentType: 'text/html', body: 'ok' }));
   await openSettings(page, { apps: [{ id: 'app1', name: 'Claude', connectedAt: Date.now() }] });
+  await unfold(page, 'Agent apps');
   await page.evaluate(() => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.copied = t; } } });
   });
@@ -64,6 +66,7 @@ test('with Claude connected, one button hands Claude Duet the bills routine', as
 test('a connected app is listed and can be disconnected', async ({ page, errors }) => {
   const now = Date.now();
   const calls = await openSettings(page, { apps: [{ id: 'app1', name: 'Claude', connectedAt: now - 3 * DAY, lastUsed: now - DAY }] });
+  await unfold(page, 'Agent apps');
   const card = page.getByTestId('agent-apps');
   await expect(card.getByText(/Last used/)).toBeVisible();
   await expect(card.getByRole('link', { name: 'Connect Claude' })).toHaveCount(0);
@@ -77,6 +80,7 @@ test('a connected app is listed and can be disconnected', async ({ page, errors 
 
 test('accounts that can’t connect don’t see the section', async ({ page }) => {
   await openSettings(page, { allowed: false });
+  await unfold(page, 'Apple Pay taps');
   await expect(page.getByTestId('wallet-taps')).toBeVisible();
   await expect(page.getByTestId('agent-apps')).toHaveCount(0);
 });

@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { test, openApp } from './fixtures.js';
+import { test, openApp, unfold } from './fixtures.js';
 
 /**
  * Reminders that arrive when the app is closed (docs/REMINDERS.md). Real push needs a push
@@ -57,6 +57,7 @@ test('turning reminders on signs this phone up for reminders with the app closed
   await openApp(page, { route: 'settings' });
   const calls = await pushApi(page); // after openApp: its catch-all route is registered first
 
+  await unfold(page, 'Payment reminders');
   const toggle = page.getByRole('switch', { name: 'Payment reminders' });
   await toggle.scrollIntoViewIfNeeded();
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
@@ -91,6 +92,7 @@ test('when the server has no reminder keys yet, reminders still work while the a
   await openApp(page, { route: 'settings' });
   await page.route('**/api/push**', (route) => route.fulfill({ json: { configured: false, publicKey: null, subscribed: false } }));
 
+  await unfold(page, 'Payment reminders');
   const toggle = page.getByRole('switch', { name: 'Payment reminders' });
   await toggle.scrollIntoViewIfNeeded();
   await toggle.click();

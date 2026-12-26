@@ -5,7 +5,7 @@ import { debtProgress } from '../../utils/debtProgress.js';
 import { formatCurrency, STRATEGY_LABELS } from '../../utils/debtCalc.js';
 import { useTheme } from '../../hooks/useTheme.js';
 import { chartTheme, withAlpha } from '../../lib/chartTheme.js';
-import { CardHead } from '../ui/layout.jsx';
+import { Collapsible } from '../ux/Collapsible.jsx';
 import { cn } from '../../lib/utils.js';
 import { confirmSheet } from '../../lib/confirm.js';
 import '../PayoffChart.jsx'; // registers the line chart pieces
@@ -95,8 +95,8 @@ export function ProgressCard({ className }) {
   }
 
   return (
-    <section className={cn('card p-4 md:p-5 min-w-0', className)}>
-      <CardHead eyebrow="Progress" title="You vs the plan" className="mb-2" />
+    <Collapsible className={className} eyebrow="Progress" title="You vs the plan" value={headline} tone={status === 'behind' ? 'bad' : undefined}
+      defaultOpen={status === 'behind'}>
       <p className={cn(
         'font-display text-2xl leading-tight',
         status === 'ahead' ? 'text-income' : status === 'behind' ? 'text-expense' : 'text-foreground',
@@ -116,6 +116,6 @@ export function ProgressCard({ className }) {
       <p className="mt-2 text-xs text-muted-foreground">
         The plan updates by itself when you add or remove a debt, or change the extra payment or strategy.
       </p>
-    </section>
+    </Collapsible>
   );
 }

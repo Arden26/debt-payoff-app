@@ -5,6 +5,7 @@ import { InstallLink, installPlatform } from '../Install/InstallSteps.jsx';
 import { GuideSheet } from '../Guide/GuideSheet.jsx';
 import { TrailheadRow } from './TrailheadRow.jsx';
 import { useAuth } from '../../hooks/useAuth.jsx';
+import { FoldRow } from './FoldRow.jsx';
 
 /**
  * Settings → Account: who's signed in, sign out, change password, sign out other devices,
@@ -40,7 +41,12 @@ export function AccountSection({ onNavigate }) {
         </div>
         {!offline && <UsernameRow />}
         <TrailheadRow />
-        {!offline && <SecurityRows />}
+        {!offline && (
+          <FoldRow className="px-4 py-2" title="Password & security"
+            value={account?.recovery === false ? 'Recovery code not set up yet' : 'Password, recovery code, other devices'}>
+            <div className="-mx-4 -mb-2 border-t border-border divide-y divide-border"><SecurityRows /></div>
+          </FoldRow>
+        )}
         {installPlatform() && (
           <div className="px-4 py-3 text-sm"><InstallLink /></div>
         )}

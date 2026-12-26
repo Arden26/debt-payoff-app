@@ -12,7 +12,7 @@ export function LimitSuggestions({ suggestions: s }) {
   const { state, dispatch } = useFinance();
   const [movedToDebt, setMovedToDebt] = useState(false);
   const [picked, setPicked] = useState(() => new Set());
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const [applied, setApplied] = useState(null); // how many were just applied
 
   const changedKey = s.changed.map((r) => `${r.name}:${r.suggested}`).join('|');

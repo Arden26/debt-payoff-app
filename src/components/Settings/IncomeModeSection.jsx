@@ -4,6 +4,7 @@ import { INCOME_MODES, incomeMode, untaggedIncome, findSameMoney } from '../../u
 import { incomeAverage } from '../../utils/incomePlan.js';
 import { fmt } from '../../utils/formatters.js';
 import { cn } from '../../lib/utils.js';
+import { FoldRow } from './FoldRow.jsx';
 
 /**
  * Settings → Main income: cash, bank deposits, or both. Decides which income entries count
@@ -21,18 +22,24 @@ export function IncomeModeSection() {
   const toCheck = useMemo(() => findSameMoney(state.transactions, state.settings).length, [state.transactions, state.settings]);
   const hasIncome = Object.values(averages).some((a) => a.entries > 0);
 
+  const now = averages[mode];
+  const summary = [
+    INCOME_MODES.find((m) => m.id === mode)?.label,
+    hasIncome && `${now?.entries > 0 ? fmt.currency(now.weekly) : '$0'}/wk`,
+    mode === 'mixed' && toCheck > 0 && `${toCheck} to check`,
+    untagged.length > 0 && `${untagged.length} to mark`,
+  ].filter(Boolean).join(' · ');
+
   const pick = (id) => dispatch({ type: 'UPDATE_SETTINGS', payload: { incomeMode: id } });
   const tagAll = (source) => dispatch({ type: 'SET_INCOME_SOURCE', ids: untagged.map((t) => t.id), source });
 
   return (
-    <section className="space-y-3">
-      <div className="px-1">
-        <h2 className="eyebrow !font-mono">Main income</h2>
-        <p className="text-xs text-muted-foreground mt-1">
-          How you get paid. It decides which income counts, so the same money isn’t counted twice. Change it anytime:
-          nothing is deleted, totals just update.
-        </p>
-      </div>
+    <section>
+      <FoldRow className="card px-4 py-2" title="Main income" value={summary}>
+      <p className="text-xs text-muted-foreground">
+        How you get paid. It decides which income counts, so the same money isn’t counted twice. Change it anytime:
+        nothing is deleted, totals just update.
+      </p>
 
       <div role="radiogroup" aria-label="Main income" className="grid gap-2 sm:grid-cols-3">
         {INCOME_MODES.map((m) => {
@@ -79,6 +86,7 @@ export function IncomeModeSection() {
           <button onClick={() => tagAll('bank')} className="btn-secondary !py-1 !px-3 text-xs">Bank</button>
         </div>
       )}
+      </FoldRow>
     </section>
   );
 }

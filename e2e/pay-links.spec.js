@@ -1,5 +1,5 @@
 /** A bill's or debt's payment website: typed once, then one tap away wherever it shows. */
-import { test, expect, openApp, STYLES, SCENARIOS } from './fixtures.js';
+import { test, expect, openApp, STYLES, SCENARIOS, unfold } from './fixtures.js';
 
 const rent = (s) => s.recurringItems?.find((r) => r.id === 'rec-rent');
 
@@ -86,6 +86,7 @@ test('add a link from the row, then hand the payment to an agent', async ({ page
 
   // Switched off in Settings: a new Claude chat with the message typed in.
   await page.evaluate(() => { location.hash = '#/settings'; });
+  await unfold(page, 'Agent apps');
   await page.getByRole('switch', { name: 'Keep bill payments in one chat' }).click();
   await expect.poll(() => saves.some((s) => s.settings?.payInDuet === false), { timeout: 10_000 }).toBe(true);
   await page.evaluate(() => { location.hash = '#/subscriptions'; });

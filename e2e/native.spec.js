@@ -1,6 +1,6 @@
 /** The things that make the home-screen app behave like an iPhone app (not a website). */
 import { readFileSync, existsSync } from 'node:fs';
-import { test, expect, openApp, STYLES } from './fixtures.js';
+import { test, expect, openApp, STYLES, unfold } from './fixtures.js';
 
 const asHomeScreenApp = (page) => page.addInitScript(() => {
   Object.defineProperty(Navigator.prototype, 'standalone', { configurable: true, get: () => true });
@@ -20,6 +20,7 @@ test('every launch screen in index.html exists at the size it says', () => {
 
 test('importing a backup asks with an action sheet: Cancel keeps your data, Replace swaps it', async ({ page, errors }) => {
   const { saves } = await openApp(page, { route: 'settings' });
+  await unfold(page, 'Backup & sync');
   page.on('dialog', () => { throw new Error('a browser pop-up opened'); });
   const sheet = page.getByRole('alertdialog');
   const pick = async () => {
@@ -47,6 +48,7 @@ test('on an iPhone an export opens the share sheet, not a download', async ({ pa
     navigator.share = async ({ files }) => { window.shared.push(files[0].name); };
   });
   await openApp(page, { route: 'settings' });
+  await unfold(page, 'Backup & sync');
   let downloads = 0;
   page.on('download', () => { downloads += 1; });
   await page.getByRole('button', { name: 'Export backup (.json)' }).click();

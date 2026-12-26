@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { test, openApp, SCENARIOS, NOW } from './fixtures.js';
+import { test, openApp, SCENARIOS, NOW, unfold } from './fixtures.js';
 
 /**
  * Apple Pay taps (Settings → Apple Pay taps). The iPhone Shortcut and its automation can't run
@@ -37,6 +37,7 @@ test('setting up Apple Pay taps makes a key and walks through the two iPhone ste
   await openApp(page, { route: 'settings' });
   const calls = await walletApi(page); // after openApp: its catch-all route is registered first
 
+  await unfold(page, 'Apple Pay taps');
   const card = page.getByTestId('wallet-taps');
   await card.scrollIntoViewIfNeeded();
   await expect(card.getByText('Log every tap on its own')).toBeVisible();

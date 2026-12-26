@@ -4,6 +4,7 @@ import { CardHead } from '../ui/layout.jsx';
 import { cn } from '../../lib/utils.js';
 import { windfallWhatIf, utilLevel } from '../../utils/freedom.js';
 import { useFreedom, usd, monthsText } from './useFreedom.js';
+import { Collapsible } from '../ux/Collapsible.jsx';
 
 /**
  * Debt page tools: a windfall what-if, the lower-rate finder with a call script, and card
@@ -90,9 +91,13 @@ export function LowerRateCard({ className }) {
   const copy = async (d) => {
     try { await navigator.clipboard.writeText(d.script); setCopied(d.id); setTimeout(() => setCopied(null), 1800); } catch { /* no clipboard: the text is on screen */ }
   };
+  const best = lowerRate.debts
+    .flatMap((d) => d.ideas.map((i) => ({ name: d.name, saves: i.saves || 0 })))
+    .sort((a, b) => b.saves - a.saves)[0];
   return (
-    <section className={cn('card p-4 md:p-5 min-w-0 space-y-3', className)}>
-      <CardHead eyebrow="Worth a phone call" title="Lower your rate" />
+    <Collapsible className={className} eyebrow="Worth a phone call" title="Lower your rate"
+      value={best?.saves ? `Save about ${usd(best.saves)} on ${best.name}` : `${lowerRate.debts.length} card${lowerRate.debts.length === 1 ? '' : 's'} to ask about`}>
+      <div className="space-y-3">
       <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2 items-start">
         {lowerRate.debts.map((d) => (
           <li key={d.id} className="rounded-xl border border-border px-3 py-3 space-y-2">
@@ -122,7 +127,8 @@ export function LowerRateCard({ className }) {
         ))}
       </ul>
       <p className="text-xs text-muted-foreground">Estimates over the next year at your current payment. The number to call is on the back of your card or your statement. Never close your oldest card just to move a balance.</p>
-    </section>
+      </div>
+    </Collapsible>
   );
 }
 
@@ -161,8 +167,9 @@ export function UtilizationCard({ className }) {
   const level = utilLevel(u.overall);
   const planFirst = state.debts.find((d) => d.id === u.first?.id);
   return (
-    <section className={cn('card p-4 md:p-5 min-w-0 space-y-3', className)}>
-      <CardHead eyebrow="For your credit score" title="Card utilization" />
+    <Collapsible className={className} eyebrow="For your credit score" title="Card utilization" tone={level === 'high' || level === 'maxed' ? 'bad' : undefined}
+      value={u.overall != null ? `${Math.round(u.overall * 100)}% of your limits used · ${LEVEL[level].label}` : 'Add your card limits'}>
+      <div className="space-y-3">
       {u.overall != null && (
         <div className="flex items-baseline justify-between gap-3">
           <span className="text-sm text-muted-foreground">All cards together</span>
@@ -202,7 +209,8 @@ export function UtilizationCard({ className }) {
         </div>
       )}
       <p className="text-xs text-muted-foreground">Under 30% on each card and overall is good, under 10% is best. Scores read the balance on your statement, so pay before the statement closes, not just by the due date. Your payoff plan still decides where extra money goes for interest.</p>
-    </section>
+      </div>
+    </Collapsible>
   );
 }
 
