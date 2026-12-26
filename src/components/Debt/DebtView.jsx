@@ -8,13 +8,14 @@ import { StrategyPanel } from '../StrategyPanel.jsx';
 import { TimelineTable } from '../TimelineTable.jsx';
 import { Summary } from '../Summary.jsx';
 import { ExportButtons } from '../ExportButtons.jsx';
-import { simulatePayoff, formatCurrency } from '../../utils/debtCalc.js';
+import { simulatePayoff, formatCurrency, STRATEGY_LABELS } from '../../utils/debtCalc.js';
 import { Modal } from '../Shared/Modal.jsx';
 import { DebtSuggestions } from '../Bank/DebtSuggestions.jsx';
 import { isTrackedKlarna, klarnaFormValues, klarnaFormResult } from '../../utils/klarna.js';
 import { PageHeader, CardHead } from '../ui/layout.jsx';
 import { DebtTools } from '../Freedom/DebtTools.jsx';
 import { JumpNav } from '../ux/JumpNav.jsx';
+import { Collapsible } from '../ux/Collapsible.jsx';
 import { useUndo } from '../../hooks/useUndo.js';
 import { todayISO } from '../../utils/formatters.js';
 import { debtBudget } from '../../utils/insights.js';
@@ -22,6 +23,9 @@ import { debtBudget } from '../../utils/insights.js';
 // The chart library is large and only this page draws charts, so it loads with them.
 const PayoffChart = lazy(() => import('../PayoffChart.jsx').then((m) => ({ default: m.PayoffChart })));
 const ProgressCard = lazy(() => import('./ProgressCard.jsx').then((m) => ({ default: m.ProgressCard })));
+
+// Wide screens have room for the chart beside the inputs; on a phone it starts folded.
+const WIDE = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1280px)').matches;
 
 const TABS = [
   { id: 'chart', label: 'Chart' },
@@ -113,13 +117,13 @@ export function DebtView({ header } = {}) {
             )}
           </section>
 
-          <section data-jump="Monthly" className="order-2 card p-4 md:p-5 min-w-0">
-            <CardHead eyebrow="Each month" title="What you put toward debt" className="mb-3" />
+          <Collapsible data-jump="Monthly" className="order-2" eyebrow="Each month" title="What you put toward debt" defaultOpen={monthlyBudget <= 0}
+            value={monthlyBudget > 0 ? `${formatCurrency(monthlyBudget)} a month` : 'Not set yet'}>
             <IncomeSettings income={income} onChange={setIncome} debts={debts} strategy={strategy} />
-          </section>
+          </Collapsible>
 
-          <section data-jump="Strategy" className="debt-strategy order-4 md:col-span-2 card p-4 md:p-5 min-w-0">
-            <CardHead eyebrow="How extra money is spent" title="Strategy" className="mb-3" />
+          <Collapsible data-jump="Strategy" className="debt-strategy order-4 md:col-span-2" eyebrow="How extra money is spent" title="Strategy"
+            value={[STRATEGY_LABELS[strategy] || 'Your order', results && !results.neverEnds && `debt-free ${results.payoffDate}`].filter(Boolean).join(' · ')}>
             <StrategyPanel
               strategy={strategy}
               onChange={setStrategy}
@@ -128,7 +132,7 @@ export function DebtView({ header } = {}) {
               onMoveDebt={(id, dir) => dispatch({ type: 'MOVE_DEBT', id, dir })}
               onAddExtra={editExtra}
             />
-          </section>
+          </Collapsible>
         </div>
 
         <div className="debt-results order-3 md:col-span-2 xl:col-span-1 xl:sticky xl:top-6 space-y-4 min-w-0">
@@ -136,8 +140,8 @@ export function DebtView({ header } = {}) {
             <>
               <div data-jump="Progress" className="space-y-4"><Summary results={results} monthlyBudget={monthlyBudget} totalDebt={totalBalance} />
               <Suspense fallback={null}><ProgressCard /></Suspense></div>
-              <div className="card" data-jump="Chart">
-                <div className="flex items-center gap-1 p-3 border-b border-border flex-wrap">
+              <Collapsible data-jump="Chart" eyebrow="Month by month" title="Payoff chart" value="Chart, timeline, payoff order, export" defaultOpen={WIDE()}>
+                <div className="flex items-center gap-1 pb-3 border-b border-border flex-wrap">
                   {TABS.map((tab) => (
                     <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`tab ${activeTab === tab.id ? 'tab-active' : 'tab-inactive'}`}>
                       {tab.label}
@@ -147,12 +151,12 @@ export function DebtView({ header } = {}) {
                     <ExportButtons results={results} debts={debts} income={income} strategy={strategy} />
                   </div>
                 </div>
-                <div className="p-4 md:p-5 overflow-x-auto">
+                <div className="pt-4 overflow-x-auto">
                   {activeTab === 'chart' && <Suspense fallback={<div className="h-64" />}><PayoffChart results={results} debts={debts} /></Suspense>}
                   {activeTab === 'timeline' && <TimelineTable results={results} debts={debts} />}
                   {activeTab === 'payoff-order' && <PayoffOrderPanel results={results} debts={debts} />}
                 </div>
-              </div>
+              </Collapsible>
             </>
           ) : (
             <div className="card p-10 md:p-12 flex flex-col items-center text-center gap-3">
@@ -165,7 +169,7 @@ export function DebtView({ header } = {}) {
       </div>
 
       {/* A windfall what-if, card utilization and the lower-rate finder. */}
-      <div data-jump="Tools" className="contents"><DebtTools /></div>
+      <div data-jump="Tools"><DebtTools /></div>
 
       {showForm && (
         <Modal title="Add Debt" onClose={() => setShowForm(false)}>

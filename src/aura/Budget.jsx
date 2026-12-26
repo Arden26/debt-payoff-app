@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext.jsx';
 import { monthISO } from '../utils/formatters.js';
 import { suggestLimits } from '../utils/limitSuggest.js';
@@ -33,7 +33,11 @@ export function Budget() {
   const autoLimit = b.active.filter((c) => c.auto && c.limit > 0).reduce((sum, c) => sum + c.limit, 0);
   const spent = b.active.filter((c) => c.spent > 0).sort((a, c) => c.spent - a.spent);
   const day = b.isThisMonth ? ` on day ${new Date().getDate()} of ${b.daysInMonth}` : '';
-  const rows = [...b.active, ...b.quiet.filter((c) => c.editable)];
+  const [showQuiet, setShowQuiet] = useState(false);
+  const quiet = b.quiet.filter((c) => c.editable && !(c.limit > 0));
+  // Categories with nothing spent and no limit wait behind one row (unless they're all there is).
+  const fold = b.active.length > 0 && quiet.length > 2;
+  const rows = [...b.active, ...b.quiet.filter((c) => c.editable && !(fold && !showQuiet && quiet.includes(c)))];
 
   return (
     <div className="au au-bespoke" data-tone-local={b.overCats.length ? 'over' : 'ok'}>
@@ -74,6 +78,12 @@ export function Budget() {
               />
             ))}
           </ul>
+          {fold && (
+            <button type="button" className="ux-fold ux-more-cats" aria-expanded={showQuiet} onClick={() => setShowQuiet((v) => !v)}>
+              <span>{showQuiet ? 'Hide' : 'Show'} {quiet.length} with nothing spent</span>
+              <ChevronDown size={18} aria-hidden="true" />
+            </button>
+          )}
         </section>
 
         <div className="au-classic-slot"><LimitSuggestions suggestions={suggestions} /></div>

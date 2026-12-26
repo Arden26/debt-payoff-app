@@ -194,6 +194,15 @@ export async function openApp(page, { scenario = 'full', data, style = 'aura', m
   return { saves, payload, aiCalls: saves.aiCalls };
 }
 
+/** Open folded cards (Settings, Debt, Plan) by their titles; ones already open are left alone. */
+export async function unfold(page, ...titles) {
+  for (const title of titles) {
+    const row = page.locator('button.ux-fold').filter({ hasText: title }).first();
+    await row.waitFor();
+    if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click();
+  }
+}
+
 /** Collect uncaught errors and console errors for the whole test. */
 export const test = base.extend({
   errors: async ({ page }, use) => {

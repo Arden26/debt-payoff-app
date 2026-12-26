@@ -25,6 +25,15 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.35.0',
+    date: '2026-12-26',
+    title: 'Less scrolling',
+    items: [
+      { icon: 'zap', title: 'Long sections fold away', text: 'Settings, Debt and Your plan are far shorter. Each closed card still shows where you stand.' },
+      { icon: 'chart', title: 'A tidier Budget', text: 'Categories with nothing spent wait behind one tap.' },
+    ],
+  },
+  {
     version: '1.34.1',
     date: '2026-12-26',
     title: 'Bills counted right',

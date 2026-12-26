@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Plus, ArrowDownLeft, ArrowUpRight, ChevronRight, ChevronLeft, CalendarClock, TrendingUp, TrendingDown,
-  Sparkles, AlertTriangle, Zap, Info,
+  Sparkles, AlertTriangle, Zap, Info, ChevronDown,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext.jsx';
 import { monthISO, addDays } from '../utils/formatters.js';
@@ -443,6 +443,7 @@ export function Budget() {
   const { state, dispatch } = useFinance();
   const [month, setMonth] = useState(monthISO(new Date()));
   const [editing, setEditing] = useState(null);
+  const [showQuiet, setShowQuiet] = useState(false);
   const b = useMemo(() => budgetOf(state, month), [state, month]);
   const suggestions = useMemo(() => suggestLimits(state), [state]);
   const suggested = useMemo(() => Object.fromEntries(suggestions.rows.map((r) => [r.name, r])), [suggestions]);
@@ -461,7 +462,10 @@ export function Budget() {
   };
   const pct = b.totalLimit > 0 ? (b.spentLimited / b.totalLimit) * 100 : 0;
   const over = b.spentLimited > b.totalLimit + 0.005;
-  const rows = [...b.active, ...b.quiet.filter((c) => c.editable)];
+  // Categories with nothing spent and no limit wait behind one row (unless they're all there is).
+  const quiet = b.quiet.filter((c) => c.editable && !(c.limit > 0));
+  const fold = b.active.length > 0 && quiet.length > 2;
+  const rows = [...b.active, ...b.quiet.filter((c) => c.editable && !(fold && !showQuiet && quiet.includes(c)))];
 
   return (
     <div className="au ps">
@@ -509,6 +513,12 @@ export function Budget() {
               onEdit={() => setEditing(c.name)} onCancel={() => setEditing(null)} onSave={(v) => save(c.name, v)}
             />
           ))}
+          {fold && (
+            <button type="button" className="ux-fold ux-more-cats" aria-expanded={showQuiet} onClick={() => setShowQuiet((v) => !v)}>
+              <span>{showQuiet ? 'Hide' : 'Show'} {quiet.length} with nothing spent</span>
+              <ChevronDown size={18} aria-hidden="true" />
+            </button>
+          )}
         </Group>
       </div>
     </div>

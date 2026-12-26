@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { test, openApp, NOW } from './fixtures.js';
+import { test, openApp, NOW, unfold } from './fixtures.js';
 
 /** Settings → Bank emails. /api/mail is faked; reading and matching are unit tested. */
 
@@ -28,6 +28,7 @@ test('connecting an iCloud inbox adds its bank alerts', async ({ page, errors })
   await expect(page.getByTestId('email-alerts')).toHaveCount(0);
   await page.evaluate(() => { window.location.hash = '#/settings'; });
 
+  await unfold(page, 'Bank emails');
   const card = page.getByTestId('email-alerts');
   await card.scrollIntoViewIfNeeded();
   await card.getByLabel('Your email address').fill('arden@icloud.com');

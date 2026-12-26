@@ -4,6 +4,7 @@ import { useFinance } from '../../context/FinanceContext.jsx';
 import { mailApi } from '../../hooks/useEmailAlerts.js';
 import { providerFor, isEmail } from '../../../server/mail/providers.js';
 import { notify } from '../../lib/notify.js';
+import { FoldRow } from '../Settings/FoldRow.jsx';
 
 const WHY = {
   bad_login: 'That password didn’t work. Use an app password, not your normal one.',
@@ -75,9 +76,10 @@ export function EmailAlerts() {
   };
 
   return (
-    <section className="space-y-3">
-      <h2 className="eyebrow !font-mono px-1">Bank emails</h2>
-      <div className="card p-4 space-y-4" data-testid="email-alerts">
+    <section>
+      <FoldRow className="card px-4 py-2" title="Bank emails" defaultOpen={links.some((l) => l.error === 'bad_login')}
+        value={links.some((l) => l.error === 'bad_login') ? 'Sign-in stopped working' : links.length ? links.map((l) => l.address).join(', ') : 'Off'}>
+      <div className="space-y-4 pb-2" data-testid="email-alerts">
         <div className="flex items-start gap-3">
           <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
             <Mail className="w-[18px] h-[18px]" />
@@ -132,6 +134,7 @@ export function EmailAlerts() {
           {problem && <p className="text-xs text-destructive" role="alert">{problem}</p>}
         </form>
       </div>
+      </FoldRow>
     </section>
   );
 }

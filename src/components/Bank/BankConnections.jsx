@@ -6,6 +6,7 @@ import { fmt } from '../../utils/formatters.js';
 import { cn } from '../../lib/utils.js';
 import { Modal } from '../Shared/Modal.jsx';
 import { CSVImport } from '../Transactions/CSVImport.jsx';
+import { FoldRow } from '../Settings/FoldRow.jsx';
 
 function ago(ts) {
   if (!ts) return 'not synced yet';
@@ -41,10 +42,17 @@ export function BankConnections() {
   // A link that can sync here: Teller when it's set up, Plaid for allowed accounts.
   const live = (l) => (l.provider === 'teller' ? tellerReady : canConnect);
 
+  const broken = allLinks.filter((l) => l.status && l.status !== 'ok' && l.error);
+  const needsYou = broken.length > 0 || Boolean(error);
+  const names = allLinks.map((l) => l.institution).filter(Boolean);
+  const bankSummary = broken.length ? `${broken[0].institution || 'A bank'} needs attention`
+    : names.length ? names.join(', ')
+      : allLinks.length ? 'Connected' : 'Not connected';
+
   return (
-    <section className="space-y-3">
-      <div className="flex items-center justify-between gap-3 px-1">
-        <h2 className="eyebrow !font-mono">Banks</h2>
+    <section>
+      <FoldRow className="card px-4 py-2" title="Banks" value={bankSummary} defaultOpen={needsYou}>
+      <div className="flex justify-end empty:hidden">
         {allLinks.some((l) => l.provider === 'simplefin' || live(l)) && (
           <button
             onClick={() => syncAll({ force: true, manual: true })}
@@ -198,6 +206,7 @@ export function BankConnections() {
           <CSVImport onClose={() => setImporting(false)} />
         </Modal>
       )}
+      </FoldRow>
     </section>
   );
 }

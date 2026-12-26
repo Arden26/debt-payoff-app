@@ -6,7 +6,7 @@
  * - Signing out leaves no money data on the device.
  */
 import { readFileSync } from 'node:fs';
-import { test, expect, openApp, STYLES, ROUTES } from './fixtures.js';
+import { test, expect, openApp, STYLES, ROUTES, unfold } from './fixtures.js';
 
 function headersFile() {
   const text = readFileSync(new URL('../public/_headers', import.meta.url), 'utf8');
@@ -67,6 +67,7 @@ test('change password, sign out other devices, and delete account in Settings', 
     return json({ ok: true });
   });
 
+  await unfold(page, 'Password & security');
   await page.getByRole('button', { name: /Change password/ }).first().click();
   await page.getByLabel('Current password').fill('not-it-at-all');
   await page.getByLabel('New password').fill('a-brand-new-one');
