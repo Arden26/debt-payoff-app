@@ -56,6 +56,27 @@ export async function setSignupMode(db, mode) {
   return true;
 }
 
+/**
+ * What stands in the password column for someone who joined with Trailhead and has no password
+ * here: it also carries who they are there, so a request approved later still opens for them.
+ * No password can match it (server/auth.js only accepts pbkdf2 ones).
+ */
+const TRAILHEAD_PW = 'trailhead$';
+export const trailheadPw = (sub) => `${TRAILHEAD_PW}${sub}`;
+const trailheadSub = (pw) => (String(pw).startsWith(TRAILHEAD_PW) ? pw.slice(TRAILHEAD_PW.length) : null);
+
+/** False for an account that has only ever signed in with Trailhead. */
+export async function hasPassword(db, userId) {
+  const row = await db.prepare('SELECT pw FROM users WHERE id = ?1').bind(userId).first();
+  return String(row?.pw).startsWith('pbkdf2$');
+}
+
+/** True when this Trailhead person's request to join is still waiting. */
+export async function isRequested(db, sub) {
+  await ensureSignupSchema(db);
+  return Boolean(await db.prepare('SELECT 1 AS x FROM join_requests WHERE pw = ?1').bind(trailheadPw(sub)).first());
+}
+
 /** True when this email unlocks something, so only an invite may register it. */
 export async function reservedEmail(db, env, email) {
   return plaidAllowed(env, { email }) || await aiAllowed(db, env, { email });
@@ -66,6 +87,7 @@ export async function reservedEmail(db, env, email) {
  * Returns the user row, or null when the email or username was taken meanwhile.
  */
 export async function createAccount(db, env, { email, username, pw }, now = Date.now()) {
+  const sub = trailheadSub(pw);
   const admin = isAdminEmail(env, email);
   const user = {
     id: crypto.randomUUID(),
@@ -81,6 +103,10 @@ export async function createAccount(db, env, { email, username, pw }, now = Date
     return null;
   }
   await ensureSignupSchema(db);
+  if (sub) {
+    await db.prepare('INSERT INTO trailhead_links (sub, user_id, email, created_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO NOTHING')
+      .bind(sub, user.id, email, now).run();
+  }
   await db.batch([
     db.prepare('DELETE FROM invites WHERE email = ?1').bind(email),
     db.prepare('DELETE FROM join_requests WHERE email = ?1').bind(email),

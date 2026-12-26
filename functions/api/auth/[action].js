@@ -6,6 +6,8 @@
  *                        owner's sign-up setting allows: server/signupAccess.js; 'approval'
  *                        answers { requested: true } and creates no account yet)
  *                        → { account, recovery }: the recovery code, shown this once
+ * login and signup with { trailhead: true } (no password for signup) also connect the Trailhead
+ *                        person who just came back: ./trailhead/[step].js
  * /api/auth/invite  POST { token }                   → { ok } while an invite link still works
  *                    (checking doesn't use it up)
  * /api/auth/recover POST { login, code, password }  → { account, recovery }: forgot password with
@@ -39,8 +41,10 @@ import {
   emailConfigured, redeemResetToken, validResetToken,
 } from '../../../server/passwordReset.js';
 import {
-  OPEN_SIGNUPS_PER_DAY, REQUESTS_PER_IP, addRequest, createAccount, getSignupMode, isWaiting, listRequests, reservedEmail,
+  OPEN_SIGNUPS_PER_DAY, REQUESTS_PER_IP, addRequest, createAccount, getSignupMode, hasPassword, isWaiting, listRequests, reservedEmail, trailheadPw,
 } from '../../../server/signupAccess.js';
+import { addLink, clearStep, ensureTrailheadSchema, linkFor, noticeOn, readStep, reportStatus, trailheadOn } from '../../../server/trailhead.js';
+import { mergedInto, purgeOldMerges } from '../../../server/accountMerge.js';
 import { notifyOwner } from '../../../server/push.js';
 import { checkInviteLink, redeemInviteLink, restoreInviteLink } from '../../../server/inviteLinks.js';
 
@@ -48,9 +52,16 @@ import { checkInviteLink, redeemInviteLink, restoreInviteLink } from '../../../s
  * The account the browser sees, plus `ai` (may use the AI assistant; the server checks again),
  * `aiServer` (the owner's AI server is in use, so "Faster answers" can be offered: 'own' for the
  * owner, 'owner' for everyone else) and
- * `recovery` (has a recovery code).
+ * `recovery` (has a recovery code). With Trailhead sign-in on (server/trailhead.js) also
+ * `trailhead`: { linked, notice }, and `password: false` for an account that has none.
  */
-const withAi = async (db, env, a) => {
+const withAi = async (db, env, a, trailhead = false) => {
+  const extra = {};
+  if (trailhead) {
+    const { id } = await db.prepare('SELECT id FROM users WHERE email = ?1').bind(a.email).first();
+    extra.trailhead = { linked: Boolean(await linkFor(db, { userId: id })), notice: await noticeOn(db) };
+    if (!(await hasPassword(db, id))) extra.password = false;
+  }
   const ai = await aiAllowed(db, env, a);
   const server = ai && (await serverOn(env, db));
   return {
@@ -58,6 +69,7 @@ const withAi = async (db, env, a) => {
     ai,
     ...(server ? { aiServer: isOwner(env, a) ? 'own' : 'owner' } : {}),
     recovery: await hasRecoveryCode(db, a.email),
+    ...extra,
   };
 };
 
@@ -79,20 +91,25 @@ export async function onRequest({ request, env, params, waitUntil }) {
   try { await ensureAuthSchema(db); await ensureRecoverySchema(db); } catch { return json({ error: 'db' }, 503); }
   const action = params.action;
   const device = readCookie(request, DEVICE_COOKIE);
+  const trailhead = trailheadOn(env, request);
 
   /** Signs this browser in to the account: the session cookie plus the device one. */
-  const signIn = async (user, extra = {}) => {
+  const signIn = async (user, extra = {}, cookies = []) => {
     const token = await createSession(db, user.id);
     const known = await rememberDevice(db, user.id, device);
-    const account = await withAi(db, env, { email: user.email, username: user.username, role: user.role, sessionId: user.session_id });
-    return json({ account, ...extra }, 200, [sessionCookie(token), deviceCookie(known)]);
+    const account = await withAi(db, env, { email: user.email, username: user.username, role: user.role, sessionId: user.session_id }, trailhead);
+    return json({ account, ...extra }, 200, [sessionCookie(token), deviceCookie(known), ...cookies]);
   };
 
   if (action === 'me') {
     const account = await accountFromRequest(db, request);
-    if (!account) return json({ error: 'auth', signup: await getSignupMode(db) }, 401);
+    if (!account) return json({ error: 'auth', signup: await getSignupMode(db), ...(trailhead ? { trailhead: true } : {}) }, 401);
+    if (isOwner(env, account)) {
+      const report = reportStatus(env, db);
+      if (waitUntil) waitUntil(report); else await report;
+    }
     const requests = isOwner(env, account) ? (await listRequests(db)).length : 0;
-    return json({ account: { ...(await withAi(db, env, account)), ...(requests ? { requests } : {}) } });
+    return json({ account: { ...(await withAi(db, env, account, trailhead)), ...(requests ? { requests } : {}) } });
   }
 
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
@@ -113,7 +130,7 @@ export async function onRequest({ request, env, params, waitUntil }) {
         return json({ error: 'username_taken' }, 409);
       }
     }
-    return json({ account: await withAi(db, env, { ...account, username }) });
+    return json({ account: await withAi(db, env, { ...account, username }, trailhead) });
   }
 
   // Change password (needs the current one); every other device is signed out.
@@ -135,7 +152,9 @@ export async function onRequest({ request, env, params, waitUntil }) {
     if (!account) return json({ error: 'auth' }, 401);
     const body = await readBody(request);
     const ip = request.headers.get('CF-Connecting-IP') || 'local';
-    const bad = await checkCurrentPassword(db, account.userId, body?.password, ip);
+    // Joined with Trailhead by request: no password to ask for, and no code yet. Their first one.
+    const first = !(await hasPassword(db, account.userId)) && !(await hasRecoveryCode(db, account.email));
+    const bad = first ? null : await checkCurrentPassword(db, account.userId, body?.password, ip);
     if (bad) return json({ error: bad }, bad === 'locked' ? 429 : 403);
     return json({ ok: true, recovery: await newRecoveryCode(db, account.userId) });
   }
@@ -155,7 +174,11 @@ export async function onRequest({ request, env, params, waitUntil }) {
     const bad = await checkCurrentPassword(db, account.userId, body?.password, ip);
     if (bad) return json({ error: bad }, bad === 'locked' ? 429 : 403);
     let err;
-    try { err = await deleteAccount(env, account); } catch { return json({ error: 'delete_failed' }, 503); }
+    try {
+      // Accounts combined into this one go too (never for the owner, whose account stays).
+      if (!isOwner(env, account)) await purgeOldMerges(env, account.userId, Date.now(), { all: true });
+      err = await deleteAccount(env, account);
+    } catch { return json({ error: 'delete_failed' }, 503); }
     if (err === 'owner') return json({ error: 'owner_cannot_delete' }, 403);
     return json({ ok: true }, 200, clearCookie());
   }
@@ -192,7 +215,10 @@ export async function onRequest({ request, env, params, waitUntil }) {
   }
 
   const body = await readBody(request);
-  const password = body?.password;
+  // Just back from Trailhead with no account joined to it: signing in or signing up joins it.
+  const person = trailhead && body?.trailhead === true && (action === 'login' || action === 'signup') ? await readStep(db, request, 'new') : null;
+  if (body?.trailhead === true && !person) return json({ error: 'trailhead_expired' }, 400);
+  const password = person && action === 'signup' ? '' : body?.password;
   if (typeof password !== 'string' || password.length > 200) return json({ error: 'bad_password' }, 400);
   const ip = request.headers.get('CF-Connecting-IP') || 'local';
 
@@ -231,20 +257,27 @@ export async function onRequest({ request, env, params, waitUntil }) {
     if (error === 'locked') return json({ error: 'locked' }, 429);
     if (error) {
       if (await isWaiting(db, body?.login ?? body?.email, password)) return json({ error: 'pending' }, 403);
+      const into = await mergedInto(db, body?.login ?? body?.email, password);
+      if (into) return json({ error: 'merged', into }, 403);
       return json({ error: 'wrong' }, 401);
     }
+    if (person && !(await addLink(db, user.id, person))) return json({ error: 'trailhead_other' }, 409);
     await recordAuthEvent(db, user.id, 'login');
-    return signIn(user);
+    return signIn(user, {}, person ? [clearStep('new')] : []);
   }
 
   if (action === 'signup') {
+    if (person?.existingOnly) return json({ error: 'trailhead_existing_only' }, 403);
+    if (person && await linkFor(db, { sub: person.sub })) return json({ error: 'trailhead_expired' }, 409);
+    if (person) await ensureTrailheadSchema(db);
+    const makePw = () => (person ? trailheadPw(person.sub) : hashPassword(password));
     const email = normalizeEmail(body?.email);
     const username = normalizeUsername(body?.username);
     if (!validEmail(email)) return json({ error: 'bad_email' }, 400);
     const keys = [`email:${email}`, `ip:${ip}`];
     if (await isLockedOut(db, keys)) return json({ error: 'locked' }, 429);
     if (!validUsername(username)) return json({ error: 'bad_username' }, 400);
-    if (!validPassword(password)) return json({ error: 'weak_password' }, 400);
+    if (!person && !validPassword(password)) return json({ error: 'weak_password' }, 400);
     // Invite check first, so people who can't join can't probe which usernames exist.
     const linked = body?.invite ? await checkInviteLink(db, body.invite) : false;
     const invited = linked || await canSignUp(db, env, email);
@@ -264,7 +297,7 @@ export async function onRequest({ request, env, params, waitUntil }) {
       await recordFailure(db, requestKey);
       if (await usernameTaken()) return json({ error: 'username_taken' }, 409);
       // The same answer whether or not the email has an account, so strangers can't find out.
-      const pw = await hashPassword(password);
+      const pw = await makePw();
       if (hasAccount) return json({ requested: true });
       const out = await addRequest(db, { email, username, pw });
       if (out.error) return json({ error: out.error }, out.error === 'username_taken' ? 409 : 429);
@@ -291,7 +324,7 @@ export async function onRequest({ request, env, params, waitUntil }) {
     }
     if (await usernameTaken()) return json({ error: 'username_taken' }, 409);
 
-    const pw = await hashPassword(password);
+    const pw = await makePw();
     // Use the link up before creating the account: of two sign-ups at once, only one gets it.
     const used = linked ? await redeemInviteLink(db, body.invite) : null;
     if (linked && !used && !(await canSignUp(db, env, email))) return json({ error: 'bad_invite' }, 403);
@@ -303,7 +336,7 @@ export async function onRequest({ request, env, params, waitUntil }) {
     }
     await recordAuthEvent(db, user.id, 'signup');
     const recovery = await newRecoveryCode(db, user.id);
-    return signIn(user, { recovery });
+    return signIn(user, { recovery }, person ? [clearStep('new')] : []);
   }
 
   return json({ error: 'not_found' }, 404);

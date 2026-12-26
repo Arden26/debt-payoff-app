@@ -18,6 +18,9 @@ import { WhatsNewOnUpdate } from './components/WhatsNew/WhatsNew.jsx';
 import { AuthProvider, useAuth, resetTokenFromHash, inviteTokenFromHash, checkInvite, REQUESTED } from './hooks/useAuth.jsx';
 import { Tour } from './components/Guide/Tour.jsx';
 import { RecoveryCodeSheet } from './components/Auth/RecoveryCodeSheet.jsx';
+import { TrailheadButton, TrailheadWelcome } from './components/Auth/TrailheadWelcome.jsx';
+import { CombineSheet } from './components/Settings/CombineSheet.jsx';
+import { RETURN_NOTICES, takeReturn } from './lib/trailhead.js';
 import { InstallLink } from './components/Install/InstallSteps.jsx';
 import { Button } from './components/ui/button.jsx';
 import { Input } from './components/ui/input.jsx';
@@ -50,9 +53,11 @@ const PlanView = lazyPage(() => import('./components/Split/IncomePlan.jsx'), 'Pl
 const SettingsView = lazyPage(() => import('./components/Settings/SettingsView.jsx'), 'SettingsView');
 const AdminView = lazyPage(() => import('./components/Admin/AdminView.jsx'), 'AdminView');
 
-function LoginPage({ invite }) {
+function LoginPage({ invite, returned }) {
   const { login, signup, signupMode } = useAuth();
   const [requested, setRequested] = useState(false);
+  // Just back from Trailhead: 'new' (no account joined to it yet) or what went wrong.
+  const [back, setBack] = useState(returned);
   const [mode, setMode] = useState(invite ? 'signup' : 'login'); // 'login' | 'signup' | 'recover' | 'forgot'
   // A dead link says so before anyone fills the form in.
   const [inviteOk, setInviteOk] = useState(null);
@@ -101,6 +106,7 @@ function LoginPage({ invite }) {
       </AuthFrame>
     );
   }
+  if (back === 'new') return <AuthFrame><TrailheadWelcome onRequested={() => { setBack(null); setRequested(true); }} onBack={setBack} /></AuthFrame>;
   if (mode === 'recover') return <RecoverAccount initial={identifier.trim()} onBack={() => { setMode('login'); setError(''); }} onNoCode={() => setMode('forgot')} />;
   if (mode === 'forgot') return <ForgotPassword initial={identifier.includes('@') ? identifier.trim() : ''} onBack={() => { setMode('login'); setError(''); }} />;
 
@@ -179,6 +185,7 @@ function LoginPage({ invite }) {
                 {mode !== 'login' ? 'Sign in' : signupMode === 'approval' && !invite ? 'Ask to join' : 'Create your account'}
               </button>
             </p>
+            <TrailheadButton invite={inviteOk === false ? null : invite} problem={back} />
     </AuthFrame>
   );
 }
@@ -403,12 +410,13 @@ const pageFromHash = () => {
 /** Holds the page's place for the moment its code takes to arrive. */
 const PageLoading = () => <div className="min-h-[70vh]" aria-busy="true" />;
 
-function AppShell() {
+function AppShell({ returned }) {
   const [page, setPage] = useState(pageFromHash);
   const [quickAdd, setQuickAdd] = useState(false);
   const { layout } = useTheme();
   const { account } = useAuth();
-  const { dbStatus } = useFinance();
+  const { dbStatus, state, dispatch, synced } = useFinance();
+  const [combining, setCombining] = useState(returned === 'merge');
   useScrolledFlag();
   useWalletTaps();
   useEmailAlerts();
@@ -447,6 +455,26 @@ function AppShell() {
       action: { label: 'Make one', onClick: () => { window.location.hash = '/settings'; } },
     });
   }, [account?.recovery]);
+
+  // Back from Trailhead after connecting in Settings.
+  useEffect(() => {
+    if (RETURN_NOTICES[returned]) notify({ id: 'trailhead', duration: 7000, ...RETURN_NOTICES[returned] });
+  }, [returned]);
+
+  // Said once per account, on whichever device opens first, and only after the owner turns it on.
+  const tellTrailhead = synced && account?.trailhead?.notice && !account.trailhead.linked && !state.settings.trailheadTold && !returned;
+  useEffect(() => {
+    if (!tellTrailhead) return;
+    notify({
+      id: 'trailhead',
+      title: 'New: Trailhead Connect',
+      text: 'Sign in with one tap. Set it up now, or any time in Settings.',
+      tone: 'info',
+      duration: 0,
+      action: { label: 'Connect', onClick: () => { window.location.hash = '/settings'; } },
+      onClose: () => dispatch({ type: 'UPDATE_SETTINGS', payload: { trailheadTold: true } }),
+    });
+  }, [tellTrailhead, dispatch]);
 
   // The owner hears about people waiting to join as soon as the app opens.
   useEffect(() => {
@@ -521,7 +549,7 @@ function AppShell() {
   const props = { page: shown, navigate, quickAdd, setQuickAdd, views };
   const app = layout === 'pulse' ? <PulseApp {...props} />
     : <AuraApp {...props} />;
-  return <>{app}<Assistant page={shown} /><SaveBanner /><PaycheckPrompt /><WhatsNewOnUpdate /><ConfirmSheet /><Notices /></>;
+  return <>{app}<Assistant page={shown} /><SaveBanner /><PaycheckPrompt /><WhatsNewOnUpdate />{combining && <CombineSheet onClose={() => setCombining(false)} />}<ConfirmSheet /><Notices /></>;
 }
 
 /** The app in the Aura style: its own frame, its own Today, Budget and Debt hero, its own add sheet. */
@@ -579,6 +607,8 @@ function PulseApp({ page, navigate, quickAdd, setQuickAdd, views }) {
 
 function AppRouter() {
   const { status } = useAuth();
+  // Back from Trailhead: /?trailhead=<what happened>.
+  const [returned] = useState(takeReturn);
   // A password reset link wins over everything, even when this device is signed in to another account.
   const [resetToken, setResetToken] = useState(() => resetTokenFromHash());
   const endReset = () => {
@@ -611,10 +641,10 @@ function AppRouter() {
       </div>
     );
   }
-  if (status !== 'signedIn') return <LoginPage invite={invite} />;
+  if (status !== 'signedIn') return <LoginPage invite={invite} returned={returned} />;
   return (
     <FinanceProvider>
-      <BankProvider><AppShell /></BankProvider>
+      <BankProvider><AppShell returned={returned} /></BankProvider>
       <RecoveryCodeSheet />
       <Tour />
     </FinanceProvider>

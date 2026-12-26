@@ -8,6 +8,7 @@ import { FEEDBACK_KINDS } from '../Feedback/FeedbackSheet.jsx';
 import { haptic } from '../../lib/native.js';
 import { cn } from '../../lib/utils.js';
 import { confirmSheet } from '../../lib/confirm.js';
+import { Switch } from '../Settings/Switch.jsx';
 
 /**
  * The owner's admin panel (#/admin): who has an account, sign-ins and sign-ups, which parts of
@@ -320,6 +321,7 @@ function People({ data, post }) {
     <div className="space-y-6">
       <JoinRequests requests={data.requests ?? []} post={post} />
       <WhoCanJoin mode={data.signupMode ?? 'invite'} post={post} />
+      {data.trailhead && <TrailheadNotice on={data.trailhead.notice} post={post} />}
       <section className="card p-4 space-y-3">
         <div>
           <div className="text-sm font-semibold text-foreground">Invite someone</div>
@@ -494,6 +496,28 @@ const JOIN_CHOICES = [
   { id: 'approval', label: 'Ask me first', text: 'Anyone can ask. They get in only after you approve.' },
   { id: 'open', label: 'Open to everyone', text: 'Anyone who finds the app can make an account.' },
 ];
+
+/** Off until Trailhead can email everyone. On: each account without Trailhead is told once. */
+function TrailheadNotice({ on, post }) {
+  const [error, setError] = useState('');
+  async function change(next) {
+    setError('');
+    if (await post({ action: 'trailhead_notice', on: next })) setError('Couldn’t save. Try again.');
+    else haptic();
+  }
+  return (
+    <section className="card p-4 space-y-2">
+      <div className="flex items-center gap-3">
+        <div className="flex-1">
+          <div className="text-sm font-semibold text-foreground">Tell people about Trailhead Connect</div>
+          <p className="text-xs text-muted-foreground">Everyone not connected yet sees one note about it, once. Keep it off until Trailhead is open to the public.</p>
+        </div>
+        <Switch checked={on} onChange={change} label="Tell people about Trailhead Connect" />
+      </div>
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+    </section>
+  );
+}
 
 function WhoCanJoin({ mode, post }) {
   const [error, setError] = useState('');

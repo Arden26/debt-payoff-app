@@ -12,7 +12,7 @@
  * save sent with backupFirst: true.
  */
 import { hasBackupToday, saveBackup } from '../../server/backups.js';
-import { countTraffic } from '../../server/supabaseUse.js';
+import { cloudStore, whereSpace } from '../../server/cloudStore.js';
 
 export const MAX_BODY_BYTES = 4 * 1024 * 1024;
 
@@ -46,9 +46,9 @@ export async function onRequestPost({ request, env, data: ctx }) {
     return json({ ok: false, error: 'Invalid data' }, 400);
   }
 
-  const db = supabase(SUPABASE_URL, SUPABASE_KEY, env.USAGE_DB);
+  const db = cloudStore(SUPABASE_URL, SUPABASE_KEY, env.USAGE_DB);
   const row = { data, updated_at: Math.floor(Date.now() / 1000) };
-  const where = `session_id=eq.${encodeURIComponent(sessionId)}`;
+  const where = whereSpace(sessionId);
 
   try {
     // A backup of what this save replaces, once a day. Never blocks the save itself.
@@ -92,36 +92,6 @@ export async function onRequestPost({ request, env, data: ctx }) {
   } catch {
     return json({ ok: false, error: 'DB error' }, 503);
   }
-}
-
-function supabase(url, key, usage) {
-  const headers = { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
-  const ok = (res) => { if (!res.ok) throw new Error(`HTTP ${res.status}`); return res; };
-  return {
-    async current(where) {
-      const res = ok(await fetch(`${url}/rest/v1/sessions?${where}&select=data`, { headers }));
-      const text = await res.text();
-      await countTraffic(usage, text.length);
-      const rows = JSON.parse(text);
-      return Array.isArray(rows) && rows.length ? rows[0] : null;
-    },
-    async patch(where, row) {
-      const res = ok(await fetch(`${url}/rest/v1/sessions?${where}&select=session_id`, {
-        method: 'PATCH',
-        headers: { ...headers, Prefer: 'return=representation' },
-        body: JSON.stringify(row),
-      }));
-      const rows = await res.json().catch(() => []);
-      return Array.isArray(rows) ? rows.length : 0;
-    },
-    async upsert(row) {
-      ok(await fetch(`${url}/rest/v1/sessions`, {
-        method: 'POST',
-        headers: { ...headers, Prefer: 'resolution=merge-duplicates' },
-        body: JSON.stringify(row),
-      }));
-    },
-  };
 }
 
 export async function onRequestOptions() {
