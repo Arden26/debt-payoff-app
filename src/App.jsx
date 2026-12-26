@@ -400,7 +400,7 @@ const TAB_PAGES = ['dashboard', 'transactions', 'budget', 'debt'];
 const isTouchDevice = () => document.documentElement.classList.contains('touch');
 const inHomeScreenApp = () => isTouchDevice() && document.documentElement.classList.contains('standalone');
 // Old addresses that moved: What you can afford is now part of the Plan page.
-const MOVED = { afford: 'plan' };
+const MOVED = { afford: 'plan', 'admin/bugs': 'admin' };
 const pageFromHash = () => {
   const raw = window.location.hash.replace(/^#\/?/, '');
   const id = MOVED[raw] ?? raw;

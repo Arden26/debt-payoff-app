@@ -156,7 +156,13 @@ function reportStuck(fixedBy, before) {
     fetch('/api/feedback', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind: 'bug', message: message.slice(0, 1900), page: 'screen', version: APP_VERSION }),
+      body: JSON.stringify({
+        kind: 'bug', message: message.slice(0, 1900), page: 'screen', version: APP_VERSION,
+        auto: {
+          screen: `${window.innerWidth}x${window.innerHeight}`,
+          findings: [{ check: 'stuck-screen', target: `put-right-by.${fixedBy}`, h: before.ih, over: before.full - before.ih }],
+        },
+      }),
       keepalive: true,
     }).catch(() => { /* offline */ });
   } catch { /* fine */ }

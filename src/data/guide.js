@@ -92,6 +92,7 @@ export const GUIDE = [
       'Add FinanceOS to your home screen to get reminders on your phone.',
       'Settings has your look, reminders, bank connections and backups.',
       'Longer sections are folded away on a phone. Tap one to open it.',
+      'If a screen breaks or looks cut off, the app reports it to be fixed, without anything written on it.',
     ],
   },
 ];

@@ -2,8 +2,8 @@ import { APP_VERSION } from './version.js';
 
 /**
  * When a screen crashes (a page's PageBoundary catches it, or an error nobody caught), send a
- * short report to the owner's feedback inbox in the admin panel, like the `[auto]` screen reports
- * in native.js. Nobody has to write it up, and the owner sees the exact error and where.
+ * short report to the bug log in the admin panel (server/bugLog.js), like the screen checks in
+ * screenCheck.js and native.js. Nobody has to write it up, and the owner sees the error and where.
  *
  * Only the error, the page, the app version and the style go out: never amounts, names or other
  * data. Kept quiet on purpose: one report per error per device a day, three a day at most, so a
@@ -69,6 +69,16 @@ export function allowReport(sig, now = Date.now(), store = globalThis.localStora
   }
 }
 
+/** Where it broke: the error's name and the first functions and files in the stack. No messages. */
+export function crashPlace(error) {
+  const err = /** @type {any} */ (error);
+  const frames = String(err?.stack ?? '').split('\n')
+    .map((l) => /^\s*(?:at )?([\w.$<>]*)\s*[@(]?\s*\S*?\/([\w.-]+\.jsx?(?::\d+){0,2})\)?\s*$/.exec(l))
+    .filter(Boolean).slice(0, 3)
+    .map((m) => `${m[1] || 'anon'}@${m[2]}`);
+  return [clean(err?.name || 'Error', 40), ...frames].join(' ').replace(/[^A-Za-z0-9_.:>@$<()\- ]/g, '').slice(0, 200);
+}
+
 /**
  * Sends one crash report if the limits allow it. Never throws.
  * @param {unknown} error
@@ -89,6 +99,12 @@ export function reportCrash(error, { where = 'page', componentStack } = {}) {
         message: crashMessage({ error, where, page, componentStack, style }),
         page,
         version: APP_VERSION,
+        auto: {
+          style,
+          mode: document.documentElement.classList?.contains('dark') ? 'dark' : 'light',
+          screen: `${window.innerWidth}x${window.innerHeight}`,
+          findings: [{ check: 'crash', target: crashPlace(error) }],
+        },
       }),
       keepalive: true,
     }).catch(() => { /* offline: nothing to do */ });
