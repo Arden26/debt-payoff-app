@@ -25,6 +25,15 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.33.1',
+    date: '2026-12-26',
+    title: 'Lighter behind the scenes',
+    items: [
+      { icon: 'zap', title: 'Uses much less data', text: 'Saving and reminders now send far less back and forth, with your money data as safe as before.' },
+      { icon: 'bell', title: 'Email alerts, calmer', text: 'With a connected inbox, FinanceOS checks when you open it and every 5 minutes while open.' },
+    ],
+  },
+  {
     version: '1.33.0',
     date: '2026-12-26',
     title: 'One chat for all your bills',

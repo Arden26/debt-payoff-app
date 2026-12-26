@@ -51,7 +51,7 @@ same data as the app: the account's money data through the app's own `/api/load`
 3. **Allowlist:** only user ids listed in `MCP_ALLOWED_USER_IDS` can finish. Any other FinanceOS
    account is refused before a grant or code exists. The list is checked again on every MCP
    request, and a token whose account was taken off the list is refused and its grants revoked.
-4. Claude swaps the code (plus its PKCE verifier) at `/token` for an **access token (15 minutes)**
+4. Claude swaps the code (plus its PKCE verifier) at `/token` for an **access token (8 hours)**
    and a **refresh token** (rotates on every use; the connection expires after 30 days unused or
    90 days at most). Tokens are stored only as hashes (`@cloudflare/workers-oauth-provider`, KV
    namespace `financeos-mcp-oauth`), and every token is bound to the `/mcp` URL.
@@ -122,7 +122,7 @@ An empty list lets nobody in.
 | `SUPABASE_KEY` | With `SUPABASE_URL`: same value as the Pages app (server key) | `wrangler secret put` |
 | `SUPABASE_ANON_KEY`, `SUPABASE_JWT_SECRET` | Optional, for row-level security (below). When both are set, `SUPABASE_KEY` isn't used | `wrangler secret put` |
 | `MCP_RESOURCE` | The `/mcp` URL, in `wrangler.toml` | – |
-| `MCP_ACCESS_TOKEN_TTL` | Optional, seconds (default 900, minimum 60) | var |
+| `MCP_ACCESS_TOKEN_TTL` | Optional, seconds (default 28800, minimum 60) | var |
 
 Bindings (in `wrangler.toml`): `OAUTH_KV` (KV `financeos-mcp-oauth`), `USAGE_DB` (D1 `financeos-db`).
 

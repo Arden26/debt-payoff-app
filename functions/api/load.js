@@ -3,7 +3,9 @@
  * Loads the signed-in account's data from Supabase (see _middleware.js).
  * Returns: { data: object | null }
  */
-export async function onRequestGet({ env, data: ctx }) {
+import { countTraffic } from '../../server/supabaseUse.js';
+
+export async function onRequestGet({ env, data: ctx, waitUntil }) {
   const SUPABASE_URL = env.SUPABASE_URL;
   const SUPABASE_KEY = env.SUPABASE_KEY;
 
@@ -45,7 +47,11 @@ export async function onRequestGet({ env, data: ctx }) {
     });
   }
 
-  const rows = await res.json();
+  const text = await res.text();
+  const counted = countTraffic(env.USAGE_DB, text.length);
+  if (waitUntil) waitUntil(counted);
+  else await counted;
+  const rows = JSON.parse(text);
   // data is JSONB in Supabase — already a parsed object, no JSON.parse needed
   const data = Array.isArray(rows) && rows.length > 0 ? rows[0].data : null;
 

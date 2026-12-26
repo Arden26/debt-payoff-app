@@ -70,8 +70,10 @@ export default new OAuthProvider({
   tokenEndpoint: '/token',
   clientRegistrationEndpoint: '/register',
   resourceMetadata: { resource },
-  // Short-lived access tokens; Claude renews them with the refresh token, which rotates on use.
-  accessTokenTTL: Number(moduleEnv.MCP_ACCESS_TOKEN_TTL) || 15 * 60,
+  // Claude renews access tokens with the refresh token, which rotates on use. Each renewal writes
+  // to KV (1,000 writes a day free, shared), so they last 8 hours. Disconnect and the allowlist are
+  // checked on every call, so they still cut access at once.
+  accessTokenTTL: Number(moduleEnv.MCP_ACCESS_TOKEN_TTL) || 8 * 3600,
   refreshTokenTTL: 90 * DAY,
   refreshTokenIdleTTL: 30 * DAY,
   // Logs the reason code only: never tokens, codes or request bodies.

@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ChevronLeft, Loader2, RefreshCw, UserPlus, X, Check, Trash2, Eye, ShieldCheck, Inbox, Sparkles,
-  KeyRound, Copy, ShieldAlert, Link2, Share,
-} from 'lucide-react';
+  KeyRound, Copy, ShieldAlert, Link2, Share, Database } from 'lucide-react';
 import { notify } from '../../lib/notify.js';
 import { PageHeader, StatTile } from '../ui/layout.jsx';
 import { FEEDBACK_KINDS } from '../Feedback/FeedbackSheet.jsx';
@@ -207,7 +206,23 @@ export function DataSafety({ safety }) {
             : 'Reset emails are off, so Forgot password tells people to ask you. Make them a link under People.'}
         </p>
       </div>
+      {safety.use && <FreePlan use={safety.use} />}
     </section>
+  );
+}
+
+/** How much of Supabase's free plan is used (server/supabaseUse.js). */
+function FreePlan({ use }) {
+  const mb = (bytes) => (bytes < 1e8 ? Math.max(0.1, bytes / 1e6).toFixed(1) : Math.round(bytes / 1e6));
+  const note = { warn: ' Over 70% of a limit: time to look.', stop: ' Over 90%: reminders have stopped fetching fresh data. Saving still works.' };
+  return (
+    <div className="flex items-start gap-3">
+      <Database className={cn('w-5 h-5 shrink-0', use.level === 'ok' ? 'text-income' : 'text-attention')} />
+      <p className="text-sm text-foreground">
+        Supabase free plan: money data is about {mb(use.dbBytes)} MB of 500 MB. Traffic this month is about {mb(use.trafficBytes)} MB of 5,000 MB.
+        {note[use.level]}
+      </p>
+    </div>
   );
 }
 

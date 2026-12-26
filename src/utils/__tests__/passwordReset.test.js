@@ -134,7 +134,7 @@ withDb('forgot password', () => {
 
     env.SUPABASE_KEY = 'sb_secret_abc';
     const overview = await admin(own.cookie);
-    expect(overview.body.safety).toEqual({ dbKey: 'server', resetEmail: false });
+    expect(overview.body.safety).toEqual({ dbKey: 'server', resetEmail: false, use: { dbBytes: 0, trafficBytes: 0, level: 'ok' } });
     expect(JSON.stringify(overview.body)).not.toContain('sb_secret_abc');
   });
 });
