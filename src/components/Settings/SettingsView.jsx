@@ -16,6 +16,7 @@ import { WhatsNewButton } from '../WhatsNew/WhatsNew.jsx';
 import { AgentApps } from './AgentApps.jsx';
 import { HolidaySection } from './HolidaySection.jsx';
 import { Switch } from './Switch.jsx';
+import { FoldRow } from './FoldRow.jsx';
 import { ReadAheadSwitch } from '../AI/ReadAheadSwitch.jsx';
 
 const MODES = [
@@ -59,11 +60,13 @@ export function SettingsView({ onNavigate }) {
           ))}
         </div>
 
-        <div role="radiogroup" aria-label="Style" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
-          {THEMES.map((t) => (
-            <StyleCard key={t.id} theme={t} selected={style === t.id} onSelect={() => setStyle(t.id)} />
-          ))}
-        </div>
+        <FoldRow className="card px-4 py-2" title="Style" value={THEMES.find((t) => t.id === style)?.name}>
+          <div role="radiogroup" aria-label="Style" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 pb-2">
+            {THEMES.map((t) => (
+              <StyleCard key={t.id} theme={t} selected={style === t.id} onSelect={() => setStyle(t.id)} />
+            ))}
+          </div>
+        </FoldRow>
       </section>
 
       <HolidaySection />
