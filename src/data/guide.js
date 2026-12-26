@@ -72,6 +72,7 @@ export const GUIDE = [
       'Connect Claude or Muse in Settings, then ask it to pay a bill or tell you what’s due.',
       'It uses the bill’s pay link and checks with you before paying. Then it marks the bill paid here.',
       'Or tap Pay for me on a bill or debt. When Claude asks you to sign in, tick “Save for next time”.',
+      'Pay for me uses one Claude Duet chat for every bill. Settings can switch it to a new Claude chat each time.',
       'With Claude connected, Settings can also set up Claude Duet to get bills ready as they come due.',
     ],
   },

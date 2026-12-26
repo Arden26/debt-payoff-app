@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Bot, Plus } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { notify } from '../../lib/notify.js';
-import { claudeLink, payMessage, SHOW_AGENTS } from '../../lib/agents.js';
+import { claudeLink, copyForDuet, DUET_URL, payMessage, paysInDuet, SHOW_AGENTS } from '../../lib/agents.js';
 import { cleanPayLink, payLinkFor } from '../../utils/payLink.js';
 import { Modal } from './Modal.jsx';
 import { PayLink, PayLinkField } from './PayLink.jsx';
@@ -17,6 +17,8 @@ export function BillActions({ recurringId, debtId, name, agents, onOpen, classNa
   const payLink = payLinkFor(state, { recurringId, debtId });
   const linked = Boolean(payLink);
   const onlyClaude = agents?.apps.length > 0 && agents.apps.every((a) => /claude/i.test(a.name));
+  const inDuet = paysInDuet(state.settings);
+  const message = payMessage({ name, isDebt: !recurringId, payLink });
   const open = (kind) => (e) => { e.stopPropagation(); onOpen({ kind, recurringId, debtId, name }); };
   return (
     <div className={`flex flex-wrap gap-1.5 ${className}`}>
@@ -28,11 +30,11 @@ export function BillActions({ recurringId, debtId, name, agents, onOpen, classNa
       {agents && linked && onlyClaude && (
         <a
           className="pay-link"
-          href={claudeLink(payMessage({ name, isDebt: !recurringId, payLink }))}
+          href={inDuet ? DUET_URL : claudeLink(message)}
           target="_blank"
           rel="noopener noreferrer"
           aria-label={`Pay ${name} for me with Claude`}
-          onClick={(e) => e.stopPropagation()}
+          onClick={(e) => { e.stopPropagation(); if (inDuet) copyForDuet(message); }}
         >
           <Bot size={13} aria-hidden="true" />Pay for me
         </a>
@@ -82,6 +84,7 @@ function AskSheet({ recurringId, debtId, name, apps, onOpen, onClose }) {
   const payLink = payLinkFor(state, { recurringId, debtId });
   const linked = Boolean(payLink);
   const ask = payMessage({ name, isDebt: !recurringId, payLink });
+  const inDuet = paysInDuet(state.settings);
   const has = (app) => apps.some((a) => a.name.toLowerCase().includes(app));
   const copy = () => navigator.clipboard?.writeText(ask)
     .then(() => notify({ title: 'Message copied', text: 'Paste it in your agent app and send.' }))
@@ -109,7 +112,7 @@ function AskSheet({ recurringId, debtId, name, apps, onOpen, onClose }) {
         ) : (
           <>
             {has('claude') && (
-              <a className="btn-primary w-full flex items-center justify-center" href={claudeLink(ask)} target="_blank" rel="noopener noreferrer" onClick={copy}>Ask Claude</a>
+              <a className="btn-primary w-full flex items-center justify-center" href={inDuet ? DUET_URL : claudeLink(ask)} target="_blank" rel="noopener noreferrer" onClick={() => { if (inDuet) copyForDuet(ask); }}>Ask Claude</a>
             )}
             {has('muse') && (
               <a className="btn-secondary w-full flex items-center justify-center" href="https://muse.ai/" target="_blank" rel="noopener noreferrer" onClick={copy}>Ask Muse</a>

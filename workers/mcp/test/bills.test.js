@@ -33,6 +33,11 @@ describe('list_bills', () => {
     expect(bills[2]).toMatchObject({ name: 'Visa', amount: 25, due_date: '2027-01-05', pay_link: 'https://visa.example/pay' });
     expect(bills[3].pay_link).toBeNull();
   });
+  it('reminds the agent to mark a bill paid, only when there is one', () => {
+    const all = (query) => listBills(base(), schemas.list_bills.parse({ today: TODAY, query }));
+    expect(all('electric').after_paying).toMatch(/mark_bill_paid/);
+    expect(all('nothing').after_paying).toBeUndefined();
+  });
   it('finds a bill by name however far ahead it is', () => {
     expect(list(base(), { query: 'insurance' }).map((b) => b.due_date)).toEqual(['2027-06-01']);
   });
