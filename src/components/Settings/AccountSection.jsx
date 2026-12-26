@@ -3,6 +3,7 @@ import { CircleHelp, LogOut, Loader2, ShieldCheck, MessageSquarePlus, ChevronRig
 import { FeedbackSheet } from '../Feedback/FeedbackSheet.jsx';
 import { InstallLink, installPlatform } from '../Install/InstallSteps.jsx';
 import { GuideSheet } from '../Guide/GuideSheet.jsx';
+import { TrailheadRow } from './TrailheadRow.jsx';
 import { useAuth } from '../../hooks/useAuth.jsx';
 
 /**
@@ -38,6 +39,7 @@ export function AccountSection({ onNavigate }) {
           </button>
         </div>
         {!offline && <UsernameRow />}
+        <TrailheadRow />
         {!offline && <SecurityRows />}
         {installPlatform() && (
           <div className="px-4 py-3 text-sm"><InstallLink /></div>
@@ -138,8 +140,9 @@ function SecurityRows() {
   const done = (msg) => { setOpen(null); setNote(msg); };
   return (
     <>
-      <RowLink Icon={KeyRound} title="Change password" sub="Your other devices will be signed out" onClick={() => toggle('password')} />
-      {open === 'password' && <PasswordForm onDone={done} onCancel={() => toggle('password')} />}
+      <RowLink Icon={KeyRound} title={account?.password === false ? 'Set a password' : 'Change password'} sub={account?.password === false ? 'So you can also sign in without Trailhead' : 'Your other devices will be signed out'} onClick={() => toggle('password')} />
+      {open === 'password' && account?.password === false && <FirstPasswordForm onDone={done} onCancel={() => toggle('password')} />}
+      {open === 'password' && account?.password !== false && <PasswordForm onDone={done} onCancel={() => toggle('password')} />}
       <RowLink
         Icon={LifeBuoy}
         title="Recovery code"
@@ -197,8 +200,46 @@ function PasswordForm({ onDone, onCancel }) {
   );
 }
 
+/** For an account made with Trailhead: its recovery code is what it can prove itself with. */
+function FirstPasswordForm({ onDone, onCancel }) {
+  const { account, recover } = useAuth();
+  const [code, setCode] = useState('');
+  const [next, setNext] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function save(e) {
+    e.preventDefault();
+    if (next.length < 10) { setError('Use at least 10 characters for your password.'); return; }
+    setBusy(true);
+    setError('');
+    const err = await recover(account.email, code.trim(), next);
+    setBusy(false);
+    if (err) setError(err); else onDone('Password set. You can sign in with it or with Trailhead.');
+  }
+  return (
+    <form onSubmit={save} className="p-4 space-y-2">
+      <label htmlFor="fp-code" className="block text-xs font-semibold text-foreground">Your recovery code</label>
+      <input id="fp-code" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="XXXX-XXXX-XXXX-XXXX" className="input w-full text-sm font-mono uppercase" value={code}
+        onChange={(e) => { setCode(e.target.value); setError(''); }} />
+      <label htmlFor="fp-new" className="block text-xs font-semibold text-foreground">New password</label>
+      <input id="fp-new" type="password" autoComplete="new-password" minLength={10} maxLength={200} className="input w-full text-sm" value={next}
+        onChange={(e) => { setNext(e.target.value); setError(''); }} />
+      <p className="text-xs text-muted-foreground">At least 10 characters. You get a new recovery code too.</p>
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+      <div className="flex gap-2">
+        <button type="submit" disabled={busy || !code.trim() || !next} className="btn-primary text-sm flex items-center gap-1.5">
+          {busy && <Loader2 className="w-4 h-4 animate-spin" />} Set password
+        </button>
+        <button type="button" onClick={onCancel} className="text-xs text-muted-foreground px-2">Cancel</button>
+      </div>
+    </form>
+  );
+}
+
 function RecoveryForm({ onDone, onCancel }) {
-  const { newRecovery } = useAuth();
+  const { account, newRecovery } = useAuth();
+  // Joined with Trailhead: no password to ask for. The first code is free, a later one isn't.
+  const noPassword = account?.password === false;
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -212,13 +253,19 @@ function RecoveryForm({ onDone, onCancel }) {
   }
   return (
     <form onSubmit={go} className="p-4 space-y-2">
-      <p className="text-xs text-muted-foreground">A new code replaces any you saved before.</p>
-      <label htmlFor="rec-password" className="block text-xs font-semibold text-foreground">Your password</label>
-      <input id="rec-password" type="password" autoComplete="current-password" className="input w-full text-sm" value={password}
-        onChange={(e) => { setPassword(e.target.value); setError(''); }} />
+      <p className="text-xs text-muted-foreground">
+        {!noPassword ? 'A new code replaces any you saved before.' : account.recovery ? 'You have a code already. To replace it, set a password first.' : 'Save it somewhere safe. It’s also how you set a password.'}
+      </p>
+      {!noPassword && (
+        <>
+          <label htmlFor="rec-password" className="block text-xs font-semibold text-foreground">Your password</label>
+          <input id="rec-password" type="password" autoComplete="current-password" className="input w-full text-sm" value={password}
+            onChange={(e) => { setPassword(e.target.value); setError(''); }} />
+        </>
+      )}
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
       <div className="flex gap-2">
-        <button type="submit" disabled={busy || !password} className="btn-primary text-sm flex items-center gap-1.5">
+        <button type="submit" disabled={busy || (noPassword ? account.recovery : !password)} className="btn-primary text-sm flex items-center gap-1.5">
           {busy && <Loader2 className="w-4 h-4 animate-spin" />} Show my new code
         </button>
         <button type="button" onClick={onCancel} className="text-xs text-muted-foreground px-2">Cancel</button>
@@ -253,7 +300,7 @@ function SignOutOthers({ onDone, onCancel }) {
 }
 
 function DeleteForm({ onCancel }) {
-  const { deleteAccount } = useAuth();
+  const { account, deleteAccount } = useAuth();
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -265,6 +312,7 @@ function DeleteForm({ onCancel }) {
     setBusy(false);
     if (err) setError(err);
   }
+  if (account?.password === false) return <p className="p-4 text-xs text-muted-foreground">Set a password first, so we know it’s really you.</p>;
   return (
     <form onSubmit={go} className="p-4 space-y-2">
       <p className="text-xs text-muted-foreground">

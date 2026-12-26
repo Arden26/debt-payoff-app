@@ -44,6 +44,9 @@ const ERRORS = {
   pending: 'Your request is still waiting for approval.',
   signups_full: 'Sign-ups are full for today. Try again tomorrow.',
   requests_full: 'Too many people are waiting right now. Try again later.',
+  trailhead_expired: 'Your Trailhead sign-in ran out. Go back and try again.',
+  trailhead_other: 'That account is already connected to a different Trailhead account.',
+  trailhead_existing_only: 'Trailhead says you need an invite to join. If you have an account, sign in to it.',
   bad_invite: 'This invite link has expired or was already used. Ask for a new one.',
 };
 /** Where a password reset link puts its one-time token: /#reset=<64 hex>. */
@@ -81,6 +84,8 @@ export function AuthProvider({ children }) {
   const [offline, setOffline] = useState(false);
   // Who can join, as the server says when nobody is signed in: 'invite' | 'approval' | 'open'.
   const [signupMode, setSignupMode] = useState('invite');
+  // Sign in with Trailhead is set up on the server, as it says when nobody is signed in.
+  const [trailhead, setTrailhead] = useState(false);
   // A recovery code just made, waiting to be saved. Only ever in memory.
   const [recoveryCode, setRecoveryCode] = useState(null);
 
@@ -110,6 +115,7 @@ export function AuthProvider({ children }) {
         if (res.status === 401) {
           const body = await res.json().catch(() => ({}));
           if (body.signup) setSignupMode(body.signup);
+          setTrailhead(Boolean(body.trailhead));
           signedOut();
           return;
         }
@@ -136,6 +142,7 @@ export function AuthProvider({ children }) {
       return ERRORS.offline;
     }
     const data = await res.json().catch(() => ({}));
+    if (data.error === 'merged') return `This account was combined into ${data.into}. Sign in with that one.`;
     if (!res.ok) return ERRORS[data.error] || 'Something went wrong. Please try again.';
     if (data.requested) return REQUESTED;
     if (data.recovery) setRecoveryCode(data.recovery);
@@ -148,9 +155,9 @@ export function AuthProvider({ children }) {
     return null;
   }, [signedIn]);
 
-  /** `login` is an email or a username. */
-  const login = useCallback((login, password) => submit('login', { login, password }), [submit]);
-  const signup = useCallback((email, username, password, invite) => submit('signup', { email, username, password, ...(invite ? { invite } : {}) }), [submit]);
+  /** `login` is an email or a username. `extra`: { trailhead: true } connects the Trailhead account that just came back. */
+  const login = useCallback((login, password, extra = {}) => submit('login', { login, password, ...extra }), [submit]);
+  const signup = useCallback((email, username, password, invite, extra = {}) => submit('signup', { email, username, password, ...(invite ? { invite } : {}), ...extra }), [submit]);
   /** Set a new password from a reset link; signs in here. Resolves to an error message, or null. */
   const resetPassword = useCallback((token, password) => submit('reset', { token, password }), [submit]);
 
@@ -250,7 +257,7 @@ export function AuthProvider({ children }) {
   const tellerReady = Boolean(account?.teller);
 
   return (
-    <AuthContext.Provider value={{ status, account, signupMode, offline, canConnectBanks, tellerReady, login, signup, forgotPassword, resetPassword, recover, recoveryCode, newRecovery, dismissRecovery, logout, expired, setUsername, changePassword, signOutOthers, deleteAccount }}>
+    <AuthContext.Provider value={{ status, account, signupMode, trailhead, offline, canConnectBanks, tellerReady, login, signup, forgotPassword, resetPassword, recover, recoveryCode, newRecovery, dismissRecovery, logout, expired, setUsername, changePassword, signOutOthers, deleteAccount }}>
       {children}
     </AuthContext.Provider>
   );

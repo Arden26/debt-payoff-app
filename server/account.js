@@ -66,6 +66,7 @@ export async function deleteAccount(env, account, { fetchImpl = fetch } = {}) {
   await del(db, 'DELETE FROM ai_access WHERE email = ?1', email);
   try { await deletePushData(db, userId); } catch { /* reminder devices: the run skips accounts that are gone */ }
   try { await deleteMailData(db, userId); } catch { /* no mail tables yet */ }
+  await del(db, 'DELETE FROM trailhead_links WHERE user_id = ?1', userId);
   await del(db, 'DELETE FROM known_devices WHERE user_id = ?1', userId);
   await del(db, 'DELETE FROM recovery_codes WHERE user_id = ?1', userId);
   await db.prepare('DELETE FROM auth_sessions WHERE user_id = ?1').bind(userId).run();

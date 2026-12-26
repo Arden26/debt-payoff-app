@@ -190,6 +190,15 @@ export function FinanceProvider({ children }) {
     window.__financeState = () => stateRef.current;
   }
 
+  /**
+   * Stop (or go on) sending and fetching while this account is being combined with another or
+   * split off again, so this screen's copy can't land on top of the result.
+   */
+  const holdSaves = useCallback((on) => {
+    clearTimeout(saveTimer.current);
+    syncedRef.current = !on;
+  }, []);
+
   /** Retry a save that didn't go through (the "not saved" banner's button). */
   const retrySave = useCallback(() => pushRemote(), [pushRemote]);
 
@@ -266,7 +275,7 @@ export function FinanceProvider({ children }) {
   return (
     <FinanceContext.Provider value={{
       state, dispatch,
-      exportData, exportTransactionsCSV, importData, resetAll, replaceAll, retrySave,
+      exportData, exportTransactionsCSV, importData, resetAll, replaceAll, retrySave, holdSaves,
       dbStatus, sessionId, synced,
       // True while this device has changes the cloud doesn't have yet.
       unsaved: waiting,
