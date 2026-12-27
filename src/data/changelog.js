@@ -36,6 +36,15 @@ export const CHANGELOG = [
     ],
   },
   {
+    version: '1.41.2',
+    date: '2026-12-27',
+    title: 'Today’s spending, counted right',
+    items: [
+      { icon: 'chart', title: 'Only real spending counts', text: 'Subscriptions, bills and debt payments no longer fill up today’s bar or the past days.' },
+      { icon: 'bank', title: 'Savings moves left out', text: 'Money moved to your own savings, bank fees and interest aren’t counted as spending either.' },
+    ],
+  },
+  {
     version: '1.41.1',
     date: '2026-12-27',
     title: 'Smoother page changes',

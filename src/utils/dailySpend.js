@@ -7,7 +7,7 @@
  * earlier days are shown without a verdict rather than judged by today's number.
  */
 import { safeToSpend, moneyOnHand } from './freedom.js';
-import { isDebtPayment } from './debtLink.js';
+import { dayToDay } from './dayToDay.js';
 import { pocketPart } from './pockets.js';
 import { toISODate, addDays } from './formatters.js';
 
@@ -18,9 +18,10 @@ const cents = (n) => Math.round((Number(n) || 0) * 100) / 100;
 /** (transaction) => how much of it counts against the daily limit. */
 export function dailyPart(state) {
   const fromPocket = pocketPart(state);
+  const counts = dayToDay(state);
   return (t) => {
     // Bills, debt payments, savings and planned purchases are already kept out of the limit.
-    if (t?.type !== 'expense' || isDebtPayment(t) || t.recurringId || t.plannedId || t.category === 'Savings') return 0;
+    if (!counts(t)) return 0;
     return cents(Math.max(0, (Number(t.amount) || 0) - fromPocket(t)));
   };
 }
@@ -39,8 +40,9 @@ export function todaySpend(state, { today, extra = 0 } = {}) {
   const before = bought.length ? { ...state, transactions: state.transactions.filter((t) => !bought.includes(t)) } : state;
   let cash = moneyOnHand(before, { today: day });
   if (cash) {
-    // A bank balance has already dropped by what the bank has seen today.
-    const seen = cash.source === 'bank' ? bought.filter((t) => t.source === 'bank').reduce((s, t) => s + (Number(t.amount) || 0), 0) : 0;
+    // A bank balance has already dropped by what the bank has seen today. Card purchases haven't touched it.
+    const cards = new Set((state.bankLinks || []).flatMap((l) => l?.accounts || []).filter((a) => a?.type === 'credit').map((a) => a.id));
+    const seen = cash.source === 'bank' ? bought.filter((t) => t.source === 'bank' && !cards.has(t.accountId)).reduce((s, t) => s + (Number(t.amount) || 0), 0) : 0;
     cash = { ...cash, amount: cents(cash.amount + seen + extra) };
   }
   const safe = safeToSpend(before, { today: day, onHand: cash });
