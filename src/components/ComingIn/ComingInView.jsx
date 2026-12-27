@@ -67,7 +67,6 @@ export function ComingInView() {
     <div className="space-y-6">
       <PageHeader
         title="Money coming in"
-        subtitle="Your paydays and money you’re expecting, in one place."
         actions={(
           <>
             <button onClick={() => setPayForm({})} className="btn-secondary text-xs">+ Payday</button>
@@ -90,7 +89,7 @@ export function ComingInView() {
             <div key={p.id} className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-sm font-semibold text-foreground truncate">{p.name}: {p.days === 0 ? 'payday today' : `payday was ${shortDay(p.date)}`}</div>
-                <div className="text-xs text-muted-foreground">Got it? Log what you got and everything updates.</div>
+                <div className="text-xs text-muted-foreground">Log what you got.</div>
               </div>
               <button className="btn-primary text-xs min-h-[36px] shrink-0" onClick={() => setLogging(p)}>Log it</button>
             </div>
@@ -138,7 +137,7 @@ export function ComingInView() {
           <EmptyState
             icon="📅"
             title="No paydays yet"
-            description="Add when you get paid. Choose if the app logs it for you, reminds you to log it, or just shows it so you can plan. Pay that changes each time is fine."
+            description="Add when you get paid. Pay that changes each time is fine."
             action={<button onClick={() => setPayForm({})} className="btn-primary">+ Add payday</button>}
           />
         ) : (
@@ -185,7 +184,7 @@ export function ComingInView() {
           <EmptyState
             icon="💸"
             title="Nothing expected"
-            description="Money you know is coming that isn’t a paycheck: a tax refund, a deposit back, money a friend owes you. Add it with a date, or without one if you’re not sure when. It isn’t counted until it comes in, but you’ll see what it would change and where it would help most."
+            description="A tax refund, a deposit back, money a friend owes you. It isn’t counted until it comes in."
             action={<button onClick={() => setExpForm({})} className="btn-primary">+ Add expected money</button>}
           />
         ) : (

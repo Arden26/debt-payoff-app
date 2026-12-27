@@ -8,6 +8,7 @@ for (const style of STYLES) {
     const data = SCENARIOS.full();
     data.recurringItems.push(rego);
     const { saves } = await openApp(page, { style, data });
+    await page.getByRole('button', { name: 'Paycheck by paycheck' }).click();
     const tip = page.locator('.ux-pay-later li', { hasText: 'Car registration' });
     await tip.getByRole('button', { name: 'Add what I set aside' }).click();
     const input = tip.getByLabel('Amount set aside for Car registration');

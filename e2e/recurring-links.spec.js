@@ -10,6 +10,7 @@ test('a recurring bill can pay a debt, and the Debt page shows it', async ({ pag
   await page.getByRole('button', { name: '+ Add' }).first().click();
   await page.getByLabel('Name').fill('Car payment');
   await page.getByLabel('Amount ($)').fill('310');
+  await page.getByText('Pays a debt, payment website').click();
   await page.getByRole('group', { name: 'Pays which debts?' }).getByRole('button', { name: /Car loan/ }).click();
   await expect(page.getByText(/Car loan’s payment is \$310 a month/)).toBeVisible();
   // Put the keyboard away and let the sheet settle, so the tap can't miss (as in flows.spec.js).
@@ -62,6 +63,7 @@ test('one recurring bill pays several debts, its amount is their payments, and i
   const { saves } = await openApp(page, { route: 'subscriptions' });
   await page.getByRole('button', { name: '+ Add' }).first().click();
   await page.getByLabel('Name').fill('Card payments');
+  await page.getByText('Pays a debt, payment website').click();
   const debts = page.getByRole('group', { name: 'Pays which debts?' });
   await debts.getByRole('button', { name: /Chase Visa/ }).click();
   await debts.getByRole('button', { name: /Klarna/ }).click();

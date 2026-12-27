@@ -179,6 +179,7 @@ html[data-theme='pulse'] body { background: var(--st-bg); }
 .au .ps-group > header button { display: inline-flex; align-items: center; gap: 1px; font-size: 14.5px; font-weight: 600; color: var(--ps-accent-ink); }
 .ps-empty { display: flex; align-items: center; gap: 10px; padding: 16px 18px; font-size: 14.5px; color: var(--ps-muted); }
 
+.ps-view .ux-more, .ps-view .ux-more-cats { padding: 4px 18px; }
 .au .ps-row { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 18px; text-align: left; position: relative; transition: background .2s; }
 .ps-row + .ps-row::before { content: ''; position: absolute; top: 0; left: 68px; right: 18px; border-top: 1px solid var(--ps-hair); }
 .ps-row + .ps-row.ps-cat::before, .ps-row + .ps-row:has(.ps-dot)::before { left: 18px; }
@@ -278,13 +279,13 @@ html[data-theme='pulse'].dark .ps-chart-level { stroke: rgb(255 255 255 / .2); }
 .ps-bar-fill { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: hsl(var(--h, 250) 70% 58%); transition: width 1s cubic-bezier(.16, 1, .3, 1); }
 html[data-theme='pulse'].dark .ps-bar-fill { background: hsl(var(--h, 250) 85% 72%); }
 .ps-cat.is-over .ps-bar-fill { background: var(--ps-bad); }
-.ps-cat.is-open .ps-bar-fill { background: var(--ps-faint); opacity: .5; }
 .ps-bar-now { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 2px; background: var(--st-fg); opacity: .35; }
 .ps-cat-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; margin-top: 4px; }
 .ps-cat-foot small { font-size: 13px; color: var(--ps-muted); }
 .ps-cat-foot strong { color: var(--ps-bad); font-weight: 650; }
-.au .ps-cat-foot button { flex: none; margin-right: -8px; padding: 6px 10px; border-radius: 99px; font-size: 13px; font-weight: 650; color: var(--ps-accent-ink); transition: background .2s; }
-.au .ps-cat-foot button:hover { background: var(--ps-accent-soft); }
+.au .ps-cat-foot button, .au .ps-cat-head button { flex: none; margin-right: -8px; padding: 6px 10px; border-radius: 99px; font-size: 13px; font-weight: 650; color: var(--ps-accent-ink); transition: background .2s; }
+.au .ps-cat-foot button:hover, .au .ps-cat-head button:hover { background: var(--ps-accent-soft); }
+.au .ps-cat-head button { margin: -6px 0 -6px auto; }
 .ps-cat.is-quiet .ps-cat-head { color: var(--ps-muted); }
 .ps-cat.is-quiet .ps-ico { filter: saturate(.2); opacity: .7; }
 .ps-limit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
@@ -296,7 +297,6 @@ html[data-theme='pulse'].dark .ps-bar-fill { background: hsl(var(--h, 250) 85% 7
 .au .ps-limit .ps-limit-save { background: var(--ps-accent); color: var(--ps-on-accent); }
 .au .ps-limit .ps-limit-use { color: var(--ps-accent-ink); background: var(--ps-accent-soft); }
 .ps-classic-slot:empty { display: none; }
-.ps-classic-row { display: grid; gap: 14px; margin-top: 14px; grid-template-columns: minmax(0, 1fr); }
 
 /* ── Debt ──────────────────────────────────────────────────────────────────── */
 .ps-debt-hero { margin-bottom: 16px; }
@@ -359,8 +359,6 @@ html[data-theme='pulse'].dark .ps-tabs { box-shadow: 0 0 0 1px rgb(255 255 255 /
   .ps-main { max-width: 940px; padding-left: 28px; padding-right: 28px; }
   .ps-top { margin: 0 -28px; }
   .ps-grid-today, .ps-grid-debt { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-  .ps-classic-row { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-  .ps-classic-row > :only-child { grid-column: 1 / -1; }
   .ps-carousel { margin: 0; padding: 2px 0 18px; }
   .ps-actions { max-width: 380px; }
 }
@@ -405,7 +403,6 @@ html[data-theme='pulse'].dark .ps-tabs { box-shadow: 0 0 0 1px rgb(255 255 255 /
   .ps-grid-debt .ps-hero-num, .ps-grid-budget .ps-hero-num { font-size: 60px; }
   .ps-grid-debt .ps-stats > div { background: var(--ps-well); box-shadow: none; }
   .ps-chart { margin-left: -18px; margin-right: -18px; }
-  .ps-classic-row { gap: 20px; margin-top: 20px; }
 }
 @media (max-width: 699px) {
   .ps-grid-today > .ps-col { display: contents; }

@@ -21,6 +21,7 @@ for (const style of STYLES) {
     const card = page.locator('.ux-pay');
     await expect(card.getByRole('heading', { name: 'Debt payments' })).toBeVisible();
     await expect(card.getByText(/Next up|Pay now/)).toBeVisible();
+    await card.getByRole('button', { name: 'Paycheck by paycheck' }).click();
     // Payday groups and the extra for debt on the plan's first debt (avalanche: the Visa).
     await expect(card.getByText(/^Payday /).first()).toBeVisible();
     await expect(card.getByText('Extra on Chase Visa').first()).toBeVisible();
@@ -38,7 +39,7 @@ for (const width of [390, 320]) {
       test.skip(!isMobile, 'phone only');
       await page.setViewportSize({ width, height: 800 });
       await openApp(page, { style, mode: 'dark' });
-      await expect(page.locator('.ux-pay')).toBeVisible();
+      await page.locator('.ux-pay').getByRole('button', { name: 'Paycheck by paycheck' }).click();
       expect(await sideways(page)).toEqual([]);
       expect(errors).toEqual([]);
     });
@@ -59,6 +60,7 @@ test('a debt paid weekly: saved with its own schedule and shown on Today', async
   await page.goto('/#/');
   const card = page.locator('.ux-pay');
   await expect(card.getByText('Sofa plan').first()).toBeVisible();
+  await card.getByRole('button', { name: 'Paycheck by paycheck' }).click();
   await expect(card.getByText('Weekly').first()).toBeVisible();
   expect(errors).toEqual([]);
 });

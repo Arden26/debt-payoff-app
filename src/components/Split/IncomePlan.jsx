@@ -457,37 +457,3 @@ export function PlanView() {
 
 /** The old name of the Plan page. */
 export const AffordView = PlanView;
-
-/**
- * Compact card for the dashboard: income, suggested plan and healthy debt.
- * `hideWhenEmpty` leaves it out until some income is logged.
- */
-export function DebtHealthCard({ onOpen, hideWhenEmpty = false, className }) {
-  const p = useIncomePlan(null);
-  if (!p.ready && hideWhenEmpty) return null;
-  const open = onOpen ?? (() => { window.location.hash = '/plan'; });
-
-  return (
-    <Card className={className}>
-      <CardContent className="pt-5 space-y-4">
-        <CardHead eyebrow="Based on your income" title="Healthy debt" action="Your plan" onAction={open} />
-        {!p.ready ? <NoIncome /> : (
-          <>
-            <div className="text-sm text-muted-foreground">
-              You earn about{' '}
-              <span className="font-semibold text-foreground tabular-nums">{fmt.currency(p.avg.weekly)}</span> a week
-              ({fmt.currency(p.avg.monthly)} a month).
-              {p.overview.left < 0
-                ? <> You’ve been spending <span className="font-semibold text-expense">{fmt.currency(-p.overview.left)}</span> a month more than that.</>
-                : <> About <span className="font-semibold text-foreground">{fmt.currency(p.overview.left)}</span> a month is left after spending and debt.</>}
-              <span className={cn('block text-xs mt-0.5', p.avg.partial && 'text-attention')}>
-                {STEADINESS[p.steadiness.label]} · {coverage(p.avg)}
-              </span>
-            </div>
-            <DebtMeters health={p.health} />
-          </>
-        )}
-      </CardContent>
-    </Card>
-  );
-}

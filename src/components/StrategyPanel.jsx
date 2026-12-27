@@ -65,7 +65,7 @@ export function StrategyPanel({ strategy, onChange, debts, monthlyBudget, onMove
                       {!allSame && r.cheapest && <Tag tone="income">Least interest</Tag>}
                       {!allSame && r.quickestWin && !r.cheapest && <Tag tone="primary">First win soonest</Tag>}
                     </div>
-                    <p className="text-xs text-muted-foreground mt-0.5">{STRATEGY_DESCRIPTIONS[r.strategy]}</p>
+                    {selected && <p className="text-xs text-muted-foreground mt-0.5">{STRATEGY_DESCRIPTIONS[r.strategy]}</p>}
                   </div>
                   <span
                     className={cn(
@@ -86,7 +86,7 @@ export function StrategyPanel({ strategy, onChange, debts, monthlyBudget, onMove
                   />
                   <Stat label="First win" value={r.firstWin ? r.firstWin.date : '—'} sub={r.firstWin?.name} />
                 </dl>
-                {r.target && rows.length > 1 && (
+                {selected && r.target && rows.length > 1 && (
                   <p className="pl-8 mt-2 text-xs text-muted-foreground">
                     Extra money goes to <b className="text-foreground font-semibold">{r.target}</b> first
                   </p>

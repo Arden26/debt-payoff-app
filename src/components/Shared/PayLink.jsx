@@ -41,7 +41,7 @@ export function PayLinkField({ id, value, onChange, error }) {
       />
       {error
         ? <p className="text-xs text-red-500 mt-0.5">{error}</p>
-        : <p className="text-xs text-slate-400 mt-0.5">Paste where you pay it, and a Pay online button shows up with it.</p>}
+        : <p className="text-xs text-slate-400 mt-0.5">Adds a Pay online button.</p>}
     </div>
   );
 }

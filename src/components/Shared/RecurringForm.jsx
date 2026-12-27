@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, RECURRING_TYPES } from '../../utils/categoryConfig.js';
 import { fmt, FREQ_LABELS, todayISO } from '../../utils/formatters.js';
 import { useFinance } from '../../context/FinanceContext.jsx';
@@ -29,6 +30,7 @@ export function RecurringForm({ initialValues, onSave, onCancel }) {
     incomeSource: initialValues?.incomeSource || defaultIncomeSource(state.settings, state.transactions),
   }));
   const [errors, setErrors] = useState({});
+  const [moreOpen, setMoreOpen] = useState(() => billDebtIds(initialValues || {}).length > 0 || Boolean(initialValues?.payLink));
 
   const set = (field) => (e) => setValues((v) => ({ ...v, [field]: e.target.value }));
   // What pay that varies usually comes to, from the income you've logged.
@@ -80,7 +82,7 @@ export function RecurringForm({ initialValues, onSave, onCancel }) {
   const handleSubmit = (e) => {
     e.preventDefault();
     const errs = validate();
-    if (Object.keys(errs).length) { setErrors(errs); return; }
+    if (Object.keys(errs).length) { setErrors(errs); if (errs.payLink) setMoreOpen(true); return; }
     const rt = RECURRING_TYPES.find((r) => r.value === values.type);
     const out = { ...values, amount: parseFloat(values.amount) || 0, color: rt?.color ?? values.color };
     if (out.type !== 'income') { delete out.incomeSource; delete out.payMode; delete out.amountVaries; delete out.logFrom; delete out.loggedThrough; }
@@ -224,42 +226,6 @@ export function RecurringForm({ initialValues, onSave, onCancel }) {
           </div>
         )}
 
-        {values.type !== 'income' && debts.length > 0 && (
-          <div className="col-span-2">
-            <span className="label" id="rec-pays-debts">Pays which debts?</span>
-            <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="rec-pays-debts">
-              {debts.map((d) => {
-                const on = picked.includes(d.id);
-                return (
-                  <button
-                    key={d.id}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => toggleDebt(d.id)}
-                    className={`px-2.5 py-1.5 rounded-xl text-xs font-medium border transition-all ${on ? 'border-transparent bg-primary text-primary-foreground' : 'border-slate-200 text-slate-600 bg-card'}`}
-                  >
-                    {on ? '✓ ' : ''}{d.name}{monthlyMin(d) > 0 ? ` · $${monthlyMin(d).toLocaleString('en-US')}/mo` : ''}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="text-xs text-slate-400 mt-1">
-              {paidDebts.length
-                ? `${paidDebts.length > 1 ? `These ${paidDebts.length} debts’ payments add up to` : `${paidDebts[0].name}’s payment is`} $${debtsMonthly.toLocaleString('en-US')} a month. Each payment of this bill comes off ${paidDebts.length > 1 ? 'them, split by their payments' : 'it'}, and Today counts it once.${amountDiffers ? '' : ' The amount follows their payments.'}`
-                : 'Pick the debt (or debts) this pays, like a loan, card or Klarna payment, so it isn’t counted twice.'}
-            </p>
-            {amountDiffers && (
-              <button type="button" className="text-xs text-primary font-medium mt-1" onClick={() => setValues((v) => ({ ...v, amount: String(debtsEach) }))}>
-                Use ${debtsEach.toLocaleString('en-US')} as the amount
-              </button>
-            )}
-          </div>
-        )}
-
-        {values.type !== 'income' && (
-          <PayLinkField id="rec-pay-link" value={values.payLink ?? ''} onChange={set('payLink')} error={errors.payLink} />
-        )}
-
         <div className="col-span-2">
           <label className="label">Category</label>
           <div className="grid grid-cols-3 gap-1.5">
@@ -279,6 +245,49 @@ export function RecurringForm({ initialValues, onSave, onCancel }) {
             ))}
           </div>
         </div>
+
+        {values.type !== 'income' && (
+          <details className="ux-why col-span-2" open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)}>
+            <summary>{debts.length > 0 ? 'Pays a debt, payment website' : 'Payment website'}<ChevronDown size={14} aria-hidden="true" /></summary>
+            <div className="grid grid-cols-2 gap-3 pt-2">
+              {values.type !== 'income' && debts.length > 0 && (
+                <div className="col-span-2">
+                  <span className="label" id="rec-pays-debts">Pays which debts?</span>
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="rec-pays-debts">
+                    {debts.map((d) => {
+                      const on = picked.includes(d.id);
+                      return (
+                        <button
+                          key={d.id}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() => toggleDebt(d.id)}
+                          className={`px-2.5 py-1.5 rounded-xl text-xs font-medium border transition-all ${on ? 'border-transparent bg-primary text-primary-foreground' : 'border-slate-200 text-slate-600 bg-card'}`}
+                        >
+                          {on ? '✓ ' : ''}{d.name}{monthlyMin(d) > 0 ? ` · $${monthlyMin(d).toLocaleString('en-US')}/mo` : ''}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    {paidDebts.length
+                      ? `${paidDebts.length > 1 ? `These ${paidDebts.length} debts’ payments add up to` : `${paidDebts[0].name}’s payment is`} $${debtsMonthly.toLocaleString('en-US')} a month. Each payment of this bill comes off ${paidDebts.length > 1 ? 'them, split by their payments' : 'it'}, and Today counts it once.${amountDiffers ? '' : ' The amount follows their payments.'}`
+                      : 'So it isn’t counted twice.'}
+                  </p>
+                  {amountDiffers && (
+                    <button type="button" className="text-xs text-primary font-medium mt-1" onClick={() => setValues((v) => ({ ...v, amount: String(debtsEach) }))}>
+                      Use ${debtsEach.toLocaleString('en-US')} as the amount
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {values.type !== 'income' && (
+                <PayLinkField id="rec-pay-link" value={values.payLink ?? ''} onChange={set('payLink')} error={errors.payLink} />
+              )}
+            </div>
+          </details>
+        )}
       </div>
 
       <div className="flex gap-2 pt-1">

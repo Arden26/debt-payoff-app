@@ -63,7 +63,6 @@ export function DebtList({ debts, onEdit, onDelete, onPay }) {
 
   if (debts.length === 0) return null;
 
-  const totalBalance = debts.reduce((s, d) => s + parseFloat(d.balance || 0), 0);
 
   return (
     <div className="space-y-2 relative">
@@ -124,7 +123,7 @@ export function DebtList({ debts, onEdit, onDelete, onPay }) {
                 <span className="whitespace-nowrap">
                   {isFullyPaid
                     ? <span className="text-emerald-600 font-medium">Fully paid!</span>
-                    : <>{formatCurrency(balance)} remaining</>
+                    : <><b className="text-sm text-foreground">{formatCurrency(balance)}</b> left</>
                   }
                 </span>
                 <span className="whitespace-nowrap">
@@ -142,7 +141,7 @@ export function DebtList({ debts, onEdit, onDelete, onPay }) {
                     </span>
                   );
                 })()}
-                {(stats.total > 0 || !isFullyPaid) && (
+                {stats.total > 0 && (
                   <span className="basis-full">
                     <span className={stats.minMet ? 'text-emerald-600 font-medium' : ''}>
                       Paid {formatCurrency(stats.month)} this month{stats.minMet ? ' ✓' : ''}
@@ -184,11 +183,6 @@ export function DebtList({ debts, onEdit, onDelete, onPay }) {
         );
       })}
 
-      {/* Total */}
-      <div className="flex justify-between text-xs font-medium text-slate-500 px-1 pt-1 border-t border-slate-100">
-        <span>{debts.length} debt{debts.length !== 1 ? 's' : ''}</span>
-        <span>Remaining: {formatCurrency(totalBalance)}</span>
-      </div>
     </div>
   );
 }
