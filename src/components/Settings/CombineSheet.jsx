@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import { Modal } from '../Shared/Modal.jsx';
 import { useFinance } from '../../context/FinanceContext.jsx';
@@ -19,7 +19,7 @@ const date = (iso) => (iso ? new Date(`${iso}T12:00:00`).toLocaleDateString('en-
  * This account and the one joined to your Trailhead: prove the second, pick which to keep, look
  * at what counts as the same thing twice, then combine. Nothing changes before the last button.
  */
-export function CombineSheet({ onClose }) {
+export function CombineSheet({ onClose, proven = false }) {
   const { unsaved, holdSaves } = useFinance();
   const [proof, setProof] = useState('');
   const [plan, setPlan] = useState(null);
@@ -32,6 +32,8 @@ export function CombineSheet({ onClose }) {
     if (res.error) setError(res.message); else setPlan(res);
     return !res.error;
   }
+  // Both accounts already proved themselves ("I have another account"): straight to the choice.
+  useEffect(() => { if (proven) look(null, {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   async function prove(e) {
     e.preventDefault();
     setBusy(true);
@@ -70,6 +72,14 @@ export function CombineSheet({ onClose }) {
     setBusy(false);
   }
 
+  if (!plan && proven) {
+    return (
+      <Modal title="Combine two accounts" onClose={onClose} size="sm">
+        {error ? <p role="alert" className="text-sm text-destructive">{error}</p>
+          : <p role="status" aria-label="Comparing the accounts" className="py-6 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-muted-foreground" /></p>}
+      </Modal>
+    );
+  }
   if (!plan) {
     return (
       <Modal title="You have two accounts" onClose={onClose} size="sm">

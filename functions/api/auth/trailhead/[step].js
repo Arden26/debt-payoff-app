@@ -2,6 +2,7 @@
  * Sign in with Trailhead (server/trailhead.js, docs/TRAILHEAD.md).
  *
  * GET  start?invite=…   off to Trailhead, from the sign-in screen (keeps an invite link's token)
+ * GET  start?for=reset  the same for a forgotten password: Trailhead asks for its password again
  * GET  callback         back from Trailhead: signs in, connects, or sends the person to the next
  *                       screen. Always ends in the app, at /?trailhead=<what happened>
  * GET  person           → who came back from Trailhead without an account here: { email, name, existingOnly }
@@ -9,19 +10,20 @@
  * POST connect    { password }          (signed in) → { url }: connect this account
  * POST disconnect { password }          (signed in)
  * POST merge_open { proof }             (signed in) the other account's password or recovery code
+ * POST merge_other { proof, login, password } (signed in) another account of theirs, no Trailhead needed
  * POST merge_preview { keepId?, choices? } → what combining the two accounts would do
  * POST merge      { keepId, choices, seen } → { account }: do it, and stay signed in
  * POST merge_undo { id }                (signed in)
  *
  * Signing in with a password, or creating an account, right after `callback` connects it too:
- * login and signup in ../[action].js take `trailhead: true`.
+ * login, signup and (after `start?for=reset`) reset in ../[action].js take `trailhead: true`.
  */
 import {
-  DEVICE_COOKIE, accountFromRequest, checkCurrentPassword, createSession, deviceCookie, ensureAuthSchema,
-  hashToken, isLockedOut, readCookie, recordFailure, rememberDevice, sessionCookie,
+  DEVICE_COOKIE, accountFromRequest, checkCurrentPassword, checkLogin, createSession, deviceCookie, ensureAuthSchema,
+  hashToken, isLockedOut, isOwner, readCookie, recordFailure, rememberDevice, sessionCookie,
 } from '../../../../server/auth.js';
 import {
-  addLink, beginFlow, clearStep, finishFlow, linkFor, readStep, removeLink, startStep, takeStep, trailheadOn, updateStep,
+  addLink, beginFlow, clearStep, finishFlow, freshSignIn, linkFor, readStep, removeLink, startStep, takeStep, trailheadOn, updateStep,
 } from '../../../../server/trailhead.js';
 import { commitMerge, lastMerge, previewMerge, purgeOldMerges, undoMerge } from '../../../../server/accountMerge.js';
 import { ensureRecoverySchema, normalizeCode } from '../../../../server/recovery.js';
@@ -47,7 +49,25 @@ async function sessionFor(db, request, userId) {
   ];
 }
 
-async function callback({ request, env, db }) {
+/**
+ * Back from Trailhead for a forgotten password. The connected account, and only it, may choose a
+ * new one. Every "no" about the account sounds the same, so nobody learns which it was.
+ */
+async function resetCallback({ env, db, flow, person, ip }) {
+  const keys = [`ip:${ip}`, `trailhead_reset:${person.sub}`];
+  if (await isLockedOut(db, keys)) return back('locked');
+  const link = await linkFor(db, { sub: person.sub });
+  const user = link && await db.prepare('SELECT id, email, role FROM users WHERE id = ?1').bind(link.user_id).first();
+  const fresh = freshSignIn(flow, person.authTime);
+  // The owner's account can reset everyone else's, so Trailhead alone must never be enough for it.
+  if (!fresh || !user || isOwner(env, user)) {
+    await recordFailure(db, keys);
+    return back(fresh ? 'noreset' : 'stale');
+  }
+  return back('reset', [await startStep(db, 'reset', { userId: user.id, sub: person.sub })]);
+}
+
+async function callback({ request, env, db, ip }) {
   const params = new URL(request.url).searchParams;
   const flow = await takeStep(db, request, 'flow');
   const page = flow?.purpose === 'connect' ? 'settings' : 'dashboard';
@@ -63,6 +83,7 @@ async function callback({ request, env, db }) {
     return back('error', [], page);
   }
   if (person.access === 'blocked') return back('blocked', [], page);
+  if (flow.purpose === 'reset') return resetCallback({ env, db, flow, person, ip });
   const link = await linkFor(db, { sub: person.sub });
 
   if (flow.purpose === 'connect') {
@@ -87,8 +108,8 @@ async function callback({ request, env, db }) {
   })]);
 }
 
-/** The other account's own proof. Trailhead's sign-in alone could be someone holding an unlocked phone. */
-async function provesOther(db, userId, proof, ip) {
+/** An account's own proof: its password or recovery code. Trailhead's sign-in alone could be someone holding an unlocked phone. */
+async function proves(db, userId, proof, ip) {
   if (typeof proof !== 'string' || !proof.trim()) return 'wrong_proof';
   const bad = await checkCurrentPassword(db, userId, proof, ip);
   if (bad !== 'wrong_password') return bad;
@@ -108,11 +129,15 @@ export async function onRequest({ request, env, params }) {
 
   if (request.method === 'GET') {
     if (step === 'start') {
+      if (url.searchParams.get('for') === 'reset') {
+        const { url: to, cookie } = await beginFlow(db, request, { purpose: 'reset' });
+        return goTo(to, [cookie]);
+      }
       const invite = url.searchParams.get('invite') || '';
       const { url: to, cookie } = await beginFlow(db, request, { purpose: 'signin', ...(/^[0-9a-f]{64}$/.test(invite) ? { invite } : {}) });
       return goTo(to, [cookie]);
     }
-    if (step === 'callback') return callback({ request, env, db });
+    if (step === 'callback') return callback({ request, env, db, ip });
     if (step === 'person') {
       const p = await readStep(db, request, 'new');
       return p ? json({ email: p.email, name: p.name, existingOnly: p.existingOnly, invite: p.invite }) : json({ error: 'trailhead_expired' }, 404);
@@ -154,13 +179,24 @@ export async function onRequest({ request, env, params }) {
     } catch { return json({ error: 'db' }, 503); }
   }
 
+  // "I have another account": both accounts prove themselves, then it's the same as after Trailhead.
+  if (step === 'merge_other') {
+    const bad = await proves(db, account.userId, body.proof, ip);
+    if (bad) return json({ error: bad === 'locked' ? bad : 'wrong_password' }, bad === 'locked' ? 429 : 403);
+    const { user, error } = await checkLogin(db, body.login, body.password, ip, readCookie(request, DEVICE_COOKIE));
+    if (error) return json({ error }, error === 'locked' ? 429 : 403);
+    if (user.id === account.userId) return json({ error: 'same_account' }, 409);
+    if (await linkFor(db, { userId: account.userId }) && await linkFor(db, { userId: user.id })) return json({ error: 'merge_links' }, 409);
+    return json({ ok: true }, 200, [await startStep(db, 'merge', { mine: account.userId, other: user.id, proven: true })]);
+  }
+
   if (step === 'merge_open' || step === 'merge_preview' || step === 'merge') {
     const m = await readStep(db, request, 'merge');
     if (!m || m.mine !== account.userId) return json({ error: 'merge_gone' }, 404);
     if (step === 'merge_open') {
       const keys = [`merge:${m.other}`];
       if (await isLockedOut(db, keys)) return json({ error: 'locked' }, 429);
-      const bad = await provesOther(db, m.other, body.proof, ip);
+      const bad = await proves(db, m.other, body.proof, ip);
       if (bad) { await recordFailure(db, keys); return json({ error: bad }, bad === 'locked' ? 429 : 403); }
       await updateStep(db, request, 'merge', { ...m, proven: true });
       return json({ ok: true });

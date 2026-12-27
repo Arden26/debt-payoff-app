@@ -4,7 +4,14 @@
  */
 const PARAM = 'trailhead';
 
+/** The one address Trailhead sign-in works at. The others show a way there instead of the button. */
+export const MAIN_ADDRESS = 'https://financeos.spotterlink.app';
+export const ABOUT_URL = 'https://trailhead.spotterlink.app/about';
+
 export const startUrl = (invite) => `/api/auth/trailhead/start${invite ? `?invite=${invite}` : ''}`;
+
+/** Forgot password: Trailhead asks for its password again, then /?trailhead=reset. */
+export const RESET_URL = '/api/auth/trailhead/start?for=reset';
 
 /** What happened at Trailhead, if this page load is the way back. Takes it out of the address bar. */
 export function takeReturn() {
@@ -23,6 +30,9 @@ export const RETURN_ERRORS = {
   blocked: 'Trailhead says this account can’t use FinanceOS.',
   error: 'Trailhead didn’t answer properly. Try again, or sign in with your password.',
   waiting: 'Your request to join is still waiting for approval.',
+  noreset: 'That Trailhead sign-in can’t change a password here. Use your recovery code.',
+  stale: 'Trailhead didn’t ask you to sign in again, so your password wasn’t changed. Try again.',
+  locked: 'Too many tries. Wait 15 minutes and try again.',
 };
 
 /** The same, said as a notice in the app after connecting from Settings. */
@@ -35,6 +45,9 @@ export const RETURN_NOTICES = {
   denied: { title: 'Trailhead Connect didn’t finish', text: 'You cancelled, or Trailhead said no. Nothing changed.', tone: 'info' },
   blocked: { title: 'Trailhead Connect didn’t finish', text: 'Trailhead says this account can’t use FinanceOS.', tone: 'error' },
   error: { title: 'Trailhead Connect didn’t finish', text: 'It didn’t answer properly. Try again.', tone: 'error' },
+  noreset: { title: 'Password not changed', text: 'That Trailhead sign-in can’t change it. Use your recovery code.', tone: 'error' },
+  stale: { title: 'Password not changed', text: 'Trailhead didn’t ask you to sign in again. Try again.', tone: 'error' },
+  locked: { title: 'Password not changed', text: 'Too many tries. Wait 15 minutes and try again.', tone: 'error' },
 };
 
 const ERRORS = {
@@ -43,6 +56,9 @@ const ERRORS = {
   locked: 'Too many tries. Wait 15 minutes and try again.',
   already_connected: 'This account is already connected.',
   set_password_first: 'Set a password first, or you couldn’t get back in.',
+  wrong: 'That isn’t the other account’s email or username and password.',
+  same_account: 'That’s the account you’re in now. Enter the other one.',
+  merge_links: 'Both accounts are connected to a Trailhead. Disconnect one of them first.',
   merge_gone: 'That took too long. Use Trailhead Connect again to start over.',
   merge_owner: 'The owner’s account has to be the one you keep.',
   merge_changed: 'Something changed in one of the accounts. Check the list again.',

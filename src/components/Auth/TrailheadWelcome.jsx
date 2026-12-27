@@ -1,31 +1,116 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, Compass, Loader2 } from 'lucide-react';
 import { REQUESTED, useAuth } from '../../hooks/useAuth.jsx';
-import { RETURN_ERRORS, startUrl, trailheadStep } from '../../lib/trailhead.js';
+import { ABOUT_URL, MAIN_ADDRESS, RESET_URL, RETURN_ERRORS, startUrl, trailheadStep } from '../../lib/trailhead.js';
 import { embedded } from '../../lib/embedded.js';
+import { notify } from '../../lib/notify.js';
 import { Button } from '../ui/button.jsx';
 import { Input } from '../ui/input.jsx';
 
-// Trailhead's sign-in page refuses to be shown in a frame, so from inside one it gets its own tab.
-// This page notices when you're back and signed in (useAuth).
-const openTrailhead = (url) => { if (embedded()) window.open(url, '_blank', 'noopener'); else window.location.assign(url); };
+/**
+ * Trailhead sign-in at an address it doesn't work at: says so, and links to the one it does.
+ * Accounts are the same at both; only what this browser hasn't saved yet can't come along.
+ */
+export function TrailheadElsewhere({ invite, className = '' }) {
+  const host = new URL(MAIN_ADDRESS).host;
+  return (
+    <p className={`text-xs text-muted-foreground ${className}`}>
+      Trailhead sign-in works at <a href={`${MAIN_ADDRESS}/${invite ? `#invite=${invite}` : ''}`} className="font-semibold text-primary hover:underline">{host}</a>.
+      {' '}Your account is the same there. Changes this browser hasn’t saved yet, and how the app looks here, stay behind.
+    </p>
+  );
+}
+
+/** A button that goes to Trailhead, in this same window: it has to work in a frame and in an iPhone app too. */
+function GoButton({ url, children }) {
+  const [going, setGoing] = useState(false);
+  return (
+    <Button type="button" variant="outline" size="lg" className="w-full" disabled={going}
+      onClick={() => { setGoing(true); setTimeout(() => setGoing(false), 8000); window.location.assign(url); }}>
+      {going ? <Loader2 className="w-4 h-4 animate-spin" /> : <Compass className="w-4 h-4" />} {children}
+    </Button>
+  );
+}
+
+const Or = () => (
+  <div className="flex items-center gap-3 text-xs text-muted-foreground" aria-hidden="true">
+    <span className="h-px flex-1 bg-border" />or<span className="h-px flex-1 bg-border" />
+  </div>
+);
 
 /** "Sign in with Trailhead", under the sign-in form. Only there once the server has it set up. */
 export function TrailheadButton({ invite, problem }) {
   const { trailhead } = useAuth();
-  const [going, setGoing] = useState(false);
   if (!trailhead) return null;
   return (
     <div className="mt-4 space-y-3">
-      <div className="flex items-center gap-3 text-xs text-muted-foreground" aria-hidden="true">
-        <span className="h-px flex-1 bg-border" />or<span className="h-px flex-1 bg-border" />
-      </div>
+      <Or />
       {RETURN_ERRORS[problem] && <p role="alert" className="text-xs text-destructive">{RETURN_ERRORS[problem]}</p>}
-      <Button type="button" variant="outline" size="lg" className="w-full" disabled={going}
-        onClick={() => { setGoing(true); setTimeout(() => setGoing(false), 8000); openTrailhead(startUrl(invite)); }}>
-        {going ? <Loader2 className="w-4 h-4 animate-spin" /> : <Compass className="w-4 h-4" />} Sign in with Trailhead
-      </Button>
+      {trailhead === 'elsewhere' ? <TrailheadElsewhere invite={invite} /> : (
+        <>
+          <GoButton url={startUrl(invite)}>Sign in with Trailhead</GoButton>
+          <p className="text-center text-xs">
+            <a href={ABOUT_URL} target={embedded() ? '_top' : undefined} className="font-semibold text-primary hover:underline">What is Trailhead?</a>
+          </p>
+        </>
+      )}
     </div>
+  );
+}
+
+/** Under "Forgot your password?", after the recovery code: the way back in for connected accounts. */
+export function TrailheadForgot() {
+  const { trailhead } = useAuth();
+  if (!trailhead) return null;
+  return (
+    <div className="mt-4 space-y-3">
+      <Or />
+      {trailhead === 'elsewhere' ? <TrailheadElsewhere /> : (
+        <>
+          <p className="text-xs text-muted-foreground">Connected to Trailhead? Sign in with it and choose a new password.</p>
+          <GoButton url={RESET_URL}>Sign in with Trailhead</GoButton>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Back from Trailhead after a forgotten password: choose a new one. */
+export function TrailheadReset({ onDone }) {
+  const { resetWithTrailhead } = useAuth();
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit(e) {
+    e.preventDefault();
+    if (password.length < 10 || busy) return;
+    setBusy(true);
+    setError('');
+    const err = await resetWithTrailhead(password);
+    if (err) { setError(err); setBusy(false); return; }
+    notify({ id: 'password-reset', title: 'New password saved.', text: 'You’re signed in here and signed out everywhere else.' });
+    onDone();
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-3">
+      <h2 className="text-base font-semibold text-foreground">Choose a new password</h2>
+      <p className="text-xs text-muted-foreground">You signed in with Trailhead. Your other devices will be signed out, and you’ll get a new recovery code.</p>
+      <div className="space-y-1.5">
+        <label htmlFor="th-new-password" className="text-sm font-medium text-foreground">New password</label>
+        <Input id="th-new-password" type="password" autoComplete="new-password" minLength={10} maxLength={200} autoFocus value={password}
+          onChange={(e) => { setPassword(e.target.value); setError(''); }} />
+        <p className="text-xs text-muted-foreground">At least 10 characters.</p>
+      </div>
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+      <Button type="submit" size="lg" className="w-full" disabled={busy || password.length < 10}>
+        {busy ? <><Loader2 className="w-4 h-4 animate-spin" /> One moment…</> : <>Save and sign in <ArrowRight className="w-4 h-4" /></>}
+      </Button>
+      <p className="text-center text-xs text-muted-foreground">
+        <button type="button" onClick={onDone} className="font-semibold text-primary hover:underline">Cancel</button>
+      </p>
+    </form>
   );
 }
 

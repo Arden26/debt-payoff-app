@@ -4,12 +4,14 @@ import { useAuth } from '../../hooks/useAuth.jsx';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { confirmSheet } from '../../lib/confirm.js';
 import { trailheadStep } from '../../lib/trailhead.js';
+import { TrailheadElsewhere } from '../Auth/TrailheadWelcome.jsx';
+import { CombineSheet } from './CombineSheet.jsx';
 
 const day = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
 /**
- * Settings → Account → Trailhead Connect: connect or disconnect one-tap sign-in, and undo combining two
- * accounts for 30 days. Not shown until the server has Trailhead set up.
+ * Settings → Account → Trailhead Connect: connect or disconnect one-tap sign-in, combine another
+ * account of yours into this one, and undo that for 30 days. Not shown until the server has Trailhead set up.
  */
 export function TrailheadRow() {
   const { account, offline } = useAuth();
@@ -20,15 +22,17 @@ export function TrailheadRow() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [other, setOther] = useState(null); // 'form' | 'combine': "I have another account"
 
   useEffect(() => {
-    if (!shown) return undefined;
+    if (!shown || account?.trailhead?.elsewhere) return undefined;
     let gone = false;
     trailheadStep('status').then((s) => { if (!gone && !s.error) setStatus(s); });
     return () => { gone = true; };
-  }, [shown]);
+  }, [shown, account?.trailhead?.elsewhere]);
 
   if (!shown) return null;
+  if (account.trailhead.elsewhere) return <TrailheadElsewhere className="px-4 py-3" />;
   const linked = status?.linked ?? account.trailhead.linked;
 
   async function go(e) {
@@ -79,8 +83,8 @@ export function TrailheadRow() {
         <form onSubmit={go} className="p-4 space-y-2">
           <p className="text-xs text-muted-foreground">
             {linked
-              ? 'After this you sign in with your FinanceOS password only. To combine a second FinanceOS account, sign in to that one and use Trailhead Connect there.'
-              : 'If your Trailhead already has another FinanceOS account, you’ll choose which to keep and see everything before it’s combined.'}
+              ? 'After this you sign in with your FinanceOS password only, and Trailhead can’t get you back in if you forget it.'
+              : 'Connect Trailhead to get back in if you forget this app’s password. If your Trailhead already has another FinanceOS account, you’ll choose which to keep and see everything before it’s combined.'}
           </p>
           <label htmlFor="th-current" className="block text-xs font-semibold text-foreground">Your FinanceOS password</label>
           <input id="th-current" type="password" autoComplete="current-password" className="input w-full text-sm" value={password}
@@ -93,6 +97,13 @@ export function TrailheadRow() {
           </div>
         </form>
       ))}
+      {open && linked && other !== 'form' && (
+        <p className="px-4 pb-4 text-xs">
+          <button type="button" onClick={() => setOther('form')} className="font-semibold text-primary hover:underline">I have another account</button>
+        </p>
+      )}
+      {open && linked && other === 'form' && <OtherAccount hasPassword={account.password !== false} onReady={() => setOther('combine')} onCancel={() => setOther(null)} />}
+      {other === 'combine' && <CombineSheet proven onClose={() => setOther(null)} />}
       {status?.merge && (
         <div className="px-4 py-3 flex items-center justify-between gap-3">
           <span className="text-xs text-muted-foreground min-w-0">
@@ -103,5 +114,39 @@ export function TrailheadRow() {
       )}
       {error && <p role="alert" className="px-4 py-3 text-xs text-destructive">{error}</p>}
     </>
+  );
+}
+
+/** Another FinanceOS account of yours: prove both, then pick which to keep (CombineSheet). */
+function OtherAccount({ hasPassword, onReady, onCancel }) {
+  const [form, setForm] = useState({ proof: '', login: '', password: '' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const field = (name) => ({ value: form[name], onChange: (e) => { setForm({ ...form, [name]: e.target.value }); setError(''); }, className: 'input w-full text-sm' });
+  async function go(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    const res = await trailheadStep('merge_other', form);
+    setBusy(false);
+    if (res.error) setError(res.error === 'wrong_password' && !hasPassword ? 'That isn’t this account’s recovery code.' : res.message); else onReady();
+  }
+  return (
+    <form onSubmit={go} className="px-4 pb-4 space-y-2">
+      <p className="text-xs text-muted-foreground">Combine it with this one. You’ll choose which to keep and see everything first.</p>
+      <label htmlFor="oa-login" className="block text-xs font-semibold text-foreground">The other account’s email or username</label>
+      <input id="oa-login" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} {...field('login')} />
+      <label htmlFor="oa-password" className="block text-xs font-semibold text-foreground">The other account’s password</label>
+      <input id="oa-password" type="password" autoComplete="off" {...field('password')} />
+      <label htmlFor="oa-proof" className="block text-xs font-semibold text-foreground">{hasPassword ? 'This account’s password' : 'This account’s recovery code'}</label>
+      <input id="oa-proof" type={hasPassword ? 'password' : 'text'} autoComplete={hasPassword ? 'current-password' : 'off'} {...field('proof')} />
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+      <div className="flex gap-2">
+        <button type="submit" disabled={busy || !form.login.trim() || !form.password || !form.proof} className="btn-primary text-sm flex items-center gap-1.5">
+          {busy && <Loader2 className="w-4 h-4 animate-spin" />} Continue
+        </button>
+        <button type="button" onClick={onCancel} className="text-xs text-muted-foreground px-2">Cancel</button>
+      </div>
+    </form>
   );
 }

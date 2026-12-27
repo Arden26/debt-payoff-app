@@ -43,7 +43,7 @@ export function AccountSection({ onNavigate }) {
           </button>
         </div>
         {!offline && !framed && <UsernameRow />}
-        {!framed && <TrailheadRow />}
+        <TrailheadRow />
         {framed && <OpenOutside title="Password & security" />}
         {!offline && !framed && (
           <FoldRow className="px-4 py-2" title="Password & security"

@@ -22,6 +22,8 @@
  *                    exists (never says whether it does); email = false when sending isn't set up
  * /api/auth/reset    POST { token, password }        → { account }: new password, signed out
  *                    everywhere else, signed in here (server/passwordReset.js)
+ *                    POST { trailhead: true, password } → { account, recovery }: the same, right after
+ *                    signing in to Trailhead again (./trailhead/[step].js)
  */
 import {
   ensureAuthSchema, accountFromRequest, normalizeEmail, validEmail, validPassword,
@@ -39,12 +41,12 @@ import { accessOf } from '../../../server/access.js';
 import { serverOn } from '../../../server/aiRoute.js';
 import {
   EMAIL_LINK_MINUTES, allowForgot, findAccount, createResetToken, resetUrl, resetEmail, sendEmail,
-  emailConfigured, redeemResetToken, validResetToken,
+  emailConfigured, redeemResetToken, resetAccount, validResetToken,
 } from '../../../server/passwordReset.js';
 import {
   OPEN_SIGNUPS_PER_DAY, REQUESTS_PER_IP, addRequest, createAccount, getSignupMode, hasPassword, isWaiting, listRequests, reservedEmail, trailheadPw,
 } from '../../../server/signupAccess.js';
-import { addLink, clearStep, ensureTrailheadSchema, linkFor, noticeOn, readStep, reportStatus, trailheadOn } from '../../../server/trailhead.js';
+import { addLink, clearStep, ensureTrailheadSchema, linkFor, noticeOn, readStep, reportStatus, takeStep, trailheadOn, trailheadReady } from '../../../server/trailhead.js';
 import { mergedInto, purgeOldMerges } from '../../../server/accountMerge.js';
 import { notifyOwner } from '../../../server/push.js';
 import { checkInviteLink, redeemInviteLink, restoreInviteLink } from '../../../server/inviteLinks.js';
@@ -55,13 +57,14 @@ import { checkInviteLink, redeemInviteLink, restoreInviteLink } from '../../../s
  * `aiServer` (the owner's AI server is in use, so "Faster answers" can be offered: 'own' for the
  * owner, 'owner' for everyone else) and
  * `recovery` (has a recovery code). With Trailhead sign-in on (server/trailhead.js) also
- * `trailhead`: { linked, notice }, and `password: false` for an account that has none.
+ * `trailhead`: { linked, notice }, or { linked, elsewhere } at an address it doesn't work at, and `password: false` for an account that has none.
  */
 const withAi = async (db, env, a, trailhead = false) => {
   const extra = {};
-  if (trailhead) {
+  if (trailheadReady(env)) {
     const { id } = await db.prepare('SELECT id FROM users WHERE email = ?1').bind(a.email).first();
-    extra.trailhead = { linked: Boolean(await linkFor(db, { userId: id })), notice: await noticeOn(db) };
+    const linked = Boolean(await linkFor(db, { userId: id }));
+    extra.trailhead = trailhead ? { linked, notice: await noticeOn(db) } : { linked, elsewhere: true };
     if (!(await hasPassword(db, id))) extra.password = false;
   }
   const may = await accessOf(db, env, a);
@@ -110,7 +113,7 @@ export async function onRequest({ request, env, params, waitUntil }) {
 
   if (action === 'me') {
     const account = await accountFromRequest(db, request);
-    if (!account) return json({ error: 'auth', signup: await getSignupMode(db), ...(trailhead ? { trailhead: true } : {}) }, 401);
+    if (!account) return json({ error: 'auth', signup: await getSignupMode(db), ...(trailheadReady(env) ? { trailhead: trailhead || 'elsewhere' } : {}) }, 401);
     if (isOwner(env, account)) {
       const report = reportStatus(env, db);
       if (waitUntil) waitUntil(report); else await report;
@@ -224,7 +227,7 @@ export async function onRequest({ request, env, params, waitUntil }) {
   const body = await readBody(request);
   // Just back from Trailhead with no account joined to it: signing in or signing up joins it.
   const person = trailhead && body?.trailhead === true && (action === 'login' || action === 'signup') ? await readStep(db, request, 'new') : null;
-  if (body?.trailhead === true && !person) return json({ error: 'trailhead_expired' }, 400);
+  if (body?.trailhead === true && !person && action !== 'reset') return json({ error: 'trailhead_expired' }, 400);
   const password = person && action === 'signup' ? '' : body?.password;
   if (typeof password !== 'string' || password.length > 200) return json({ error: 'bad_password' }, 400);
   const ip = request.headers.get('CF-Connecting-IP') || 'local';
@@ -233,6 +236,18 @@ export async function onRequest({ request, env, params, waitUntil }) {
   if (action === 'reset') {
     const keys = [`ip:${ip}`];
     if (await isLockedOut(db, keys)) return json({ error: 'locked' }, 429);
+    if (body?.trailhead === true) {
+      if (!validPassword(password)) return json({ error: 'weak_password' }, 400);
+      const step = trailhead ? await takeStep(db, request, 'reset') : null;
+      // Looked up again: it may have been disconnected, or made the owner's, since.
+      const link = step ? await linkFor(db, { sub: step.sub }) : null;
+      const user = link && link.user_id === step.userId
+        ? await db.prepare('SELECT id, email, username, role, session_id FROM users WHERE id = ?1').bind(step.userId).first() : null;
+      if (!user || isOwner(env, user)) { await recordFailure(db, keys); return json({ error: 'trailhead_expired' }, 400); }
+      await resetAccount(db, user.id, password);
+      await recordAuthEvent(db, user.id, 'login');
+      return signIn(user, { recovery: await newRecoveryCode(db, user.id) }, [clearStep('reset')]);
+    }
     if (!validResetToken(body?.token)) { await recordFailure(db, keys); return json({ error: 'bad_link' }, 400); }
     if (!validPassword(password)) return json({ error: 'weak_password' }, 400);
     const user = await redeemResetToken(db, body.token, password);

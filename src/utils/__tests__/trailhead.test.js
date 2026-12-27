@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import { onRequest as authRoute } from '../../../functions/api/auth/[action].js';
 import { onRequest as stepRoute } from '../../../functions/api/auth/trailhead/[step].js';
-import { ISSUER, forgetKeys, reportStatus, verifyIdToken } from '../../../server/trailhead.js';
+import { ISSUER, forgetKeys, freshSignIn, reportStatus, verifyIdToken } from '../../../server/trailhead.js';
 import { approveRequest, setSignupMode } from '../../../server/signupAccess.js';
 import { purgeOldMerges } from '../../../server/accountMerge.js';
 import { listBackups } from '../../../server/backups.js';
@@ -23,7 +23,8 @@ function fakeD1() {
   return { prepare: (q) => stmt(q), batch: async (list) => { const out = []; for (const s of list) out.push(await s.run()); return out; } };
 }
 
-const ORIGIN = 'https://debt-payoff-app.pages.dev';
+const ORIGIN = 'https://financeos.spotterlink.app';
+const OLD_ORIGIN = 'https://debt-payoff-app.pages.dev';
 const PW = 'longenough1';
 const b64 = (x) => Buffer.from(typeof x === 'string' ? x : JSON.stringify(x)).toString('base64url');
 const keys = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
@@ -136,9 +137,14 @@ withDb('the ID token', () => {
 });
 
 withDb('signing in', () => {
-  it('is hidden without the secret, and on addresses Trailhead doesn’t know', async () => {
+  it('is hidden without the secret, and points to the main address from the others', async () => {
     expect((await browser().get('me')).body.trailhead).toBe(true);
-    expect((await browser('https://preview.pages.dev').get('me')).body.trailhead).toBeUndefined();
+    const old = browser(OLD_ORIGIN);
+    expect((await old.get('me')).body.trailhead).toBe('elsewhere');
+    expect((await old.get('trailhead/start')).status).toBe(404);
+    expect((await old.get('trailhead/start?for=reset')).status).toBe(404);
+    await signUp('a@x.test', 'aaa');
+    expect((await old.post('login', { login: 'aaa', password: PW })).body.account.trailhead).toEqual({ linked: false, elsewhere: true });
     delete env.TRAILHEAD_CLIENT_SECRET;
     expect((await browser().get('me')).body.trailhead).toBeUndefined();
     expect((await browser().get('trailhead/start')).status).toBe(404);
@@ -236,6 +242,178 @@ withDb('connecting from Settings', () => {
     const { url } = (await b.post('trailhead/connect', { password: PW })).body;
     await b.post('login', { login: (await signUp('b@x.test', 'bbb')).account.username, password: PW });
     expect(await b.trip(url)).toBe('expired');
+  });
+});
+
+withDb('forgot password through Trailhead', () => {
+  const NEW = 'a-brand-new-one';
+  const now = () => Math.floor(Date.now() / 1000);
+  const start = async (b) => (await b.get('trailhead/start?for=reset')).to;
+  /** Goes to Trailhead, signs in there again, and comes back. */
+  async function trip(b, over = {}) {
+    const to = await start(b);
+    person = { sub: 'th-1', email: 'me@trailhead.test', auth_time: now(), ...over };
+    return b.trip(to);
+  }
+  const choose = (b, password = NEW) => b.post('reset', { trailhead: true, password });
+  const canUse = async (login, password) => (await browser().post('login', { login, password })).status === 200;
+  async function connected(email = 'a@x.test', name = 'aaa') {
+    const b = await signUp(email, name);
+    expect(await connect(b)).toBe('connected');
+    return b;
+  }
+
+  it('asks Trailhead for its password again; an ordinary sign-in doesn’t', async () => {
+    const b = browser();
+    expect(new URL(await start(b)).searchParams.get('prompt')).toBe('login');
+    expect(new URL((await b.get('trailhead/start')).to).searchParams.get('prompt')).toBeNull();
+  });
+
+  it('sets the new password, ends every other session, and works once', async () => {
+    const other = await connected();
+    const b = browser();
+    expect(await trip(b)).toBe('reset');
+    expect((await b.get('me')).status).toBe(401); // coming back signs nobody in
+    expect((await choose(b, 'short')).body.error).toBe('weak_password'); // and doesn't use it up
+    const done = await choose(b);
+    expect(done.body).toMatchObject({ account: { username: 'aaa', trailhead: { linked: true } } });
+    expect(done.body.recovery).toBeTruthy();
+    expect((await b.get('me')).status).toBe(200);
+    expect((await other.get('me')).status).toBe(401);
+    expect(await canUse('aaa', PW)).toBe(false);
+    expect(await canUse('aaa', NEW)).toBe(true);
+    expect((await browser().post('recover', { login: 'aaa', code: other.recovery, password: 'yet-another-one' })).status).toBe(400);
+    expect((await choose(b, 'one-more-time-x')).body.error).toBe('trailhead_expired');
+  });
+
+  it('refuses a sign-in from before we asked, or one that doesn’t say when', async () => {
+    await connected();
+    for (const auth_time of [now() - 5, now() - 86400, undefined, null, 'now', now() + 3600]) {
+      const b = browser();
+      expect(await trip(b, { auth_time })).toBe('stale');
+      expect(b.jar.has('fos_th_next')).toBe(false);
+    }
+    expect(await canUse('aaa', PW)).toBe(true);
+    const flow = { startedAt: 1000900 };
+    expect(freshSignIn(flow, 1000, 1001000)).toBe(true); // the same second
+    expect(freshSignIn(flow, 999, 1001000)).toBe(false);
+    expect(freshSignIn({}, 1000, 1001000)).toBe(false);
+  });
+
+  it('refuses a Trailhead account that isn’t connected, even with the same email', async () => {
+    await connected('me@trailhead.test', 'mee');
+    const b = browser();
+    expect(await trip(b, { sub: 'th-2' })).toBe('noreset');
+    expect((await choose(b)).status).toBe(400);
+    expect((await b.get('trailhead/person')).status).toBe(404);
+  });
+
+  it('never opens the owner’s account, and says the same as for one that isn’t connected', async () => {
+    await connected('owner@example.com', 'boss');
+    const b = browser();
+    expect(await trip(b)).toBe('noreset');
+    expect((await choose(b)).status).toBe(400);
+    expect(await canUse('boss', PW)).toBe(true);
+  });
+
+  it('refuses a used or foreign state, and an ID token made for another trip', async () => {
+    await connected();
+    const b = browser();
+    const to = new URL(await start(b));
+    person.auth_time = now();
+    nonce = to.searchParams.get('nonce');
+    const back = `trailhead/callback?code=c&state=${to.searchParams.get('state')}`;
+    expect((await browser().get(back)).to).toContain('trailhead=expired');
+    expect((await b.get(back)).to).toContain('trailhead=reset');
+    expect((await b.get(back)).to).toContain('trailhead=expired');
+    const c = browser();
+    const next = new URL(await start(c)); // the pretend Trailhead still answers with the first nonce
+    expect((await c.get(`trailhead/callback?code=c&state=${next.searchParams.get('state')}`)).to).toContain('trailhead=error');
+    expect((await choose(c)).status).toBe(400);
+  });
+
+  it('an ordinary Trailhead sign-in can’t be used to change the password', async () => {
+    await connected();
+    const b = browser();
+    person.auth_time = now();
+    expect(await b.trip()).toBe('in');
+    expect((await choose(b)).body.error).toBe('trailhead_expired');
+    const c = browser();
+    person.sub = 'th-9';
+    expect(await c.trip()).toBe('new');
+    expect((await choose(c)).body.error).toBe('trailhead_expired');
+  });
+
+  it('checks the connection again at the last step', async () => {
+    const a = await connected();
+    const b = browser();
+    expect(await trip(b)).toBe('reset');
+    expect((await a.post('trailhead/disconnect', { password: PW })).status).toBe(200);
+    expect((await choose(b)).body.error).toBe('trailhead_expired');
+    expect(await canUse('aaa', PW)).toBe(true);
+  });
+
+  it('stops after ten refusals', async () => {
+    await connected();
+    for (let i = 0; i < 10; i++) expect(await trip(browser(), { auth_time: 1 })).toBe('stale');
+    expect(await trip(browser())).toBe('locked');
+  });
+
+  it('gives an account that only ever used Trailhead its first password', async () => {
+    await setSignupMode(env.USAGE_DB, 'open');
+    const b = browser();
+    await b.trip();
+    await b.post('signup', { email: 'me@trailhead.test', username: 'mee', trailhead: true });
+    expect((await b.post('trailhead/disconnect', { password: 'x' })).body.error).toBe('set_password_first');
+    expect(await trip(b)).toBe('reset');
+    expect((await choose(b)).status).toBe(200);
+    expect(await canUse('mee', NEW)).toBe(true);
+  });
+});
+
+withDb('I have another account', () => {
+  async function pair() {
+    const a = await signUp('a@x.test', 'aaa');
+    const b = await signUp('b@x.test', 'bbb');
+    for (const x of [a, b]) cloud.set(x.account.sessionId, { updatedAt: 10, transactions: [{ id: `t-${x.account.username}`, type: 'expense', name: 'Coffee', amount: 5, date: '2026-12-01' }] });
+    return { a, b };
+  }
+  const ask = (x, over) => x.post('trailhead/merge_other', { proof: PW, login: 'bbb', password: PW, ...over });
+
+  it('needs both accounts’ own proof', async () => {
+    const { a } = await pair();
+    expect((await browser().post('trailhead/merge_other', { proof: PW, login: 'bbb', password: PW })).status).toBe(401);
+    expect((await ask(a, { proof: 'not-this-one' })).body.error).toBe('wrong_password');
+    expect((await ask(a, { password: 'not-this-one' })).body.error).toBe('wrong');
+    expect((await ask(a, { login: 'nobody', password: PW })).body.error).toBe('wrong');
+    expect((await ask(a, { login: 'aaa' })).body.error).toBe('same_account');
+    expect((await a.post('trailhead/merge_preview')).body.error).toBe('merge_gone');
+    expect((await ask(a, { proof: a.recovery })).status).toBe(200);
+  });
+
+  it('combines them without duplicates and keeps the connection', async () => {
+    const { a, b } = await pair();
+    await connect(a);
+    expect((await ask(a)).status).toBe(200);
+    const p = (await a.post('trailhead/merge_preview')).body;
+    const keepId = p.accounts.find((x) => x.name === '@bbb').id;
+    const q = (await a.post('trailhead/merge_preview', { keepId })).body;
+    expect((await a.post('trailhead/merge', { keepId, seen: q.seen })).status).toBe(200);
+    expect(cloud.get(b.account.sessionId).transactions).toHaveLength(1);
+    expect((await a.get('me')).body.account).toMatchObject({ username: 'bbb', trailhead: { linked: true } });
+  });
+
+  it('refuses two accounts that each have a Trailhead, before anything is written', async () => {
+    const { a, b } = await pair();
+    await connect(a);
+    expect((await ask(a)).status).toBe(200); // b connects its own while a is choosing
+    person = { sub: 'th-2', email: 'two@trailhead.test' };
+    await connect(b);
+    const p = (await a.post('trailhead/merge_preview')).body;
+    const before = structuredClone([...cloud]);
+    expect((await a.post('trailhead/merge', { keepId: p.keepId, seen: p.seen })).body.error).toBe('merge_links');
+    expect([...cloud]).toEqual(before);
+    expect((await ask(a)).body.error).toBe('merge_links');
   });
 });
 

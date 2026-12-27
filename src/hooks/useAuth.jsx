@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { disablePush } from '../lib/push.js';
-import { embedded } from '../lib/embedded.js';
 
 /**
  * Sign-in state. The session itself is an HttpOnly cookie the page can't read; this only keeps
@@ -85,7 +84,8 @@ export function AuthProvider({ children }) {
   const [offline, setOffline] = useState(false);
   // Who can join, as the server says when nobody is signed in: 'invite' | 'approval' | 'open'.
   const [signupMode, setSignupMode] = useState('invite');
-  // Sign in with Trailhead is set up on the server, as it says when nobody is signed in.
+  // Sign in with Trailhead, as the server says when nobody is signed in: true, 'elsewhere' (only at
+  // the app's main address) or false.
   const [trailhead, setTrailhead] = useState(false);
   // A recovery code just made, waiting to be saved. Only ever in memory.
   const [recoveryCode, setRecoveryCode] = useState(null);
@@ -116,7 +116,7 @@ export function AuthProvider({ children }) {
         if (res.status === 401) {
           const body = await res.json().catch(() => ({}));
           if (body.signup) setSignupMode(body.signup);
-          setTrailhead(Boolean(body.trailhead));
+          setTrailhead(body.trailhead || false);
           signedOut();
           return;
         }
@@ -130,20 +130,6 @@ export function AuthProvider({ children }) {
       });
     return () => { cancelled = true; };
   }, [signedIn, signedOut]);
-
-  // Shown inside Trailhead, signing in with it happens in another tab: look again on the way back.
-  useEffect(() => {
-    if (status !== 'signedOut' || !embedded()) return undefined;
-    let gone = false;
-    const look = async () => {
-      if (document.visibilityState !== 'visible') return;
-      const res = await fetch('/api/auth/me', { signal: AbortSignal.timeout(8000) }).catch(() => null);
-      const body = res?.ok ? await res.json().catch(() => null) : null;
-      if (!gone && body?.account) signedIn(body.account);
-    };
-    document.addEventListener('visibilitychange', look);
-    return () => { gone = true; document.removeEventListener('visibilitychange', look); };
-  }, [status, signedIn]);
 
   const submit = useCallback(async (action, fields) => {
     let res;
@@ -175,6 +161,9 @@ export function AuthProvider({ children }) {
   const signup = useCallback((email, username, password, invite, extra = {}) => submit('signup', { email, username, password, ...(invite ? { invite } : {}), ...extra }), [submit]);
   /** Set a new password from a reset link; signs in here. Resolves to an error message, or null. */
   const resetPassword = useCallback((token, password) => submit('reset', { token, password }), [submit]);
+
+  /** The same right after signing in to Trailhead again. Resolves to an error message, or null. */
+  const resetWithTrailhead = useCallback((password) => submit('reset', { trailhead: true, password }), [submit]);
 
   /** Forgot password, with the recovery code. Resolves to an error message, or null. */
   const recover = useCallback((login, code, password) => submit('recover', { login, code, password }), [submit]);
@@ -272,7 +261,7 @@ export function AuthProvider({ children }) {
   const tellerReady = Boolean(account?.teller);
 
   return (
-    <AuthContext.Provider value={{ status, account, signupMode, trailhead, offline, canConnectBanks, tellerReady, login, signup, forgotPassword, resetPassword, recover, recoveryCode, newRecovery, dismissRecovery, logout, expired, setUsername, changePassword, signOutOthers, deleteAccount }}>
+    <AuthContext.Provider value={{ status, account, signupMode, trailhead, offline, canConnectBanks, tellerReady, login, signup, forgotPassword, resetPassword, resetWithTrailhead, recover, recoveryCode, newRecovery, dismissRecovery, logout, expired, setUsername, changePassword, signOutOthers, deleteAccount }}>
       {children}
     </AuthContext.Provider>
   );
