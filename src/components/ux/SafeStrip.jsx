@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { money } from '../../aura/model.js';
 import { useFinance } from '../../context/FinanceContext.jsx';
-import { todayLimit, dailyHistory, withDayLimit } from '../../utils/dailySpend.js';
+import { todaySpend, dailyHistory, withDayLimit } from '../../utils/dailySpend.js';
 
 const dayName = (date, opts) => new Date(`${date}T00:00:00`).toLocaleDateString('en-US', opts);
 
@@ -15,7 +15,8 @@ export function SafeStrip({ model, go, className = '' }) {
   const { state, dispatch, synced } = useFinance();
   const { safe, todayIso } = model;
   const shown = Boolean(safe) && safe.status !== 'none';
-  const limit = useMemo(() => (shown ? todayLimit(state, { today: todayIso }) : null), [state, todayIso, shown]);
+  const now = useMemo(() => (shown ? todaySpend(state, { today: todayIso }) : null), [state, todayIso, shown]);
+  const limit = now?.limit ?? null;
   const days = useMemo(() => dailyHistory(state, { today: todayIso, limit }), [state, todayIso, limit]);
 
   // Keep today's limit so this day can be judged later. Only once the cloud copy is in.
@@ -34,7 +35,7 @@ export function SafeStrip({ model, go, className = '' }) {
   return (
     <div className={`ux-safe is-${safe.status} ${className}`}>
       <button type="button" className="ux-safe-head" onClick={() => go('plan')}>
-        <span className="ux-safe-l"><small>{safe.label}</small><b>{money(cap)}<em> today</em></b></span>
+        <span className="ux-safe-l"><small>{now.safe.label || safe.label}</small><b>{money(cap)}<em> today</em></b></span>
         <span className="ux-safe-r">{day ? `until payday, ${day}` : `for the next ${safe.days} day${safe.days === 1 ? '' : 's'}`}</span>
         <ChevronRight size={16} aria-hidden="true" />
       </button>

@@ -25,21 +25,31 @@ export function dailyPart(state) {
   };
 }
 
-/** What Safe to spend allowed for `today` before anything was spent, or null when it can't say. */
-export function todayLimit(state, { today } = {}) {
+/**
+ * Today against its limit, the same everywhere (Today, Plan, check-in, the assistant):
+ *  - safe: Safe to spend as it stood before today's spending, so its lines add up to the limit
+ *  - limit: its per-day number, null when it can't say
+ *  - spent, left: today's spending and what's left of the limit (negative when over)
+ * `extra` asks the same question with that much more money in hand.
+ */
+export function todaySpend(state, { today, extra = 0 } = {}) {
   const day = today ?? toISODate(new Date());
   const part = dailyPart(state);
-  const spent = (state.transactions || []).filter((t) => t.date === day && part(t) > 0);
-  const before = spent.length ? { ...state, transactions: state.transactions.filter((t) => !spent.includes(t)) } : state;
+  const bought = (state.transactions || []).filter((t) => t.date === day && part(t) > 0);
+  const before = bought.length ? { ...state, transactions: state.transactions.filter((t) => !bought.includes(t)) } : state;
   let cash = moneyOnHand(before, { today: day });
-  // A bank balance has already dropped by what the bank has seen today.
-  if (cash?.source === 'bank') {
-    const seen = spent.filter((t) => t.source === 'bank').reduce((s, t) => s + (Number(t.amount) || 0), 0);
-    cash = { ...cash, amount: cents(cash.amount + seen) };
+  if (cash) {
+    // A bank balance has already dropped by what the bank has seen today.
+    const seen = cash.source === 'bank' ? bought.filter((t) => t.source === 'bank').reduce((s, t) => s + (Number(t.amount) || 0), 0) : 0;
+    cash = { ...cash, amount: cents(cash.amount + seen + extra) };
   }
   const safe = safeToSpend(before, { today: day, onHand: cash });
-  return safe.status === 'none' ? null : cents(safe.perDay);
+  const limit = safe.status === 'none' ? null : cents(safe.perDay);
+  const spent = cents(bought.reduce((s, t) => s + part(t), 0));
+  return { safe, limit, spent, left: limit == null ? null : cents(limit - spent) };
 }
+
+export const todayLimit = (state, opts) => todaySpend(state, opts).limit;
 
 /**
  * The last CHART_DAYS days, oldest first: { date, spent, limit, over }. `limit` is null (and `over`

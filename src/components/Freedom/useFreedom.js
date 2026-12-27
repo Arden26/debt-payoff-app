@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { todaySpend } from '../../utils/dailySpend.js';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { buildFreedom } from '../../utils/freedom.js';
 import { todayISO } from '../../utils/formatters.js';
@@ -12,6 +13,13 @@ export function useFreedom() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state.transactions, state.debts, state.settings, state.recurringItems, state.savingsGoals, state.plannedExpenses, state.bankLinks, state.billAsides, state.pockets, today],
   );
+}
+
+/** Today's limit, what's spent of it and what's left (utils/dailySpend.js). */
+export function useTodaySpend() {
+  const { state } = useFinance();
+  const today = todayISO();
+  return useMemo(() => todaySpend(state, { today }), [state, today]);
 }
 
 /** $1,234 (cents when asked). */

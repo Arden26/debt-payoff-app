@@ -25,6 +25,14 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.39.4',
+    date: '2026-12-27',
+    title: 'One number everywhere',
+    items: [
+      { icon: 'wallet', title: 'Today’s limit matches', text: 'Today, the Plan page and the assistant now agree on your limit and what’s left of it.' },
+    ],
+  },
+  {
     version: '1.39.3',
     date: '2026-12-27',
     title: 'A steadier chat',

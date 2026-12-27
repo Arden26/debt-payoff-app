@@ -36,3 +36,15 @@ test('under the limit, in dark mode', async ({ page, errors }) => {
   if (process.env.DAILY_SHOTS) await card.screenshot({ path: `${process.env.DAILY_SHOTS}/dark-${test.info().project.name}.png` });
   expect(errors).toEqual([]);
 });
+
+test('the Plan page shows the same limit as Today, and what is left', async ({ page, errors }) => {
+  const data = SCENARIOS.full();
+  data.transactions.push(tx('z', 9, '2026-12-07'));
+  await openApp(page, { data });
+  const shown = (await page.locator('.ux-safe-l b').innerText()).replace(/\s*today$/i, '').trim();
+  await page.locator('.ux-safe-head').click();
+  const card = page.locator('[data-jump="Safe to spend"] section');
+  await expect(card).toContainText(shown);
+  await expect(card).toContainText('spent today');
+  expect(errors).toEqual([]);
+});

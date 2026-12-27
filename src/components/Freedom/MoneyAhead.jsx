@@ -4,7 +4,7 @@ import { CardHead } from '../ui/layout.jsx';
 import { cn } from '../../lib/utils.js';
 import { todayISO } from '../../utils/formatters.js';
 import { STARTER_MIN, STARTER_MAX, toggleShortPlan } from '../../utils/freedom.js';
-import { useFreedom, usd, dayName, monthsText } from './useFreedom.js';
+import { useFreedom, useTodaySpend, usd, dayName, monthsText } from './useFreedom.js';
 import { Collapsible } from '../ux/Collapsible.jsx';
 
 /**
@@ -182,6 +182,7 @@ function ShortPlan({ safe }) {
 export function SafeToSpendCard({ className }) {
   const { safe, onHand, payday, money } = useFreedom();
   const [why, setWhy] = useState(false);
+  const now = useTodaySpend();
 
   if (safe.status === 'none') {
     return (
@@ -197,6 +198,9 @@ export function SafeToSpendCard({ className }) {
     );
   }
 
+  // The number, its label and its working are the day's limit, as on Today. Trade-offs for being
+  // short come from where you stand now (`safe`).
+  const day = now.limit != null ? now.safe : safe;
   const pay = safe.payday;
   const period = pay?.cadence?.days === 7 ? 'week' : 'pay period';
   const untilPay = pay ? ` until payday, ${dayName(pay.date)}` : '';
@@ -204,19 +208,22 @@ export function SafeToSpendCard({ className }) {
     ? safe.short.fixable
       ? `Bills before payday leave ${usd(Math.max(0, safe.fromMoney.total))}, which is ${usd(safe.short.gap)} short of ${usd(safe.floor.perDay)} a day for food, gas and health. ${safe.short.options.filter((o) => o.suggested).length === 1 ? 'One change covers it' : `${safe.short.options.filter((o) => o.suggested).length} changes cover it`}:`
       : `Bills before payday are more than you have. Keep ${usd(safe.floor.perDay)} a day for essentials${safe.short.options.length ? ', make the changes below,' : ''} and pay bills in the order shown.`
-    : safe.essentialsOnly
-      ? safe.basis === 'plan'
-        ? `Your plan’s spending money for this ${period} is used up${safe.fromMoney ? ', but what you have covers essentials' : ''}. Keep it to food, gas and health${untilPay}.`
+    : day.essentialsOnly
+      ? day.basis === 'plan'
+        ? `Your plan’s spending money for this ${period} is used up${day.fromMoney ? ', but what you have covers essentials' : ''}. Keep it to food, gas and health${untilPay}.`
         : `Money is tight${untilPay}, so this keeps to essentials: food, gas and health.`
       : safe.status === 'tight'
         ? 'Money is tight until payday. Essentials first.'
-        : `That’s what you can spend each day for the next ${safe.days} day${safe.days === 1 ? '' : 's'}${untilPay}.`;
+        : `That’s your limit for each day for the next ${day.days} day${day.days === 1 ? '' : 's'}${untilPay}.`;
 
   return (
     <section className={cn('card p-4 md:p-5 min-w-0 space-y-3', className)} aria-live="polite">
-      <CardHead eyebrow={pay ? `Until payday · ${dayName(pay.date)}` : 'This week'} title={safe.label} />
+      <CardHead eyebrow={pay ? `Until payday · ${dayName(pay.date)}` : 'This week'} title={day.label} />
       <div>
-        <p className={cn('font-display text-4xl md:text-5xl tabular-nums leading-none', TONE[safe.status])}>{usd(safe.perDay)}</p>
+        <p className={cn('font-display text-4xl md:text-5xl tabular-nums leading-none', TONE[safe.status])}>{usd(day.perDay)}</p>
+        {now.spent > 0 && (
+          <p className="text-sm font-semibold mt-2">{usd(now.spent)} spent today · {now.left < 0 ? <span className="text-expense">{usd(-now.left)} over</span> : `${usd(now.left)} left`}</p>
+        )}
         <p className="text-sm text-muted-foreground mt-2">{words}</p>
       </div>
 
@@ -227,23 +234,24 @@ export function SafeToSpendCard({ className }) {
       </button>
       {why && (
         <div className="space-y-2 text-sm">
+          {now.spent > 0 && <p className="text-xs text-muted-foreground">Worked out as of before today’s spending.</p>}
           <ul className="space-y-1">
-            {safe.lines.map((l) => (
+            {day.lines.map((l) => (
               <li key={l.label} className="flex justify-between gap-3">
                 <span className="text-muted-foreground">{l.label}</span>
                 <span className="tabular-nums font-medium">{usd(l.amount)}</span>
               </li>
             ))}
             <li className="flex justify-between gap-3 border-t border-border pt-1">
-              <span>Left for {safe.days} day{safe.days === 1 ? '' : 's'}</span>
-              <span className="tabular-nums font-semibold">{usd(safe.total)}</span>
+              <span>Left for {day.days} day{day.days === 1 ? '' : 's'}</span>
+              <span className="tabular-nums font-semibold">{usd(day.total)}</span>
             </li>
           </ul>
-          {safe.other && (
+          {day.other && (
             <p className="text-xs text-muted-foreground">
-              {safe.basis === 'money'
-                ? `Your plan’s spending money would allow ${usd(Math.max(0, safe.other.perDay))} a day. This uses the lower of the two.`
-                : `What you have would allow ${usd(Math.max(0, safe.other.perDay))} a day after bills and set-asides. This uses the lower of the two.`}
+              {day.basis === 'money'
+                ? `Your plan’s spending money would allow ${usd(Math.max(0, day.other.perDay))} a day. This uses the lower of the two.`
+                : `What you have would allow ${usd(Math.max(0, day.other.perDay))} a day after bills and set-asides. This uses the lower of the two.`}
             </p>
           )}
           {money.total - (onHand?.amount || 0) > 0.5 && (

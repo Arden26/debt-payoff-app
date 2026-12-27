@@ -4,6 +4,7 @@ import {
   Sparkles, AlertTriangle, Zap, Info, ChevronDown,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext.jsx';
+import { todayLimit } from '../utils/dailySpend.js';
 import { monthISO, addDays } from '../utils/formatters.js';
 import { suggestLimits } from '../utils/limitSuggest.js';
 import { simulatePayoff } from '../utils/debtCalc.js';
@@ -253,7 +254,7 @@ function SpendCard({ model }) {
       ) : (
         <p className="ps-spend-note">
           {range === 'today'
-            ? (model.safe.status !== 'none' ? `${model.safe.label}: ${money(model.safe.perDay)}.` : 'Nothing else to show for today.')
+            ? (model.safe.status !== 'none' ? `${model.safe.label}: ${money(todayLimit(state, { today }) ?? model.safe.perDay)}.` : 'Nothing else to show for today.')
             : `About ${money(out.week / 7)} a day.`}
         </p>
       )}

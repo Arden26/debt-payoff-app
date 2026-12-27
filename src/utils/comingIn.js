@@ -264,13 +264,12 @@ export function whereToPut(state, amount, { freedom, target, today = new Date() 
 const usdText = (n) => `$${Math.round(num(n)).toLocaleString('en-US')}`;
 
 /**
- * Safe to spend a day now and once `amount` is in (added to what you have). null when what you
- * have isn't known.
+ * Today's limit (as on Today) now and once `amount` is in, added to what you have. null when what
+ * you have isn't known. `spendFn` is todaySpend (utils/dailySpend.js).
  */
-export function safeWith(freedom, amount, safeToSpendFn, state, today) {
-  const cash = freedom?.onHand;
-  if (!cash || !freedom?.safe || freedom.safe.status === 'none') return null;
-  const after = safeToSpendFn(state, { today, income: freedom.income, payday: freedom.payday, onHand: { ...cash, amount: round2(cash.amount + num(amount)) }, starter: freedom.starter });
-  if (!after || after.status === 'none') return null;
-  return { now: freedom.safe.perDay, after: after.perDay };
+export function safeWith(amount, spendFn, state, today) {
+  const now = spendFn(state, { today });
+  if (!now.safe.onHand || now.limit == null) return null;
+  const after = spendFn(state, { today, extra: num(amount) }).limit;
+  return after == null ? null : { now: now.limit, after };
 }

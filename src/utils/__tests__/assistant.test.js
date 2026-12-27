@@ -7,6 +7,7 @@ import {
   sanitizeFacts, sanitizeTurns, chatMessages, validateChat, CHAT_SCHEMA, CHAT_KINDS, cleanReply, turnsHaveImages,
 } from '../../../server/aiPrompts.js';
 import { buildFreedom } from '../freedom.js';
+import { todayLimit } from '../dailySpend.js';
 
 const TODAY = '2026-12-07';
 const day = (n) => { const d = new Date(`${TODAY}T12:00:00`); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
@@ -38,7 +39,7 @@ describe('assistant facts', () => {
     const state = sample();
     const facts = buildAssistantFacts(state, { today: TODAY });
     const freedom = buildFreedom(state, { today: TODAY });
-    expect(facts.safeToSpend.perDay).toBeCloseTo(freedom.safe.perDay, 2);
+    expect(facts.safeToSpend.todayLimit).toBeCloseTo(todayLimit(state, { today: facts.today }), 2);
     expect(facts.payday.date).toBe(freedom.payday.date);
     expect(facts.debt.total).toBe(13000);
     expect(facts.debt.debts.map((d) => d.name)).toEqual(['Chase Visa', 'Car loan']);
