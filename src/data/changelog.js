@@ -25,6 +25,14 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.42.0',
+    date: '2026-12-27',
+    title: 'Catches more glitches',
+    items: [
+      { icon: 'search', title: 'Spots more screen faults', text: 'Cards touching, text behind the clock, big gaps and stuck highlights now get noticed.' },
+    ],
+  },
+  {
     version: '1.41.2',
     date: '2026-12-27',
     title: 'Today’s spending, counted right',

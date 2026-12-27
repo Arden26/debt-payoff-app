@@ -174,10 +174,122 @@ export function scanScreen() {
     }
   }
 
+  cardChecks(all, vw, add);
+  underClock(all, add);
+
   const main = document.querySelector('main');
   if (main && shown(main) && !main.innerText.trim() && !main.querySelector('img, svg, canvas, input')) add('blank-page', main, 0);
 
   return [...found.values()].slice(0, 10);
+}
+
+const alpha = (color) => {
+  if (!color || color === 'transparent') return 0;
+  const parts = color.match(/[\d.]+%?/g) ?? [];
+  const slash = color.includes('/') || color.startsWith('rgba');
+  return slash ? parseFloat(parts.at(-1)) / (parts.at(-1).endsWith('%') ? 100 : 1) : 1;
+};
+
+/** A rounded box with its own surface, wide enough to read as one of the page's cards. */
+function isCard(el, vw) {
+  const r = el.getBoundingClientRect();
+  if (r.width < Math.min(vw * 0.6, 420) || r.height < 60) return false;
+  const s = css(el);
+  if (s.position === 'fixed' || s.position === 'sticky' || parseFloat(s.borderTopLeftRadius) < 12) return false;
+  return (parseFloat(s.borderTopWidth) > 0 && alpha(s.borderTopColor) > 0) || alpha(s.backgroundColor) > 0 || s.backgroundImage !== 'none';
+}
+
+/** Whether a canvas has anything drawn on it. */
+function painted(canvas) {
+  try {
+    const c = document.createElement('canvas');
+    c.width = c.height = 32;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(canvas, 0, 0, 32, 32);
+    const data = ctx.getImageData(0, 0, 32, 32).data;
+    for (let i = 3; i < data.length; i += 4) if (data[i]) return true;
+    return false;
+  } catch {
+    return true; // can't look: don't accuse it
+  }
+}
+
+const EMPTY_GAP = 220;
+/** Cards pressed against each other, and cards with a big hole in them. */
+function cardChecks(all, vw, add) {
+  // A bar floating over the page is meant to overlap what's under it.
+  const floats = (el) => { for (let n = el; n && n !== document.body; n = n.parentElement) if (/fixed|sticky/.test(css(n).position)) return true; return false; };
+  const cards = all.filter((el) => isCard(el, vw) && !floats(el));
+  const boxes = cards.map((el) => el.getBoundingClientRect());
+  for (let i = 0; i < cards.length; i++) {
+    for (let j = 0; j < cards.length; j++) {
+      const [a, b] = [boxes[i], boxes[j]];
+      if (i === j || cards[i].contains(cards[j]) || cards[j].contains(cards[i])) continue;
+      const gap = b.top - a.bottom;
+      const across = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      // Rows of one list share a border on purpose: only neighbours that are both free-standing.
+      if (b.top > a.top && gap < 3 && gap > -40 && across > Math.min(a.width, b.width) / 2) add('touching', cards[j], -gap);
+    }
+  }
+
+  for (const card of cards) {
+    const inner = [...card.querySelectorAll('*')];
+    if (inner.some((el) => isCard(el, vw))) continue; // judged one card at a time
+    const spans = [];
+    for (const el of inner) {
+      let rects = null;
+      if (el.tagName === 'CANVAS') rects = painted(el) ? [el.getBoundingClientRect()] : null;
+      else if (el.matches('svg')) rects = el.querySelector('path, rect, circle, line, polyline, polygon, use') ? [el.getBoundingClientRect()] : null;
+      else if (el.matches('img, video, input, select, textarea, button, progress, iframe')) rects = [el.getBoundingClientRect()];
+      else if (hasOwnText(el) && !el.closest('svg')) rects = textRects(el);
+      // Bars, dots and swatches: coloured boxes with nothing in them.
+      else if (!el.firstElementChild && alpha(css(el).backgroundColor) > 0) rects = [el.getBoundingClientRect()];
+      for (const t of rects ?? []) if (t.height > 0 && shown(el)) spans.push([t.top, t.bottom]);
+    }
+    const box = card.getBoundingClientRect();
+    spans.sort((x, y) => x[0] - y[0]);
+    let low = box.top;
+    let hole = 0;
+    for (const [top, bottom] of spans) { hole = Math.max(hole, top - low); low = Math.max(low, bottom); }
+    hole = Math.max(hole, box.bottom - low);
+    if (hole > EMPTY_GAP) add('empty-space', card, hole);
+  }
+}
+
+/** The height of the strip the phone keeps for its clock (0 elsewhere). */
+function clockHeight() {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top,0px);visibility:hidden';
+  document.body.append(probe);
+  const h = probe.offsetHeight;
+  probe.remove();
+  return h;
+}
+
+/** Scrolled text showing behind the clock, with nothing solid or blurred between them. */
+function underClock(all, add) {
+  const inset = clockHeight();
+  if (inset < 20 || window.scrollY < inset || document.querySelector('[role="dialog"]')) return;
+  const vw = document.documentElement.clientWidth;
+  const backs = (s) => (s.position === 'fixed' || s.position === 'sticky')
+    && (alpha(s.backgroundColor) > 0.5 || s.backgroundImage !== 'none' || (s.backdropFilter || s.webkitBackdropFilter || 'none') !== 'none');
+  const covered = [document.documentElement, document.body, ...all].some((el) => [null, '::before', '::after'].some((pseudo) => {
+    const s = getComputedStyle(el, pseudo);
+    if (!backs(s) || (pseudo && s.content === 'none')) return false;
+    const r = pseudo ? { top: parseFloat(s.top), height: parseFloat(s.height), width: parseFloat(s.width) } : el.getBoundingClientRect();
+    return r.top <= 1 && r.top + r.height >= inset - 4 && r.width >= vw * 0.9;
+  }));
+  if (covered) return;
+  const text = all.find((el) => hasOwnText(el) && textRects(el).some((t) => t.top < inset - 6 && t.bottom > 8));
+  if (text) add('under-clock', null, inset); // one fault for the whole app, not one per line of text
+}
+
+/** After a tap on a row of section chips: did the highlight follow? */
+export function chipStuck(button) {
+  const row = button.closest('nav, [role="tablist"]');
+  if (!row || !button.isConnected) return false;
+  const on = (b) => b.getAttribute('aria-current') === 'true' || b.getAttribute('aria-current') === 'page' || b.getAttribute('aria-selected') === 'true';
+  return !on(button) && [...row.querySelectorAll('button, [role="tab"], a')].some((b) => b !== button && on(b));
 }
 
 /** True while the screen is between states, so what it shows now proves nothing. */
@@ -267,8 +379,21 @@ export function installScreenChecks() {
 
   for (const type of ['hashchange', 'resize', 'load']) window.addEventListener(type, soon);
   document.addEventListener('click', soon, true);
-  document.addEventListener('scroll', () => clearTimeout(timer), { capture: true, passive: true });
+  // Some faults only show part-way down a page, so look again once scrolling stops.
+  document.addEventListener('scroll', soon, { capture: true, passive: true });
   soon();
+
+  // A section chip that was tapped but didn't light up.
+  document.addEventListener('click', (e) => {
+    const chip = e.target?.closest?.('nav button, [role="tab"]');
+    if (!chip) return;
+    const page = pageFromHash(window.location.hash);
+    setTimeout(() => {
+      if (pageFromHash(window.location.hash) !== page || !chipStuck(chip)) return;
+      const r = chip.getBoundingClientRect();
+      sendFindings([{ check: 'stuck-highlight', target: describe(chip), w: Math.round(r.width), h: Math.round(r.height), over: 0 }], page);
+    }, 1800);
+  }, true);
 
   // Tapped again and again with nothing happening: a button that looks alive and isn't.
   let taps = { el: null, n: 0, at: 0, changed: false };

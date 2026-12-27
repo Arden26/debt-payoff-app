@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import {
-  cleanReport, recordBugs, fireIfDue, connectFixer, bugOverview, setBugStatus, testFixer, FIRES_PER_DAY,
+  cleanReport, recordBugs, fireIfDue, isTester, connectFixer, bugOverview, setBugStatus, testFixer, FIRES_PER_DAY,
 } from '../../../server/bugLog.js';
 import { crashPlace } from '../../lib/crashReport.js';
 
@@ -117,5 +117,25 @@ withDb('the bug log', () => {
     expect((await testFixer(db, ok())).ok).toBe(false);
     expect(await connectFixer(db, URL_, TOKEN)).toBe(true);
     expect(JSON.stringify(await bugOverview(db))).not.toContain(TOKEN);
+  });
+
+  it('goes through AgentOS when it takes it, and costs nothing while it can’t', async () => {
+    const env = { LOCAL_AI_KEY: 'k', LOCAL_AI_URL: 'https://x.test', LOCAL_AI_CLIENT_ID: 'i', LOCAL_AI_CLIENT_SECRET: 's', ASSISTANT_PRIMARY: 'local' };
+    await recordBugs(db, report('touching', 'div.card'), 1000, [], { trusted: true });
+    for (let t = 0; t < 4; t++) expect(await fireIfDue(db, 1000 + t, async () => new Response('', { status: 404 }), [], env)).toMatchObject({ why: 'not_connected' });
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({ received: true })));
+    expect(await fireIfDue(db, 2000, fetcher, [], env)).toMatchObject({ sent: 1 });
+    expect(fetcher.mock.calls[0][0]).toBe('https://agentos-ai.spotterlink.app/v1/app-bugs');
+    expect((await bugOverview(db)).via).toBe('agentos');
+  });
+
+  it('knows the Mac mini tester only by the key whose fingerprint it was given', async () => {
+    const key = 'ab'.repeat(32);
+    expect(await isTester(db, key)).toBe(false);
+    await bugOverview(db);
+    const hash = (await import('node:crypto')).createHash('sha256').update(key).digest('hex');
+    await db.prepare("INSERT INTO bug_config (key, value) VALUES ('tester', ?1)").bind(hash).run();
+    expect(await isTester(db, key)).toBe(true);
+    expect(await isTester(db, 'cd'.repeat(32))).toBe(false);
   });
 });

@@ -27,6 +27,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync, rmS
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { workersToDeploy, docsOnly, nextStep, isLive, tail, shortNote } from './lib.mjs';
+import { runTester, due, busy } from './tester.mjs';
 
 const args = new Set(process.argv.slice(2));
 const ONCE = args.has('--once');
@@ -218,11 +219,25 @@ async function release(sha, state) {
   }
 }
 
+/** After a release, and once a day: the tester walks the live build (tester.mjs). */
+async function test(state, sha) {
+  if (DRY || state.released !== sha || !due(state, sha) || busy() || !existsSync(join(REPO, 'dist/version.json'))) return;
+  writeState({ testedSha: sha, testedAt: Date.now() }); // once, even if it fails
+  try {
+    await runTester({ home: HOME, repo: REPO, run, log, liveUrl: LIVE_URL });
+  } catch (err) {
+    log(`Tester failed: ${err.message}`);
+  }
+}
+
 async function tick() {
   const state = readState();
   const sha = await ensureRepo();
   const step = FORCE ? 'release' : nextStep(state, sha);
-  if (step !== 'release') return false;
+  if (step !== 'release') {
+    await test(state, sha);
+    return false;
+  }
   await release(sha, state);
   FORCE = false;
   return true;

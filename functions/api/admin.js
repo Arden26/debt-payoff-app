@@ -67,7 +67,7 @@ export async function onRequest({ request, env, data, waitUntil }) {
     const result = await testFixer(db);
     return result.ok ? json(result) : json({ error: 'test_failed' }, 502);
   }
-  if (body?.action === 'bug_send') return json({ ok: true, ...(await fireIfDue(db)) });
+  if (body?.action === 'bug_send') return json({ ok: true, ...(await fireIfDue(db, Date.now(), fetch, undefined, env)) });
 
   if (body?.action === 'ai_server_test') {
     if (!serverReady(env)) return json({ error: 'not_configured' }, 409);

@@ -36,3 +36,17 @@ test('a made-up fault is found and reported once, without its words', async ({ p
   expect(r.page).toBe('budget');
   expect(JSON.stringify(r)).not.toMatch(/Secret|\$900|\bSam\b/);
 });
+
+test('cards pressed together and a chart that never drew are found', async ({ page }) => {
+  await openApp(page, { route: 'budget' });
+  await page.evaluate(() => {
+    const card = 'border:1px solid #888;border-radius:20px;background:#222;width:100%;box-sizing:border-box';
+    const box = document.createElement('div');
+    box.style.cssText = 'position:absolute;top:0;left:0;width:100%;z-index:99';
+    box.innerHTML = `<div class="made-up-one" style="${card};height:80px">one</div><div class="made-up-two" style="${card};height:80px">two</div>
+      <div class="made-up-hole" style="${card};margin-top:20px"><p>On track</p><canvas style="width:100%;height:300px"></canvas><p>Plan</p></div>`;
+    document.body.append(box);
+  });
+  const found = await page.evaluate(() => window.__fosScan().filter((f) => f.target.includes('made-up')).map((f) => f.check).sort());
+  expect(found).toEqual(['empty-space', 'touching']);
+});

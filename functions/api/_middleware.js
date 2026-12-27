@@ -26,6 +26,8 @@ export async function onRequest(context) {
   if (url.pathname === '/api/reminders-run') return context.next();
   // The Apple Pay tap shortcut: no cookie, it sends the account's tap key (wallet-tap.js).
   if (url.pathname === '/api/wallet-tap') return context.next();
+  // The Mac mini's tester: no account, it sends its own key (bug-report.js).
+  if (url.pathname === '/api/bug-report') return context.next();
   if (!env.USAGE_DB) return json({ error: 'not_configured' }, 503);
 
   let account = null;

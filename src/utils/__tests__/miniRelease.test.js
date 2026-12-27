@@ -34,3 +34,15 @@ describe('Mac mini release job helpers', () => {
     expect(shortNote('x'.repeat(300))).toHaveLength(200);
   });
 });
+
+describe('the tester on the mini', () => {
+  it('runs for a new release and once a day, and waits while the mini is busy', async () => {
+    const { due, busy, DAY } = await import('../../../scripts/mini/tester.mjs');
+    expect(due({}, 'a', 1000)).toBe(true);
+    expect(due({ testedSha: 'a', testedAt: 1000 }, 'a', 2000)).toBe(false);
+    expect(due({ testedSha: 'a', testedAt: 1000 }, 'a', 1001 + DAY)).toBe(true);
+    expect(due({ testedSha: 'a', testedAt: 1000 }, 'b', 2000)).toBe(true);
+    expect(busy(9, 10)).toBe(true);
+    expect(busy(2, 10)).toBe(false);
+  });
+});

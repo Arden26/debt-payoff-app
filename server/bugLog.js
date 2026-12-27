@@ -9,10 +9,12 @@
  * in the log for the owner and is never sent.
  */
 import { FIXED_BUGS } from '../src/data/fixedBugs.js';
+import { serverReady, serverRoute } from './aiRoute.js';
 
-export const CHECKS = ['page-wider', 'off-screen', 'clipped-text', 'overlap', 'covered', 'dead-tap', 'blank-page', 'crash', 'stuck-screen'];
+export const CHECKS = ['page-wider', 'off-screen', 'clipped-text', 'overlap', 'covered', 'dead-tap', 'blank-page', 'crash', 'stuck-screen',
+  'touching', 'empty-space', 'under-clock', 'stuck-highlight'];
 /** These can be a quirk of one moment, so they wait until a second report before Claude is woken. */
-const NEEDS_TWO = new Set(['clipped-text', 'overlap', 'covered', 'dead-tap']);
+const NEEDS_TWO = new Set(['clipped-text', 'overlap', 'covered', 'dead-tap', 'empty-space']);
 export const FIRES_PER_DAY = 2;
 const PER_FIRE = 8;
 const MAX_ROWS = 500;
@@ -75,7 +77,7 @@ export function cleanReport(body) {
     if (!target) continue;
     out.push({
       // Line and column numbers move with every build; the rest of the place doesn't.
-      sig: `${f.check}|${page}|${target.replace(/(-[A-Za-z0-9_-]{8})?\.js:\d+:\d+/g, '.js')}`,
+      sig: `${f.check}|${f.check === 'under-clock' ? 'app' : page}|${target.replace(/(-[A-Za-z0-9_-]{8})?\.js:\d+:\d+/g, '.js')}`,
       check: f.check, page, target, version,
       facts: { style, mode, screen, w: num(f.w), h: num(f.h), over: num(f.over) },
     });
@@ -88,7 +90,7 @@ export function fixOf(sig, list = FIXED_BUGS) {
 }
 
 /** Adds a report to the log, grouping repeats. Returns how many findings it kept. */
-export async function recordBugs(db, body, now = Date.now(), fixes = FIXED_BUGS) {
+export async function recordBugs(db, body, now = Date.now(), fixes = FIXED_BUGS, { trusted = false } = {}) {
   const findings = cleanReport(body);
   if (!findings.length) return 0;
   await ensureSchema(db);
@@ -99,9 +101,9 @@ export async function recordBugs(db, body, now = Date.now(), fixes = FIXED_BUGS)
     if (!row) {
       const n = await db.prepare('SELECT COUNT(*) AS n FROM bug_log').first();
       if ((n?.n ?? 0) >= MAX_ROWS) continue;
-      await db.prepare(`INSERT INTO bug_log (sig, check_id, page, target, facts, note, version, first_seen, last_seen)
-                        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8) ON CONFLICT(sig) DO NOTHING`)
-        .bind(f.sig, f.check, f.page, f.target, JSON.stringify(f.facts), note, f.version, now).run();
+      await db.prepare(`INSERT INTO bug_log (sig, check_id, page, target, facts, note, version, first_seen, last_seen, count)
+                        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?9) ON CONFLICT(sig) DO NOTHING`)
+        .bind(f.sig, f.check, f.page, f.target, JSON.stringify(f.facts), note, f.version, now, trusted ? 2 : 1).run();
       continue;
     }
     // Back in a version newer than the one that fixed it: open again.
@@ -166,29 +168,79 @@ async function fire(cfg, text, fetcher) {
   return (await res.json().catch(() => ({}))).claude_code_session_url ?? null;
 }
 
+/** AgentOS's door for apps (the same address and key the assistant uses), if the app has them. */
+async function toAgentOS(env, text, sigs, fetcher) {
+  if (!serverReady(env)) return null;
+  try {
+    const res = await fetcher(`${serverRoute(env).base}/v1/app-bugs`, {
+      method: 'POST',
+      headers: serverRoute(env).headers,
+      body: JSON.stringify({ app: 'financeos', text, sigs }),
+      redirect: 'manual',
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) return null;
+    const out = await res.json().catch(() => null);
+    if (out?.received !== true) return null;
+    return { url: /^https:\/\/claude\.ai\/[\w/?=.-]{1,200}$/.test(out.url ?? '') ? out.url : null };
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Sends what's waiting to Claude, if connected and today's limit allows. Called as reports arrive.
+ * Sends what's waiting to Claude, if today's limit allows: through AgentOS when it takes it,
+ * otherwise through the task's API trigger when that's connected. Called as reports arrive.
  * The place in today's limit is taken first, in one statement, so two reports at once can't both fire.
  */
-export async function fireIfDue(db, now = Date.now(), fetcher = fetch, fixes = FIXED_BUGS) {
+export async function fireIfDue(db, now = Date.now(), fetcher = fetch, fixes = FIXED_BUGS, env = {}) {
   const cfg = await config(db);
-  if (!cfg.url || !cfg.token) return { sent: 0, why: 'not_connected' };
+  const routine = Boolean(cfg.url && cfg.token);
+  if (!routine && !serverReady(env)) return { sent: 0, why: 'not_connected' };
   const rows = (await waiting(db, now, fixes)).slice(0, PER_FIRE);
   if (!rows.length) return { sent: 0, why: 'nothing' };
   await db.prepare('DELETE FROM bug_fires WHERE at < ?1').bind(now - 2 * DAY).run();
   const taken = await db.prepare('INSERT INTO bug_fires (at) SELECT ?1 WHERE (SELECT COUNT(*) FROM bug_fires WHERE at > ?2) < ?3')
     .bind(now, now - DAY, FIRES_PER_DAY).run();
   if (!taken.meta?.changes) return { sent: 0, why: 'limit' };
-  try {
-    const url = await fire(cfg, fireText(rows), fetcher);
-    await db.batch(rows.map((r) => db.prepare(`UPDATE bug_log SET status = 'fixing', fired_at = ?2, session_url = ?3 WHERE sig = ?1`)
-      .bind(r.sig, now, url)));
-    await setConfig(db, 'error', '');
-    return { sent: rows.length, url };
-  } catch (e) {
-    await setConfig(db, 'error', String(e.message).slice(0, 100));
-    return { sent: 0, why: 'failed' };
+
+  const text = fireText(rows);
+  let got = await toAgentOS(env, text, rows.map((r) => r.sig), fetcher);
+  let via = 'agentos';
+  if (!got && routine) {
+    via = 'task';
+    try {
+      got = { url: await fire(cfg, text, fetcher) };
+    } catch (e) {
+      await setConfig(db, 'error', String(e.message).slice(0, 100));
+      return { sent: 0, why: 'failed' };
+    }
   }
+  if (!got) {
+    // Nothing on the other side to take it yet: that doesn't use up the day's limit.
+    await db.prepare('DELETE FROM bug_fires WHERE at = ?1').bind(now).run();
+    return { sent: 0, why: 'not_connected' };
+  }
+  await db.batch(rows.map((r) => db.prepare(`UPDATE bug_log SET status = 'fixing', fired_at = ?2, session_url = ?3 WHERE sig = ?1`)
+    .bind(r.sig, now, got.url)));
+  await setConfig(db, 'error', '');
+  await setConfig(db, 'via', via);
+  return { sent: rows.length, url: got.url };
+}
+
+const sha256 = async (text) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))]
+  .map((b) => b.toString(16).padStart(2, '0')).join('');
+
+/** The Mac mini's tester: its key's fingerprint is put in the log's settings by the mini itself. */
+export async function isTester(db, key) {
+  if (!/^[a-f0-9]{64}$/.test(key ?? '')) return false;
+  const cfg = await config(db);
+  return Boolean(cfg.tester) && cfg.tester === await sha256(key);
+}
+
+export async function testerRan(db, now = Date.now()) {
+  await ensureSchema(db);
+  await setConfig(db, 'tested_at', now);
 }
 
 export async function connectFixer(db, url, token) {
@@ -233,6 +285,8 @@ export async function bugOverview(db, fixes = FIXED_BUGS) {
   const { results } = await db.prepare('SELECT * FROM bug_log ORDER BY last_seen DESC LIMIT ?1').bind(MAX_ROWS).all();
   return {
     connected: Boolean(cfg.url && cfg.token),
+    via: cfg.via || '',
+    testedAt: Number(cfg.tested_at) || null,
     error: cfg.error || '',
     perDay: FIRES_PER_DAY,
     bugs: results.map((r) => ({
