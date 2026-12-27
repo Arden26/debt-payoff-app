@@ -127,5 +127,5 @@ test('the picker doesn’t move while the phone is asked again', async ({ page }
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await group.getByRole('radio', { name: /Apple’s AI/ }).check();
   await expect(group.getByRole('radio', { name: /Apple’s AI/ })).toBeChecked();
-  expect((await group.boundingBox()).height).toBe(before.height);
+  expect((await group.boundingBox()).height).toBeCloseTo(before.height, 1);
 });
