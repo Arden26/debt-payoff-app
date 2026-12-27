@@ -598,7 +598,7 @@ function WhoCanJoin({ mode, post }) {
       </div>
       {mode === 'open' && (
         <p className="text-xs text-attention">
-          Strangers can use your server’s free space and your AI server (category guesses and the coach). The assistant, cloud AI and Plaid banks stay off unless you turn them on.
+          Strangers can use your server’s free space and your AI server (category guesses). The assistant, cloud AI and Plaid banks stay off unless you turn them on.
         </p>
       )}
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}

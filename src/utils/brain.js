@@ -27,6 +27,8 @@ import { debtBudget } from './insights.js';
 import { findMissedBills } from './missedBills.js';
 import { windfallWhatIf, debtKind } from './freedom.js';
 import { findCardPlan, lastPlan, decideCardPlan, cardPlanForAi } from './cardPlan.js';
+import { isOwed } from './owed.js';
+import { whatToCut, cutWorth } from './cuts.js';
 import { toISODate } from './formatters.js';
 
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
@@ -102,6 +104,9 @@ const PERIOD_MONTHLY = [
 ];
 
 const INTENTS = [
+  // "Should I cancel Netflix?" "Could I get cheaper internet?" Only when it names something in the app.
+  ['cancel', /\b(should|can|could) (i|we) (just )?(cancel|pause|drop|get rid of|stop paying)\s+(?!it\b|that\b|this\b|something|anything)[a-z]/i],
+  ['cheaper', /^(?!.*\$?\d).*\b(cheaper|better deal|better price|lower (price|bill))\b/i],
   // "Pay off my card or save?" "Should I save or pay down debt?"
   ['payOrSave', /\b(pay(ing)?\s+(off|down|extra|more|early)|pay\s+(it|them|my\s+\w+(\s+\w+)?)\s+(off|down|early))\b[^?]*\b(or|vs\.?|versus|instead of)\b[^?]*\b(sav(e|ing|ings)|emergency fund|invest)|\b(sav(e|ing|ings)|emergency fund)\b[^?]*\b(or|vs\.?|versus|instead of)\b[^?]*\b(pay|debt)/i],
   // "What if I paid $100 more a month?" "If I put an extra $50 a week on debt"
@@ -112,6 +117,8 @@ const INTENTS = [
   ['afford', /\b(can|could|should) i\s+(afford|buy|get|spend|splurge|order|book|treat)\b|\bafford\b|\b(is it|would it be) (ok(ay)?|fine|smart|a good idea|wise) to (buy|spend|get|order|book)\b|\bcan i (do|swing|manage)\b/i],
   // "Which debt should I pay first?" "Snowball or avalanche?"
   ['whichDebt', /\bwhich (debt|card|loan|one)\b[^?]*\b(first|pay|focus|attack|tackle|next)\b|\b(what|which)\b[^?]*\b(debt|card|loan)\b[^?]*\b(pay|tackle|focus on|attack)\b[^?]*\bfirst\b|\b(snowball|avalanche)\b[^?]*\b(or|vs\.?|versus|better)\b/i],
+  // "Where can I cut costs?" "Which subscriptions should I cancel?" "How can I save money?"
+  ['cut', /\b(where|what|which|how)\b[^?]*\b(can|could|should|do) (i|we)\b[^?]*\b(cut( back| down)?|trim|spend less|save (some |more )?money(?! (for|on)\b)|save more(?! (for|on)\b)|lower my bills)\b|\b(what|which)\b[^?]*\b(can|could|should|would) (i|we|you) (cut|cancel|get rid of)\b|\b(help me|ways to|places to|how to) (cut|trim|spend less|save (some |more )?money(?! (for|on)\b))/i],
   // "What should I do next?" "Any advice?" "How can I do better?"
   ['next', /\bwhat should i (do|focus on|work on)( next| now| first| today| this week)?\b|\b(next|best) (move|step)s?\b|\b(any|some|give me) (advice|tips?|recommendations?|suggestions?)\b|\bhow (can|do) i (do better|improve)\b|\bwhat('s| is) my (next|best) move\b|\brecommend\b/i],
 ];
@@ -130,7 +137,7 @@ export function parseAsk(text, { patternsOnly = false } = {}) {
   // "I paid 60 for groceries. Can I afford $200 shoes?": two amounts, one already spent
   // (spendingReport.js takes out the plain cases first).
   if (kind === 'afford' && /\b(spent|paid|bought)\b[^?]*\d/i.test(t)) return null;
-  const out = { kind, amount, thing: kind === 'afford' ? thingIn(t) : null };
+  const out = { kind, amount, thing: kind === 'afford' ? thingIn(t) : null, ...(kind === 'cancel' || kind === 'cheaper' ? { said: t } : {}) };
   if (kind === 'extra') {
     if (amount == null) return null;
     out.per = PERIOD_MONTHLY.find(([re]) => re.test(t))?.[1] ?? 1;
@@ -461,7 +468,7 @@ export function nextMoves(state, { today = new Date() } = {}, ctx = context(stat
   const moves = [];
   const missed = safely(() => findMissedBills(state, { today: todayIso }), []);
   for (const m of missed.slice(0, 2)) {
-    moves.push({ id: `behind:${m.id}`, title: `Catch up on ${m.name}`, detail: `${usd(m.owed)} behind since ${dayText(m.since)}. If you can’t pay it all, call them about a payment plan.` });
+    moves.push({ id: `behind:${m.id}`, title: `Catch up on ${m.name}`, detail: `${usd(m.owed)} behind since ${dayText(m.since)}. ${m.item?.type === 'subscription' && !isOwed(m.item, state.debts) ? 'Pay it if you use it. If not, cancel it and take it off Recurring.' : 'If you can’t pay it all, call them about a payment plan.'}` });
   }
   // The forecast counts bills you're behind on as due today: only the rest is a new problem.
   const warn = f?.forecast?.ready ? f.forecast.warning : null;
@@ -507,6 +514,60 @@ function decideNext(state, _ask, ctx) {
   return { kind: 'next', verdict: 'info', text: moves.length === 1 ? 'One thing matters most right now:' : `The ${moves.length} things that matter most right now, in order:`, steps: moves, lines: [] };
 }
 
+// ── 7. Where can I cut? ─────────────────────────────────────────────────────────
+
+/** The same list as the coach card (cuts.js). Null: nothing to go on, so the AI takes it. */
+function decideCut(state, _ask, { todayIso }) {
+  const { subs, total, asks } = whatToCut(state, { today: todayIso });
+  const { gap } = cutWorth(state, total, { today: todayIso });
+  const steps = [
+    ...subs.slice(0, 5).map((s) => ({ id: `cut:${s.id}`, title: `${s.name}: ${usd(s.monthly)} a month`, detail: s.tracked ? 'Cancel it if you don’t use it.' : 'It repeats in your spending but isn’t in Recurring. Do you still use it?' })),
+    ...asks.slice(0, 2).map((a) => ({ id: `ask:${a.id}`, title: `${a.name}: ask for a lower price`, detail: `You pay ${usd(a.monthly)} a month. Only they can tell you how much less it could be.` })),
+  ];
+  if (!steps.length) return null;
+  const lead = subs.length
+    ? `Your ${subs.length === 1 ? 'subscription costs' : `${subs.length} subscriptions add up to`} ${usd(total)} a month. Start with any you don’t use:`
+    : 'You have no subscriptions in the app to cancel. This is worth a call:';
+  const note = gap ? `${usd(gap)} more goes out than comes in each month, so anything you cut goes to that first.` : '';
+  return { kind: 'cut', verdict: 'info', text: lead, steps, lines: [], ...(note ? { note } : {}) };
+}
+
+/** The item a message names: every word of its name that isn't filler, or its first one ("Klarna (50.25 x 24)"). */
+function namedIn(said, items) {
+  const text = ` ${said.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
+  const parts = (name) => String(name || '').toLowerCase().replace(/\(.*$/, '').split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !/^(the|my|home|card|loan|plan|monthly|payment|bill)$/.test(w));
+  return items.map((it) => ({ it, hits: parts(it.name).filter((w) => text.includes(` ${w} `)).length }))
+    .filter((x) => x.hits > 0).sort((a, b) => b.hits - a.hits)[0]?.it ?? null;
+}
+
+/**
+ * "Should I cancel Klarna?" Asked this with the rule in its prompt, qwen3:4b still said yes to a
+ * debt (trial, Dec 27 2026), so the app answers. Null for a bill it can't judge, like insurance.
+ */
+function decideCancel(state, { said }, ctx) {
+  const items = (state.recurringItems || []).filter((r) => r.isActive !== false && r.type !== 'income');
+  const debt = namedIn(said, ctx.debts);
+  const item = namedIn(said, items);
+  if (debt || (item && isOwed(item, state.debts))) {
+    const name = debt?.name ?? item.name;
+    const pay = num(debt?.minPayment) || num(item?.amount);
+    return {
+      kind: 'cancel', verdict: 'no', lines: [],
+      text: `No. ${name} is money you owe${debt ? ` (${usd(debt.balance)} left)` : ''}, so it can’t be cancelled, and skipping a payment can mean late fees.${pay ? ` If ${usd(pay)} is too much right now, ask them for a later date or a smaller payment.` : ''}`,
+    };
+  }
+  const sub = item && whatToCut(state, { today: ctx.todayIso }).subs.find((x) => x.id === item.id);
+  if (!sub) return null;
+  return { kind: 'cancel', verdict: 'info', lines: [], text: `If you don’t use it, yes. ${sub.name} costs ${usd(sub.monthly)} a month. Cancel it with them first, then tell me and I’ll take it off Recurring.` };
+}
+
+/** "Could I get cheaper internet?" The AI made up a price (same trial). Null when no such bill is in the app. */
+function decideCheaper(state, { said }, ctx) {
+  const bill = namedIn(said, whatToCut(state, { today: ctx.todayIso }).asks);
+  if (!bill) return null;
+  return { kind: 'cheaper', verdict: 'info', lines: [], text: `Maybe, but only the company can tell you the price. You pay ${usd(bill.monthly)} a month for ${bill.name}. Ask for their lowest price and check one other company. Then tell me the new price and I’ll update the bill.` };
+}
+
 // ── Entry point ─────────────────────────────────────────────────────────────────
 
 /** Chips under the chat for the decisions the brain makes without being typed. */
@@ -515,7 +576,7 @@ export const BRAIN_QUESTIONS = [
   { id: 'spare', text: 'Where should spare money go?' },
 ];
 
-const DECIDE = { afford: decideAfford, spare: decideSpare, payOrSave: decidePayOrSave, extra: decideExtra, whichDebt: decideWhichDebt, next: decideNext };
+const DECIDE = { afford: decideAfford, spare: decideSpare, payOrSave: decidePayOrSave, extra: decideExtra, whichDebt: decideWhichDebt, next: decideNext, cut: decideCut, cancel: decideCancel, cheaper: decideCheaper };
 
 /**
  * Answer a decision question on the phone (`earlier`: what they said before in this chat), or null when it isn't one (the chat AI takes it).

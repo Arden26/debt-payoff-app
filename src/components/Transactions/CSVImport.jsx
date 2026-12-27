@@ -359,7 +359,7 @@ export function CSVImport({ onClose }) {
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-3 py-2.5">
               <p className="text-xs text-muted-foreground">
                 {aiError ? <span className="text-attention">{aiErrorMessage(aiError)}</span>
-                  : uncategorized.length > 0 ? <>{uncategorized.length} without a category{state.settings.aiEnabled ? '' : ' (AI is off: turn on the coach to use it)'}.</>
+                  : uncategorized.length > 0 ? <>{uncategorized.length} without a category{state.settings.aiEnabled ? '' : ' (AI is off: turn it on in Settings to use it)'}.</>
                   : <>AI filled in {aiDone} merchant{aiDone !== 1 ? 's' : ''}. Check them before importing.</>}
               </p>
               {uncategorized.length > 0 && state.settings.aiEnabled && (

@@ -25,7 +25,7 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
-    version: '1.42.0',
+    version: '1.43.0',
     date: '2026-12-27',
     title: 'Clearer Plan, Debt and Bills',
     items: [
@@ -33,6 +33,16 @@ export const CHANGELOG = [
       { icon: 'wallet', title: 'Paid with cash or card', text: 'Say how you pay each bill. Cash bills come out of the cash you hold, and Bills shows if you have enough.' },
       { icon: 'chart', title: 'More bars, less reading', text: 'Your month, spending cuts and healthy debt are easy to see now. Tap for the details when you want them.' },
       { icon: 'phone', title: 'Tidier on iPhone', text: 'Text no longer runs under the clock, cards have room between them, and the empty chart is fixed.' },
+    ],
+  },
+  {
+    version: '1.42.0',
+    date: '2026-12-27',
+    title: 'A coach you can trust',
+    items: [
+      { icon: 'sparkles', title: 'A new money coach', text: 'It’s short, uses your real numbers and is always up to date. No more tapping Update.' },
+      { icon: 'wallet', title: 'Real ways to save', text: 'It lists subscriptions you could cancel at their real price, and never a debt you owe.' },
+      { icon: 'zap', title: 'Ask where to cut', text: 'Ask the assistant “Where can I cut costs?” and the answer is there right away.' },
     ],
   },
   {

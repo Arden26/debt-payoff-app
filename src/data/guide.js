@@ -43,6 +43,7 @@ export const GUIDE = [
       'Three tabs: what’s safe until payday, your usual month, and what to do next.',
       'The Flexible plan starts from your real bills and updates each time you log income.',
       'A good week, or spending under your limit, gives you a little extra to spend.',
+      'The money coach lists what to do first and the subscriptions you could cancel.',
       'The Split calculator divides a paycheck the way your plan says.',
     ],
   },
