@@ -9,6 +9,10 @@ import { debtDueDates, debtSchedule, usualMonthlyOut, FREQ_TEXT } from './debtSc
 import { billAsides } from './billAside.js';
 import { pocketList, pocketPart, cashOf, coverBills, checkingAccounts, savingsAccounts, accountMoney, typedOnHand, haveSource } from './pockets.js';
 import { findCategoryFixes } from './categorySuggest.js';
+import { essentialsFloor, usdText } from './essentials.js';
+import { HOME_BILL, goodWeek, carryOver } from './flexPlan.js';
+
+export { essentialsFloor, ESSENTIAL_CATEGORIES, ESSENTIALS_DEFAULT, ESSENTIALS_MIN } from './essentials.js';
 
 /**
  * Getting debt-free, day to day: seven tools that all read the same numbers as the rest of the
@@ -350,61 +354,14 @@ export function starterFund(state, { income, today = new Date() } = {}) {
 
 // ── Essentials: the floor Safe to spend never goes under ────────────────────────
 
-/** Spending you can't skip for a week: food, getting around, health. */
-export const ESSENTIAL_CATEGORIES = ['Food', 'Transport', 'Healthcare'];
-export const ESSENTIALS_DEFAULT = 15;
-export const ESSENTIALS_MIN = 10;
-const ESSENTIALS_DAYS = 56;
-// A lean week: most of what you usually spend on essentials, not all of it.
-const LEAN = 0.8;
-
-/**
- * How much a day to keep for groceries, gas and the pharmacy, whatever the bills say.
- *  - typed: settings.essentialsPerDay (Safe to spend → How this is worked out).
- *  - history: 80% of what you've spent a day on Food, Transport and Healthcare over the last
- *    8 weeks (bills paid by a recurring item and debt payments left out), at least $10.
- *  - default: $15 a day until there are two weeks of spending to go on.
- */
-export function essentialsFloor(state, { today = new Date() } = {}) {
-  const todayIso = iso(today);
-  const typed = num(state?.settings?.essentialsPerDay);
-  const from = addDays(todayIso, -(ESSENTIALS_DAYS - 1));
-  let first = null;
-  let total = 0;
-  const byCat = {};
-  for (const t of state?.transactions || []) {
-    if (t.type !== 'expense' || !t.date || t.date > todayIso) continue;
-    if (!first || t.date < first) first = t.date;
-    if (t.date < from || t.recurringId || isDebtPayment(t) || !ESSENTIAL_CATEGORIES.includes(t.category)) continue;
-    total += t.amount || 0;
-    byCat[t.category] = (byCat[t.category] || 0) + (t.amount || 0);
-  }
-  const days = first ? Math.min(ESSENTIALS_DAYS, daysBetween(first, todayIso) + 1) : 0;
-  const usual = days >= 14 ? total / days : 0;
-  if (typed > 0) {
-    return { perDay: typed, source: 'typed', usual, days, why: `The ${usdText(typed)} a day you set for essentials.` };
-  }
-  if (usual > 0) {
-    const perDay = Math.max(ESSENTIALS_MIN, Math.round(usual * LEAN));
-    return {
-      perDay, source: 'history', usual, days, byCat,
-      why: `A lean version (about 80%) of the ${usdText(usual)} a day you’ve spent on food, gas and health over the last ${Math.round(days / 7)} weeks.`,
-    };
-  }
-  return { perDay: ESSENTIALS_DEFAULT, source: 'default', usual: 0, days, why: `A starting amount until there are a couple of weeks of food, gas and health spending to size it from.` };
-}
-
 const niceDay = (d) => dateOf(d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-const usdText = (n) => `$${(Math.round(n * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: n < 100 && n % 1 ? 2 : 0 })}`;
 
 // ── When money is short: trade-offs you confirm ────────────────────────────────
-
-const HOME = /\b(rent|mortgage|landlord|housing|apartment|electric|power|water|gas company|utility|utilities|insurance)\b/i;
 
 /** Which bills to pay first when there isn't enough for all of them. Lower comes first. */
 function billRank(b) {
   if (b.kind === 'subscription') return 3;
-  if (HOME.test(b.name || '') || b.category === 'Housing' || b.category === 'Utilities') return 0;
+  if (HOME_BILL.test(b.name || '') || b.category === 'Housing' || b.category === 'Utilities') return 0;
   if (b.kind === 'debt') return 1;
   return 2;
 }
@@ -493,6 +450,30 @@ function shortfallOptions({ state, bills, parts, fund, pay, applied, planned }) 
   return out;
 }
 
+/** Days ahead whose bills must be covered before a good week's extra counts. */
+const TREAT_DAYS = 10;
+
+/**
+ * Money that comes in between paydays (tips, side jobs) for someone whose payday is a recurring
+ * paycheck: a cautious guess of what arrives before it. The lower of a slow week (the bottom
+ * quarter of the last 13) and the last four weeks' average, and only when it comes in most weeks.
+ */
+export function earnedBeforePayday(state, pay, plan, { today = new Date() } = {}) {
+  if (pay?.source !== 'recurring' || pay.days < 1 || !plan?.ready || plan.avg.weeks < 8) return 0;
+  const todayIso = iso(today);
+  const paychecks = new Set((state?.recurringItems || []).filter((r) => r.isActive && r.type === 'income').map((r) => r.id));
+  const weeks = Array(plan.avg.weeks).fill(0); // newest first
+  for (const t of countedIncome(state?.transactions || [], state?.settings)) {
+    if (!t.date || t.date > todayIso || t.category === 'Salary' || paychecks.has(t.recurringId)) continue;
+    const w = Math.floor(daysBetween(t.date, todayIso) / 7);
+    if (w < weeks.length) weeks[w] += t.amount || 0;
+  }
+  if (weeks.filter((v) => v > 0).length < weeks.length * 0.75) return 0;
+  const slow = [...weeks].sort((a, b) => a - b)[Math.floor(weeks.length / 4)];
+  const lately = weeks.slice(0, 4).reduce((s, v) => s + v, 0) / 4;
+  return round2((Math.min(slow, lately) * pay.days) / 7);
+}
+
 // ── 1. Safe to spend today ──────────────────────────────────────────────────────
 
 /**
@@ -521,7 +502,12 @@ export function safeToSpend(state, { today = new Date(), income, payday, onHand,
   const until = pay ? addDays(pay.date, -1) : addDays(todayIso, 6);
   const period = pay ? pay.date : until;
   const applied = shortPlanFor(state, period);
-  const allBills = billsBetween(state, todayIso, until);
+  // Bills you're far behind on that the Flexible plan has no money for yet: named, not held back.
+  const waits = plan?.ready && plan.plan.flexible ? plan.plan.waiting : new Set();
+  const isWaiting = (b) => waits.has(b.recurringId) || (!b.recurringId && waits.has(b.debtId));
+  const dueBills = billsBetween(state, todayIso, until);
+  const waiting = dueBills.filter(isWaiting);
+  const allBills = dueBills.filter((b) => !isWaiting(b));
   const recurCat = Object.fromEntries((state?.recurringItems || []).map((r) => [r.id, r.category]));
   for (const b of allBills) if (b.recurringId && recurCat[b.recurringId]) b.category = recurCat[b.recurringId];
   const periodDays = pay?.cadence?.days ?? 7;
@@ -571,15 +557,18 @@ export function safeToSpend(state, { today = new Date(), income, payday, onHand,
     .filter((a) => a.due > until)
     .reduce((s, a) => s + a.saved, 0);
 
+  const earning = cash ? earnedBeforePayday(state, pay, plan, { today: todayIso }) : 0;
   let fromMoney = null;
   if (cash) {
-    const free = cash.amount - billsTotal - holdExtra - holdSavings - holdPlanned - holdAside + covered - holdPockets - holdKept;
+    const free = cash.amount + earning - billsTotal - holdExtra - holdSavings - holdPlanned - holdAside + covered - holdPockets - holdKept;
     fromMoney = {
       total: free,
-      perDay: free / days,
+      // Money still to come can't be spent before it's here.
+      perDay: earning > 0 ? Math.min(free / days, cash.amount) : free / days,
       lines: [
         { label: cash.source === 'bank' ? 'In your bank' : 'Money you have', amount: cash.amount - (cash.cash || 0) },
         ...(cash.cash > 0 ? [{ label: 'Cash you hold', amount: cash.cash }] : []),
+        ...(earning > 0.5 ? [{ label: 'Tips and other pay before payday (a slow-week guess)', amount: earning }] : []),
         ...(billsTotal > 0 ? [{ label: `${bills.length} bill${bills.length === 1 ? '' : 's'} before payday`, amount: -billsTotal }] : []),
         ...(covered > 0 ? [{ label: coveredBy.length === 1 ? `Paid from your ${coveredBy[0]} pocket` : 'Paid from your pockets', amount: covered }] : []),
         ...(holdPockets > 0.5 ? [{ label: 'In pockets (in your bank)', amount: -holdPockets }] : []),
@@ -593,11 +582,20 @@ export function safeToSpend(state, { today = new Date(), income, payday, onHand,
     };
   }
 
+  // Spending a bit more: a good week, and what was left of last pay period's money.
+  let treat = null;
+  if (parts && plan.plan.flexible) {
+    const soon = coverBills(state, billsBetween(state, todayIso, addDays(todayIso, TREAT_DAYS - 1)).filter((b) => !isWaiting(b)));
+    const start = pay ? addDays(pay.date, -periodDays) : null;
+    const before = start && plan.avg.weeks * 7 >= periodDays * 2 ? spendingBetween(state.transactions, addDays(start, -periodDays), addDays(start, -1)) : 0;
+    treat = { ...goodWeek(plan.avg, { cash: cash?.amount ?? null, billsSoon: soon.reduce((s, b) => s + netOf(b), 0) }), carried: carryOver(parts.spending, before) };
+  }
+
   let fromPlan = null;
   if (parts && pay) {
     const start = addDays(pay.date, -periodDays);
     const spent = spendingBetween(state.transactions, start, todayIso);
-    const left = parts.spending - spent;
+    const left = parts.spending + (treat?.amount ?? 0) + (treat?.carried ?? 0) - spent;
     fromPlan = {
       total: left,
       perDay: left / days,
@@ -605,6 +603,8 @@ export function safeToSpend(state, { today = new Date(), income, payday, onHand,
       allowance: parts.spending,
       lines: [
         { label: `Spending money this ${pay.cadence.days === 7 ? 'week' : 'pay period'} (your plan)`, amount: parts.spending },
+        ...(treat?.amount > 0 ? [{ label: 'Good week extra', amount: treat.amount }] : []),
+        ...(treat?.carried > 0 ? [{ label: 'Left over from last pay period', amount: treat.carried }] : []),
         ...(spent > 0 ? [{ label: 'Spent on day-to-day and shopping since payday', amount: -spent }] : []),
       ],
     };
@@ -630,7 +630,7 @@ export function safeToSpend(state, { today = new Date(), income, payday, onHand,
       covered += o.amount;
     }
     // Bills in the order to pay them, after keeping the floor for essentials.
-    let left = cash.amount - need - holdExtra - holdSavings - holdPlanned - holdPockets - holdKept;
+    let left = cash.amount + earning - need - holdExtra - holdSavings - holdPlanned - holdPockets - holdKept;
     const order = [...bills]
       .sort((a, b) => billRank(a) - billRank(b) || a.date.localeCompare(b.date) || b.amount - a.amount)
       .map((b) => {
@@ -674,6 +674,8 @@ export function safeToSpend(state, { today = new Date(), income, payday, onHand,
     chosen,
     period,
     planned,
+    waiting,
+    treat,
   };
 }
 

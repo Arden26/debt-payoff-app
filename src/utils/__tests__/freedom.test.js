@@ -247,7 +247,7 @@ describe('essentials and short weeks', () => {
   });
 
   it('keeps the floor without a shortfall when your plan’s money is spent but you have plenty', () => {
-    const st = shortWeek({ settings: { incomeMode: 'cash', onHand: { amount: 3000, at: T }, extraDebtPayment: 0 } });
+    const st = shortWeek({ settings: { incomeMode: 'cash', onHand: { amount: 3000, at: T }, extraDebtPayment: 0, planChoice: 'emergency' } });
     const s = safeToSpend(st, { today: T });
     expect(s.basis).toBe('plan');
     expect(s.essentialsOnly).toBe(true);

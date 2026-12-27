@@ -2,6 +2,7 @@ import { addDays, toISODate } from './formatters.js';
 import { BREAKDOWNS, splitAmount, SPLIT_STEP, chosenPlanId } from './splitCalc.js';
 import { debtPaymentSummary, isDebtPayment } from './debtLink.js';
 import { countedIncome } from './incomeSource.js';
+import { flexPlan, FLEX_ID } from './flexPlan.js';
 
 /**
  * "What you can afford": a budget and a healthy-debt limit worked out from the person's own data
@@ -12,7 +13,8 @@ import { countedIncome } from './incomeSource.js';
  *  2. Steadiness: how much weekly income swings (coefficient of variation). The more it swings,
  *     the bigger the cushion, so the plan runs on a "safe" income below the average.
  *  3. Spending: what actually went to bills, shopping and day-to-day over the same weeks.
- *  4. Plan: the split breakdown that fits that spending, steadiness and debt.
+ *  4. Plan: with recurring bills in the app, the Flexible plan (utils/flexPlan.js), worked out
+ *     from those bills and every income you log. Without any, the split breakdown that fits that spending, steadiness and debt.
  *  5. Healthy debt: the 20/10 rule on the safe income, tightened by what's actually left after
  *     bills and day-to-day, but never below the minimums you already owe each month (they're due
  *     either way). The plain 20/10 rule on average income is the outer limit.
@@ -183,7 +185,19 @@ export function splitWithMinimums(amount, shares, minimums) {
   };
 }
 
-const plan = (id) => BREAKDOWNS.find((b) => b.id === id);
+/**
+ * Splits an amount by a plan's shares. The Flexible plan's shares already hold the debt minimums
+ * (`shares.minimums` percent of the amount), so nothing comes off the top first.
+ */
+function splitFor(amount, shares, minimums) {
+  if (shares.minimums == null) return splitWithMinimums(amount, shares, minimums);
+  const split = splitAmount(Math.max(0, amount), shares);
+  const parts = split.parts.map((p) => {
+    const part = { ...p, percent: Math.round(p.percent) };
+    return p.id === 'debt' ? { ...part, required: Math.min(p.amount, stepUp((amount * shares.minimums) / 100)) } : part;
+  });
+  return { ...split, parts, required: parts.find((p) => p.id === 'debt').required, short: 0 };
+}
 
 /** One sentence on what income the plan uses and why. */
 function planOnText(avg, steadiness, planWeekly, weeksText) {
@@ -231,29 +245,43 @@ export function buildIncomePlan(state, { today = new Date(), planId } = {}) {
   if (avg.entries === 0) return { avg, ready: false };
 
   const steadiness = incomeSteadiness(avg);
-  const planWeekly = avg.weekly * (1 - steadiness.cushion);
-  const planMonthly = planWeekly * WEEKS_PER_MONTH;
   const spend = spendingAverage(state.transactions, avg.weeks, today);
+  const flex = flexPlan(state, avg, { today, everydayMonthly: spend.everyday });
+  const plans = flex ? [flex, ...BREAKDOWNS] : BREAKDOWNS;
+  const pick = (id) => plans.find((b) => b.id === id);
   const hasSpending = spend.bills + spend.everyday + spend.shopping > 0;
-  const room = hasSpending ? planMonthly * (1 - MIN_SAVINGS_SHARE) - spend.bills - spend.everyday : Infinity;
   // One source for debt payments: what you've logged over the same weeks (matches "You spend"),
   // or minimums + extra when nothing's logged yet.
   const paid = debtPaymentSummary(state, { weeks: avg.weeks, today });
-  const health = debtHealth(planMonthly, state.debts, state.settings, { room, outerIncome: avg.monthly, paid });
+  const planOn = (weekly) => {
+    const monthly = weekly * WEEKS_PER_MONTH;
+    const room = hasSpending ? monthly * (1 - MIN_SAVINGS_SHARE) - spend.bills - spend.everyday : Infinity;
+    return { planWeekly: weekly, planMonthly: monthly, health: debtHealth(monthly, state.debts, state.settings, { room, outerIncome: avg.monthly, paid }) };
+  };
+  let base = planOn(avg.weekly * (1 - steadiness.cushion));
 
-  const recommended = recommendPlan({ planMonthly, spend, steadiness, health });
-  const chosen = plan(planId) ?? plan(chosenPlanId(state.settings, recommended.id)) ?? plan(recommended.id);
-  const week = splitWithMinimums(planWeekly, chosen.shares, paid.minimums / WEEKS_PER_MONTH);
-  const month = splitWithMinimums(planMonthly, chosen.shares, paid.minimums);
+  const recommended = flex
+    ? { id: FLEX_ID, reason: flex.reasons[0] }
+    : recommendPlan({ planMonthly: base.planMonthly, spend, steadiness, health: base.health });
+  const chosen = pick(planId) ?? pick(chosenPlanId(state.settings, recommended.id)) ?? pick(recommended.id);
+  // The Flexible plan has its own income to plan on; it already moves with slow weeks.
+  if (chosen.flexible) base = planOn(chosen.income);
+  const { planWeekly, planMonthly, health } = base;
+  const top = chosen.flexible ? 0 : paid.minimums;
+  const week = splitFor(planWeekly, chosen.shares, top / WEEKS_PER_MONTH);
+  const month = splitFor(planMonthly, chosen.shares, top);
+  const planText = chosen.flexible
+    ? `This plans on ${usd(planWeekly)} a week: your average of ${usd(avg.weekly)} over the last ${avg.weeks} week${avg.weeks === 1 ? '' : 's'}${Math.abs(planWeekly - avg.weekly) >= 1 ? `, nudged by your last two (${usd(flex.recent)} a week)` : ''}.`
+    : planOnText(avg, steadiness, planWeekly, `${avg.weeks} week${avg.weeks === 1 ? '' : 's'}`);
 
   const why = [];
-  const weeksText = `${avg.weeks} week${avg.weeks === 1 ? '' : 's'}`;
-  why.push(planOnText(avg, steadiness, planWeekly, weeksText));
+  why.push(planText);
   if (hasSpending) {
     why.push(`Over the same weeks you spent about ${usd(spend.bills)} a month on bills and ${usd(spend.everyday)} on day-to-day costs.`);
   }
-  why.push(recommended.reason);
-  if (paid.minimums > 0) {
+  if (chosen.flexible) why.push(...flex.reasons, ...flex.uncovered.map((u) => u.text));
+  else why.push(recommended.reason);
+  if (paid.minimums > 0 && !chosen.flexible) {
     why.push(month.short > 0
       ? `Your debt minimums are ${usd(paid.minimums)} a month, ${usd(month.short)} more than the ${usd(planMonthly)} this plans on, so all of it goes to them first.`
       : `Your debt minimums, ${usd(paid.minimums)} a month, are required, so they come off the top before the rest is split. The Debt row is those minimums plus its ${chosen.shares.debt}% for extra payments.`);
@@ -292,7 +320,7 @@ export function buildIncomePlan(state, { today = new Date(), planId } = {}) {
   return {
     ready: true,
     avg,
-    planOnText: planOnText(avg, steadiness, planWeekly, weeksText),
+    planOnText: planText,
     recommendedReason: recommended.reason,
     byCategory,
     overview,
@@ -305,6 +333,8 @@ export function buildIncomePlan(state, { today = new Date(), planId } = {}) {
     paid,
     recommendedId: recommended.id,
     plan: chosen,
+    plans,
+    flex,
     // Debt minimums as a share of the income this plans on, so any amount (one paycheck) can
     // set aside its part of them before it's split. See splitPaycheck.
     minimumsShare: planMonthly > 0 ? Math.min(1, paid.minimums / planMonthly) : 0,
@@ -323,5 +353,5 @@ export function buildIncomePlan(state, { today = new Date(), planId } = {}) {
  */
 export function splitPaycheck(amount, shares, income) {
   const share = income?.ready ? income.minimumsShare || 0 : 0;
-  return splitWithMinimums(amount, shares, amount * share);
+  return splitFor(amount, shares, amount * share);
 }
