@@ -2,7 +2,7 @@
  * Sign in with Trailhead (server/trailhead.js, docs/TRAILHEAD.md).
  *
  * GET  start?invite=…   off to Trailhead, from the sign-in screen (keeps an invite link's token)
- * GET  start?for=reset  the same for a forgotten password: Trailhead asks for its password again
+ * GET  start?for=reset  the same for a forgotten password: Trailhead checks the person again
  * GET  callback         back from Trailhead: signs in, connects, or sends the person to the next
  *                       screen. Always ends in the app, at /?trailhead=<what happened>
  * GET  person           → who came back from Trailhead without an account here: { email, name, existingOnly }

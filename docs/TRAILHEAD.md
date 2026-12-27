@@ -34,8 +34,10 @@ and in Safari's engine.
   backup are links that open their own tab, so nobody can borrow a tap on them. Put `OpenOutside` in
   front of anything new of that kind, and anything that sends the page to a site that refuses frames.
 - Trailhead sign-in stays in the same frame and window, never a new one (it must also work in the
-  iPhone app). Someone signed in to Trailhead comes straight back. When Trailhead has to show a page
-  (its sign-in, or any forgotten password), that page must allow being framed by Trailhead itself.
+  iPhone app). Someone signed in to Trailhead comes straight back. When Trailhead has to check them
+  first, it takes the whole tab to its own sign-in, then reopens FinanceOS and repeats the same request.
+  That works because state and the PKCE verifier are kept on the server behind a 10-minute cookie, never
+  in the page.
 
 ## Rules
 
@@ -51,7 +53,12 @@ and in Safari's engine.
 
 `/api/auth/trailhead/start?for=reset` sends `prompt=login`. The person may choose a new password only when
 the ID token's `auth_time` is not before we asked, its nonce is ours, and its `sub` is connected to an
-account. Then every session, remembered device and reset link ends, and the recovery code is replaced.
+account. `auth_time` is the last time Trailhead checked the person by any of its ways: password, Face ID or
+passkey, recovery code, or a password chosen through an emailed link. It doesn't say which, so never
+promise a typed password. Any of them proves control of the Trailhead account now, which is enough here
+(decided Dec 27 2026). So whoever controls that Trailhead, or its email, can get into the connected account.
+
+Then every session, remembered device and reset link ends, and the recovery code is replaced.
 Ten refusals in 15 minutes lock it. "Not connected" and "the owner's account" give the same answer.
 
 **Never for the owner's account:** it can reset everyone else's password, so a stolen Trailhead password
