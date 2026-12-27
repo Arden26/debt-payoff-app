@@ -593,7 +593,7 @@ export function DebtHero({ model, onAddDebt }) {
   const add = <button className="ps-btn is-small" onClick={onAddDebt}><Plus size={16} strokeWidth={2.4} />Add debt</button>;
   return (
     <div className="au ps ps-debt-hero">
-      <div className="ps-head"><h1>Debt payoff</h1>{add}</div>
+      <div className="ps-head"><h1>Debt payoff</h1>{!d.has && add}</div>
       {!d.has ? (
         <section className="ps-hero is-page">
           <p className="ps-hero-label">Owed</p>

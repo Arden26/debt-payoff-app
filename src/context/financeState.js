@@ -23,7 +23,7 @@ import { linkRecurringToDebts, linkRecurringPayments, undoRecurringPayment, setB
 
 export const INITIAL_STATE = {
   transactions: [],       // { id, type, name, amount, date, category, notes, debtId?, debtApplied?, incomeSource? ('cash' | 'bank') }
-  recurringItems: [],     // { id, name, amount, frequency, nextDate, category, type, color, isActive } + income: payMode ('log'|'ask'|'info'), amountVaries, logFrom, loggedThrough (utils/comingIn.js)
+  recurringItems: [],     // { id, name, amount, frequency, nextDate, category, type, color, isActive, payWith? ('cash' | 'card') } + income: payMode ('log'|'ask'|'info'), amountVaries, logFrom, loggedThrough (utils/comingIn.js)
   savingsGoals: [],       // { id, name, targetAmount, currentAmount, deadline, color, icon }
   plannedExpenses: [],    // { id, name, low, high, urgency, date?, how ('save'|'cash'), saved, perPaycheck?, category, notes, doneAt?, paid? } (utils/freedom.js)
   debts: [],              // { id, name, balance, apr, minPayment, dueDay, bankAccountId?, klarnaKey? }

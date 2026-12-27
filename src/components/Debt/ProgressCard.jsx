@@ -5,7 +5,7 @@ import { debtProgress } from '../../utils/debtProgress.js';
 import { formatCurrency, STRATEGY_LABELS } from '../../utils/debtCalc.js';
 import { useTheme } from '../../hooks/useTheme.js';
 import { chartTheme, withAlpha } from '../../lib/chartTheme.js';
-import { Collapsible } from '../ux/Collapsible.jsx';
+import { Why } from '../ux/Why.jsx';
 import { cn } from '../../lib/utils.js';
 import { confirmSheet } from '../../lib/confirm.js';
 import '../PayoffChart.jsx'; // registers the line chart pieces
@@ -14,10 +14,11 @@ const monthLabel = (ym) => new Date(`${ym}-01T00:00:00`).toLocaleDateString('en-
 const dayLabel = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-/** How the debts are doing against the plan that started on a date, with the two paths on a chart. */
-export function ProgressCard({ className }) {
-  const { state, dispatch } = useFinance();
-  const progress = useMemo(() => debtProgress(state), [state.debtPlan, state.debtHistory, state.debts]); // eslint-disable-line react-hooks/exhaustive-deps
+/**
+ * The two paths on a chart. Its own component, so it draws when the card is opened: drawn from
+ * the card itself, a folded card had no canvas yet and stayed empty once opened.
+ */
+function ProgressChart({ progress }) {
   const canvasRef = useRef(null);
   const { theme } = useTheme();
 
@@ -71,6 +72,13 @@ export function ProgressCard({ className }) {
     return () => chart.destroy();
   }, [progress, theme]);
 
+  return <div className="h-52 mt-3"><canvas ref={canvasRef} aria-label="Actual balance compared with the plan" role="img" /></div>;
+}
+
+/** How the debts are doing against the plan that started on a date. */
+export function ProgressCard({ className }) {
+  const { state, dispatch } = useFinance();
+  const progress = useMemo(() => debtProgress(state), [state.debtPlan, state.debtHistory, state.debts]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!progress) return null;
 
   const { status, diff, monthsAhead, actual, expected } = progress;
@@ -81,9 +89,9 @@ export function ProgressCard({ className }) {
       : 'On track';
   const months = Math.abs(monthsAhead);
   const detail = status === 'ahead' && months > 0
-    ? `About ${plural(months, 'month')} ahead.`
+    ? `about ${plural(months, 'month')} ahead`
     : status === 'behind' && months > 0
-      ? `About ${plural(months, 'month')} behind.`
+      ? `about ${plural(months, 'month')} behind`
       : '';
 
   async function startOver() {
@@ -95,27 +103,24 @@ export function ProgressCard({ className }) {
   }
 
   return (
-    <Collapsible className={className} eyebrow="Progress" title="You vs the plan" value={headline} tone={status === 'behind' ? 'bad' : undefined}
-      defaultOpen={status === 'behind'}>
+    <section className={cn('card p-4 md:p-5 min-w-0', className)}>
+      <h3 className="text-sm font-semibold text-muted-foreground">You vs the plan</h3>
       <p className={cn(
-        'font-display text-2xl leading-tight',
+        'font-display text-2xl leading-tight mt-1',
         status === 'ahead' ? 'text-income' : status === 'behind' ? 'text-expense' : 'text-foreground',
       )}>
         {headline}
       </p>
-      <p className="text-sm text-muted-foreground mt-1">
-        By today the plan expected {formatCurrency(expected)} left on these debts. You owe {formatCurrency(actual)}. {detail}
+      <p className="text-sm text-muted-foreground mt-1 tabular-nums">
+        You owe {formatCurrency(actual)} · plan {formatCurrency(expected)}{detail && ` · ${detail}`}
       </p>
-      <div className="h-52 mt-3"><canvas ref={canvasRef} aria-label="Actual balance compared with the plan" role="img" /></div>
-      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        <span>
-          Plan from {dayLabel(progress.startedAt)}: {formatCurrency(progress.startTotal)} at {formatCurrency(progress.budget)}/mo, {STRATEGY_LABELS[progress.strategy] || 'your order'}, debt-free by {monthLabel(progress.finishPlanned)}.
-        </span>
-        <button onClick={startOver} className="font-semibold text-primary hover:underline">Restart from today</button>
-      </div>
-      <p className="mt-2 text-xs text-muted-foreground">
-        The plan updates by itself when you add or remove a debt, or change the extra payment or strategy.
-      </p>
-    </Collapsible>
+      <ProgressChart progress={progress} />
+      <Why label="About this plan">
+        <p>
+          Started {dayLabel(progress.startedAt)} with {formatCurrency(progress.startTotal)} at {formatCurrency(progress.budget)}/mo, {STRATEGY_LABELS[progress.strategy] || 'your order'}, debt-free by {monthLabel(progress.finishPlanned)}. It updates by itself when your debts, extra payment or strategy change.
+        </p>
+        <button onClick={startOver} className="font-semibold text-primary hover:underline min-h-[32px]">Restart from today</button>
+      </Why>
+    </section>
   );
 }

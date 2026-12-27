@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, RECURRING_TYPES } from '../../utils/categoryConfig.js';
-import { FREQ_LABELS, todayISO } from '../../utils/formatters.js';
+import { fmt, FREQ_LABELS, todayISO } from '../../utils/formatters.js';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { defaultIncomeSource, incomeMode } from '../../utils/incomeSource.js';
 import { IncomeSourcePicker } from './TransactionForm.jsx';
@@ -9,6 +9,7 @@ import { perPaymentFrom } from '../../utils/debtSchedule.js';
 import { PayLinkField } from './PayLink.jsx';
 import { cleanPayLink } from '../../utils/payLink.js';
 import { billDebtIds, debtLinkFields, monthlyMin } from '../../utils/billDebts.js';
+import { cashOf, haveSource, PAY_WITH, payWithOf } from '../../utils/pockets.js';
 import { PAY_MODES, usualPay } from '../../utils/comingIn.js';
 
 const defaults = () => ({
@@ -33,6 +34,10 @@ export function RecurringForm({ initialValues, onSave, onCancel }) {
   // What pay that varies usually comes to, from the income you've logged.
   const usualAmount = values.type === 'income' && values.amountVaries ? usualPay(state, { ...values, amount: 0 }) : null;
   const usual = usualAmount ? `$${usualAmount.toLocaleString('en-US')}` : '';
+
+  // Cash or card: a bill paid in cash comes out of the cash you hold (utils/pockets.js).
+  const payWith = payWithOf(state, values);
+  const cash = haveSource(state) === 'typed' ? null : cashOf(state);
 
   const cats = values.type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
   // The debts this bill pays (utils/billDebts.js): picked, else the one its name points to when
@@ -86,10 +91,11 @@ export function RecurringForm({ initialValues, onSave, onCancel }) {
       out.payMode = out.amountVaries && values.payMode === 'log' ? 'ask' : (values.payMode || 'ask');
       if (out.payMode === 'log' && initialValues?.payMode !== 'log') { out.logFrom = todayISO(); delete out.loggedThrough; }
     }
-    if (out.type === 'income') { delete out.debtId; delete out.debtIds; }
+    if (out.type === 'income') { delete out.debtId; delete out.debtIds; delete out.payWith; }
     else if (picked.length || out.debtId !== undefined) Object.assign(out, debtLinkFields(picked));
     // Its amount is the debts' payments: it keeps following them (a debt's minimum changes, or one
     // is paid off). A different amount you typed stays yours.
+    if (out.type !== 'income') out.payWith = payWith;
     if (out.type !== 'income') out.syncAmount = picked.length > 0 && debtsEach > 0 && Math.abs(out.amount - debtsEach) < 0.01;
     if (out.debtIds === undefined) delete out.debtIds;
     out.payLink = out.type === 'income' ? '' : cleanPayLink(out.payLink);
@@ -191,6 +197,31 @@ export function RecurringForm({ initialValues, onSave, onCancel }) {
             mode={incomeMode(state.settings)}
             onChange={(src) => setValues((v) => ({ ...v, incomeSource: src }))}
           />
+        )}
+
+        {values.type !== 'income' && (
+          <div className="col-span-2">
+            <span className="label" id="rec-pay-with">Paid with</span>
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-labelledby="rec-pay-with">
+              {PAY_WITH.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={payWith === m.id}
+                  onClick={() => setValues((v) => ({ ...v, payWith: m.id }))}
+                  className={`flex items-center justify-center gap-2 px-3 min-h-[48px] rounded-xl text-sm font-semibold border transition-all ${payWith === m.id ? 'border-transparent bg-primary text-primary-foreground' : 'border-slate-200 text-slate-600 bg-card'}`}
+                >
+                  <span aria-hidden="true">{m.icon}</span> {m.label}
+                </button>
+              ))}
+            </div>
+            {payWith === 'cash' && (
+              <p className="text-xs text-slate-400 mt-1">
+                Marking it paid takes it out of your cash{cash ? ` (${fmt.currency(cash.amount)} now)` : ''}.
+              </p>
+            )}
+          </div>
         )}
 
         {values.type !== 'income' && debts.length > 0 && (

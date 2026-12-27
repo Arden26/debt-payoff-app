@@ -12,6 +12,8 @@
  *    second time (coverBills), and paying the bill empties the pocket (drawFromPockets).
  *  - `inBank`: the money is still inside your checking balance. It isn't added to the total, and
  *    Safe to spend holds it back. Otherwise it's cash, on top of the bank.
+ *  - A bill you pay in cash (recurringItem.payWith 'cash') takes what its pocket didn't cover from
+ *    the loose cash. That is read from the payment too (transaction.fromCash).
  *  - Moving money into a pocket isn't spending: nothing is logged.
  *
  * With a typed "what you have" (settings.onHand: cash + checking) loose cash is already in that
@@ -89,10 +91,46 @@ export function pocketList(state) {
   }));
 }
 
+/** Loose cash that cash bills used. A payment the bank turns out to have made used none. */
+const cashUsed = (state) => (state?.transactions || []).reduce(
+  (s, t) => (t.fromCash > 0 && t.type === 'expense' && !paidByBank(t) ? s + Math.min(num(t.fromCash), num(t.amount)) : s), 0);
+
 /** The loose cash entry: { amount, at }, or null when you never said. */
 export function cashOf(state) {
   const c = (state?.pockets || []).find((p) => p?.kind === 'cash');
-  return c ? { amount: cents(Math.max(0, num(c.put))), at: c.at || null } : null;
+  return c ? { amount: cents(Math.max(0, num(c.put) - cashUsed(state))), at: c.at || null } : null;
+}
+
+// ── How a bill is paid ──────────────────────────────────────────────────────────
+
+export const PAY_WITH = [
+  { id: 'cash', icon: '💵', label: 'Cash' },
+  { id: 'card', icon: '💳', label: 'Card or bank' },
+];
+
+/** 'cash' or 'card': what you picked on the bill, else cash when a cash pocket pays it. */
+export function payWithOf(state, item) {
+  if (item?.payWith === 'cash' || item?.payWith === 'card') return item.payWith;
+  return (state?.pockets || []).some((p) => p?.billId && p.billId === item?.id && !p.inBank) ? 'cash' : 'card';
+}
+
+/**
+ * Cash bills due by `until` against the cash you hold: loose cash plus those bills' own cash
+ * pockets. Null when no bill is paid in cash. `have` is null when you never said how much cash
+ * you hold.
+ */
+export function cashNeeded(state, until) {
+  const bills = (state?.recurringItems || []).filter((r) => r.type !== 'income' && r.isActive !== false && payWithOf(state, r) === 'cash');
+  if (!bills.length) return null;
+  const due = bills.filter((b) => b.nextDate && b.nextDate <= until);
+  const ids = new Set(due.map((b) => b.id));
+  const kept = pocketList(state).filter((p) => p.bill && ids.has(p.billId) && !p.inBank);
+  const cash = cashOf(state);
+  return {
+    bills: due,
+    need: cents(due.reduce((s, b) => s + num(b.amount), 0)),
+    have: cash || kept.length ? cents((cash?.amount || 0) + kept.reduce((s, p) => s + p.balance, 0)) : null,
+  };
 }
 
 /** Bills with what their pocket already covers: `fromPocket`, soonest due first. */
@@ -112,7 +150,7 @@ export function coverBills(state, bills) {
 // ── Changes ─────────────────────────────────────────────────────────────────────
 
 const patch = (state, id, fn) => ({ ...state, pockets: (state.pockets || []).map((p) => (p.id === id ? fn(p) : p)) });
-const addTo = (state, id, delta) => patch(state, id, (p) => ({ ...p, put: cents(Math.max(0, num(p.put) + delta)) }));
+const addTo = (state, id, delta) => patch(state, id, (p) => ({ ...p, put: cents(Math.max(id === CASH_ID ? cashUsed(state) : 0, num(p.put) + delta)) }));
 
 /** Moves money in (+) or out (-) of what you have to spend: the typed amount, else your cash. */
 function moveHave(state, delta, today) {
@@ -127,7 +165,7 @@ function moveHave(state, delta, today) {
 }
 
 function setCash(state, amount, today) {
-  const entry = { id: CASH_ID, kind: 'cash', name: 'Cash', put: cents(Math.max(0, num(amount))), at: today };
+  const entry = { id: CASH_ID, kind: 'cash', name: 'Cash', put: cents(Math.max(0, num(amount)) + cashUsed(state)), at: today };
   return { ...state, pockets: [...(state.pockets || []).filter((p) => p.kind !== 'cash'), entry] };
 }
 
@@ -194,35 +232,53 @@ export function pocketReducer(state, action, { newId, today }) {
 const NOT_PAYING = new Set(['HYDRATE', 'MERGE_REMOTE', 'REPLACE_ALL', 'RESTORE_SLICES', 'IMPORT_TRANSACTIONS', 'SETTLE_MISSED_BILL', 'RESET']);
 
 /**
- * A payment for a bill with a pocket just came in (ticked, typed, or matched to the bill): it
- * takes what it can from the pocket. Bank and card payments leave a cash pocket alone. Each
- * payment is only ever looked at once, when it first belongs to the bill.
+ * A payment for a bill with a pocket, or one you pay in cash, just came in (ticked, typed, or
+ * matched to the bill): it takes what it can from the pocket, then from your loose cash if it's a
+ * cash bill. Bank and card payments leave cash alone. Each payment is only ever looked at once,
+ * when it first belongs to the bill.
  */
 export function drawFromPockets(prev, next, action) {
   if (NOT_PAYING.has(action?.type) || next.transactions === prev.transactions) return next;
   const byBill = new Map(pocketList(next).filter((p) => p.bill).map((p) => [p.billId, { ...p }]));
-  if (!byBill.size) return next;
+  const cashBills = new Set((next.recurringItems || []).filter((r) => r.type !== 'income' && payWithOf(next, r) === 'cash').map((r) => r.id));
+  if (!byBill.size && !cashBills.size) return next;
+  let cash = cashOf(next)?.amount || 0;
   const before = new Map((prev.transactions || []).map((t) => [t.id, t]));
   let changed = false;
   const transactions = next.transactions.map((t) => {
-    const pocket = t.type === 'expense' && t.recurringId && !t.pocketId ? byBill.get(t.recurringId) : null;
-    if (!pocket || (!pocket.inBank && paidByBank(t))) return t;
+    if (t.type !== 'expense' || !t.recurringId) return t;
     const old = before.get(t.id);
-    if (old && old.recurringId === t.recurringId && !old.pocketId) return t;
-    const take = cents(Math.min(pocket.balance, num(t.amount)));
-    if (!(take > 0)) return t;
-    pocket.balance = cents(pocket.balance - take);
-    changed = true;
-    return { ...t, pocketId: pocket.id, fromPocket: take };
+    const isNew = !old || old.recurringId !== t.recurringId;
+    const byBank = paidByBank(t);
+    let out = t;
+    const pocket = t.pocketId ? null : byBill.get(t.recurringId);
+    if (pocket && (pocket.inBank || !byBank) && (isNew || old.pocketId)) {
+      const take = cents(Math.min(pocket.balance, num(t.amount)));
+      if (take > 0) {
+        pocket.balance = cents(pocket.balance - take);
+        out = { ...out, pocketId: pocket.id, fromPocket: take };
+      }
+    }
+    if (cash > 0 && t.fromCash === undefined && cashBills.has(t.recurringId) && !byBank && (isNew || old.fromCash !== undefined)) {
+      const take = cents(Math.min(cash, num(t.amount) - num(out.fromPocket)));
+      if (take > 0) {
+        cash = cents(cash - take);
+        out = { ...out, fromCash: take };
+      }
+    }
+    if (out !== t) changed = true;
+    return out;
   });
   return changed ? { ...next, transactions } : next;
 }
 
-/** An edited payment: a new amount or bill is taken from the pocket again. */
+/** An edited payment: a new amount or bill is taken from the pocket and your cash again. */
 export function redraw(old, payload) {
-  if (!payload.pocketId || (num(old.amount) === num(payload.amount) && (payload.recurringId || '') === (old.recurringId || ''))) return payload;
+  const sameBill = (payload.recurringId || '') === (old.recurringId || '');
+  if (num(old.amount) === num(payload.amount) && sameBill) return payload;
+  const { fromCash, ...rest } = payload; // eslint-disable-line no-unused-vars
   // You said it wasn't paid from the pocket: a new amount doesn't change that.
-  if (!(num(old.fromPocket) > 0) && (payload.recurringId || '') === (old.recurringId || '')) return payload;
-  const { pocketId, fromPocket, ...rest } = payload; // eslint-disable-line no-unused-vars
-  return rest;
+  if (!payload.pocketId || (!(num(old.fromPocket) > 0) && sameBill)) return rest;
+  const { pocketId, fromPocket, ...plain } = rest; // eslint-disable-line no-unused-vars
+  return plain;
 }

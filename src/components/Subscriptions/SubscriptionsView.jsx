@@ -5,14 +5,14 @@ import { BillActions, BillSheet } from '../Shared/BillActions.jsx';
 import { useAgents } from '../../lib/agents.js';
 import { RecurringForm } from '../Shared/RecurringForm.jsx';
 import { EmptyState } from '../Shared/EmptyState.jsx';
-import { fmt, daysUntil, monthlyEquivalent, FREQ_LABELS } from '../../utils/formatters.js';
+import { fmt, addDays, todayISO, daysUntil, monthlyEquivalent, FREQ_LABELS } from '../../utils/formatters.js';
 import { detectRecurring } from '../../utils/insights.js';
 import { PageHeader, StatTile } from '../ui/layout.jsx';
 import { RowActions, SwipeRow } from '../ux/RowActions.jsx';
 import { useUndo } from '../../hooks/useUndo.js';
 import { MissedBills, PayBackSheet } from './MissedBills.jsx';
 import { notify } from '../../lib/notify.js';
-import { pocketList } from '../../utils/pockets.js';
+import { pocketList, cashNeeded, cashOf, haveSource, payWithOf } from '../../utils/pockets.js';
 import { unpaidMissed, monthsLabel } from '../../utils/missedBills.js';
 import { billDebtIds } from '../../utils/billDebts.js';
 import { billDebtTotal } from '../../utils/recurringLink.js';
@@ -41,7 +41,10 @@ export function SubscriptionsView() {
     if (item.type === 'income' && amountVaries(item)) { setLogging({ itemId: item.id, amount: usualPay(state, item) }); return; }
     dispatch({ type: 'MARK_RECURRING_PAID', id: item.id });
     const pocket = pocketOf(item);
-    if (pocket?.balance > 0) notify({ title: `${fmt.currency(Math.min(pocket.balance, item.amount))} taken from your ${pocket.name} pocket` });
+    const fromPocket = Math.min(pocket?.balance || 0, item.amount);
+    const fromCash = item.type !== 'income' && payWithOf(state, item) === 'cash' && haveSource(state) !== 'typed' ? Math.min(cashOf(state)?.amount || 0, item.amount - fromPocket) : 0;
+    if (fromPocket > 0) notify({ title: `${fmt.currency(fromPocket)} taken from your ${pocket.name} pocket` });
+    else if (fromCash > 0) notify({ title: `${fmt.currency(fromCash)} taken from your cash` });
     setJustPaid((p) => ({ ...p, [item.id]: true }));
     setTimeout(() => setJustPaid((p) => ({ ...p, [item.id]: false })), 1500);
   }
@@ -94,6 +97,8 @@ export function SubscriptionsView() {
         <StatTile label="Coming in" value={fmt.currency(monthlyIn)} sub={`a month · ${fmt.currency(monthlyIn * 12)} a year`} tone="income" colorValue />
         <StatTile label="Difference" value={fmt.currency(monthlyIn - monthlyOut)} sub="a month" tone={monthlyIn - monthlyOut >= 0 ? 'income' : 'destructive'} colorValue />
       </div>
+
+      <CashBills />
 
       <RecurringChecks />
 
@@ -176,6 +181,7 @@ export function SubscriptionsView() {
                           </div>
                           <div className="text-xs text-slate-400">
                             {FREQ_LABELS[item.frequency]} ·{' '}
+                            {type !== 'income' && (payWithOf(state, item) === 'cash' ? <b className="font-semibold text-foreground">💵 Cash · </b> : '💳 ')}
                             {type === 'income' ? `Next: ${fmt.dateShort(item.nextDate)} · ${PAY_MODES.find((m) => m.id === payMode(item))?.short}` : days < 0 ? 'Overdue' : days === 0 ? 'Due today' : `Due in ${days}d`}
                           </div>
                           {type !== 'income' && (() => {
@@ -249,6 +255,29 @@ export function SubscriptionsView() {
         </Modal>
       )}
     </div>
+  );
+}
+
+/** Bills you pay in cash over the next month, against the cash you hold. */
+function CashBills() {
+  const { state } = useFinance();
+  const c = cashNeeded(state, addDays(todayISO(), 30));
+  if (!c?.need) return null;
+  const known = c.have != null && haveSource(state) !== 'typed';
+  const short = known && c.have < c.need;
+  return (
+    <a href="#/savings" className="card block p-4 space-y-2" data-testid="cash-bills">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-sm font-semibold">💵 Cash for bills</span>
+        <span className="text-sm tabular-nums">{known && <><b className={short ? 'text-expense' : 'text-income'}>{fmt.currency(c.have)}</b> of </>}<b>{fmt.currency(c.need)}</b></span>
+      </div>
+      {known && (
+        <div className="h-2.5 rounded-full bg-muted overflow-hidden" aria-hidden="true">
+          <div className={`h-full rounded-full ${short ? 'bg-expense' : 'bg-income'}`} style={{ width: `${Math.max(2, Math.min(100, (c.have / c.need) * 100))}%` }} />
+        </div>
+      )}
+      <p className="text-xs text-muted-foreground truncate">{c.bills.map((b) => b.name).join(', ')} · next 30 days</p>
+    </a>
   );
 }
 

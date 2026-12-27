@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { INITIAL_STATE, stampedReducer } from '../../context/financeState.js';
 import { moneyOnHand, moneyTotal, safeToSpend, cashForecast } from '../freedom.js';
-import { pocketList, cashOf } from '../pockets.js';
+import { pocketList, cashOf, cashNeeded } from '../pockets.js';
 import { mergeStates } from '../syncMerge.js';
 import { mergeAccounts } from '../accountMerge.js';
 import { todayISO, addDays } from '../formatters.js';
@@ -168,5 +168,52 @@ describe('two devices, two accounts, old data', () => {
     const s = stampedReducer(INITIAL_STATE, { type: 'HYDRATE', payload: old });
     expect(s.pockets).toEqual([]);
     expect(total(old)).toBe(1000);
+  });
+});
+
+describe('bills paid in cash', () => {
+  const cashRent = { ...rent, payWith: 'cash' };
+  const start = () => run(base({ recurringItems: [cashRent, pay] }), { type: 'SET_CASH', amount: 1000 });
+  const paidTxn = (s) => s.transactions.find((t) => t.recurringId === 'rent');
+
+  it('come out of loose cash when paid, and go back when deleted', () => {
+    const s = start();
+    const paid = run(s, { type: 'MARK_RECURRING_PAID', id: 'rent' });
+    expect(cashOf(paid).amount).toBe(200);
+    expect(total(paid)).toBe(total(s) - 800);
+    expect(cashOf(run(paid, { type: 'DELETE_TRANSACTION', id: paidTxn(paid).id })).amount).toBe(1000);
+  });
+
+  it('use their own pocket first', () => {
+    const paid = run(start(), addRent(300), { type: 'MARK_RECURRING_PAID', id: 'rent' });
+    expect(pocket(paid).balance).toBe(0);
+    expect(cashOf(paid).amount).toBe(500);
+  });
+
+  it('follow an edited amount, and a new count of the cash is what you have now', () => {
+    const paid = run(start(), { type: 'MARK_RECURRING_PAID', id: 'rent' });
+    const edited = run(paid, { type: 'UPDATE_TRANSACTION', payload: { ...paidTxn(paid), amount: 700 } });
+    expect(cashOf(edited).amount).toBe(300);
+    expect(cashOf(run(edited, { type: 'SET_CASH', amount: 50 })).amount).toBe(50);
+  });
+
+  it('leave cash alone when paid by card, or when the bank shows it paid', () => {
+    const card = run(base(), { type: 'SET_CASH', amount: 1000 }, { type: 'MARK_RECURRING_PAID', id: 'rent' });
+    expect(cashOf(card).amount).toBe(1000);
+    const paid = run(start(), { type: 'MARK_RECURRING_PAID', id: 'rent' });
+    const byBank = run(paid, { type: 'UPDATE_TRANSACTION', payload: { ...paidTxn(paid), source: 'bank' } });
+    expect(cashOf(byBank).amount).toBe(1000);
+  });
+
+  it('a payment made before the bill was set to cash is not taken twice', () => {
+    const paid = run(base(), { type: 'SET_CASH', amount: 1000 }, { type: 'MARK_RECURRING_PAID', id: 'rent' });
+    const later = run(paid, { type: 'UPDATE_RECURRING', payload: { ...paid.recurringItems[0], payWith: 'cash' } }, { type: 'ADD_TRANSACTION', payload: { type: 'expense', name: 'Tea', amount: 4, date: today, category: 'Food' } });
+    expect(cashOf(later).amount).toBe(1000);
+  });
+
+  it('cashNeeded compares what is due with cash and the bill\'s pocket', () => {
+    const s = run(start(), addRent(300));
+    expect(cashNeeded(s, addDays(today, 30))).toMatchObject({ need: 800, have: 1300 });
+    expect(cashNeeded(base(), addDays(today, 30))).toBeNull();
   });
 });
