@@ -37,6 +37,16 @@ describe('notify', () => {
     expect(closed).toHaveBeenCalledTimes(1);
   });
 
+  it('one without a countdown waits for the person: the others make room first', () => {
+    const closed = vi.fn();
+    notify({ id: 'stay', title: 'Stay', duration: 0, onClose: closed });
+    for (let i = 0; i < MAX_NOTICES + 1; i += 1) notify({ id: `t${i}`, title: 'Timed', duration: 5000 });
+    expect(currentNotices().map((n) => n.id)).toEqual(['stay', `t${MAX_NOTICES}`]);
+    expect(closed).not.toHaveBeenCalled();
+    dismissNotice('stay');
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+
   it('onClose runs exactly once, even when dismissed twice or after it timed out', () => {
     const closed = vi.fn();
     const id = notify({ title: 'Hi', onClose: closed });
