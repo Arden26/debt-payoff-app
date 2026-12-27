@@ -8,7 +8,7 @@ import './styles/native.css';
 import './styles/ux.css';
 import { installNative } from './lib/native.js';
 import { installCrashReports } from './lib/crashReport.js';
-import { installScreenChecks, scanScreen } from './lib/screenCheck.js';
+import { installScreenChecks, scanScreen, chipStuck } from './lib/screenCheck.js';
 import { restoreRoute, startUpdateWatcher } from './lib/updates.js';
 
 // Back where you were after an update reload, then (production only) watch for new builds:
@@ -28,6 +28,7 @@ installCrashReports();
 // The app checks its own screens and logs what's wrong (lib/screenCheck.js, docs/SCREEN_BUGS.md).
 // The browser tests run the same checks on every page.
 window.__fosScan = scanScreen;
+window.__fosChipStuck = chipStuck;
 if (import.meta.env.PROD) installScreenChecks();
 
 ReactDOM.createRoot(document.getElementById('root')).render(

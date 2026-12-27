@@ -25,15 +25,19 @@ const CHECK_NAMES = {
   'blank-page': 'Blank page',
   crash: 'Crash',
   'stuck-screen': 'iPhone screen stuck',
+  touching: 'Cards touching',
+  'empty-space': 'Big empty space',
+  'under-clock': 'Text behind the clock',
+  'stuck-highlight': 'Highlight doesn’t follow',
 };
-const STATES = { new: 'Waiting', fixing: 'Being fixed', fixed: 'Fixed', ignored: 'Ignored' };
+const STATES = { new: 'Waiting', fixing: 'Received', fixed: 'Published', ignored: 'Ignored' };
 const day = (ms) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
 export function BugLog({ log, post }) {
-  const [filter, setFilter] = useState('open');
+  const [filter, setFilter] = useState('new');
   const [busy, setBusy] = useState('');
   const open = (b) => b.status === 'new' || b.status === 'fixing';
-  const shown = log.bugs.filter((b) => filter === 'all' || open(b));
+  const shown = log.bugs.filter((b) => filter === 'all' || b.status === filter);
 
   const run = async (key, body, done, failed) => {
     setBusy(key);
@@ -55,7 +59,7 @@ export function BugLog({ log, post }) {
       <Connection log={log} run={run} busy={busy} />
 
       <div className="flex items-center gap-2 flex-wrap">
-        {[['open', 'To do', log.bugs.filter(open).length], ['all', 'All', log.bugs.length]].map(([id, label, n]) => (
+        {[['new', 'Waiting'], ['fixing', 'Received'], ['all', 'All']].map(([id, label]) => [id, label, log.bugs.filter((b) => id === 'all' || b.status === id).length]).map(([id, label, n]) => (
           <button
             key={id}
             onClick={() => setFilter(id)}
@@ -76,7 +80,7 @@ export function BugLog({ log, post }) {
       {shown.length === 0 && (
         <div className="card p-8 text-center space-y-2">
           <Bug className="w-8 h-8 mx-auto text-muted-foreground" />
-          <p className="text-sm text-muted-foreground">Nothing to fix. The app checks its own screens and notes problems here.</p>
+          <p className="text-sm text-muted-foreground">{filter === 'new' ? 'Nothing waiting.' : 'Nothing here.'} The app checks its own screens and notes problems here.</p>
         </div>
       )}
 
@@ -136,7 +140,9 @@ function Connection({ log, run, busy }) {
     }
   };
 
-  if (!log.connected) {
+  const tested = log.testedAt ? `The tester on your Mac last ran ${day(log.testedAt)}.` : 'The tester on your Mac hasn’t run yet.';
+
+  if (!log.connected && log.via !== 'agentos') {
     return (
       <form onSubmit={connect} className="card p-4 space-y-3">
         <h3 className="font-semibold text-foreground">Send new bugs to Claude</h3>
@@ -147,6 +153,7 @@ function Connection({ log, run, busy }) {
         <input className="input w-full" type="url" autoComplete="off" placeholder="Address (ends in /fire)" aria-label="Task address" value={url} onChange={(e) => setUrl(e.target.value)} />
         <input className="input w-full" type="password" autoComplete="off" placeholder="Token" aria-label="Task token" value={token} onChange={(e) => setToken(e.target.value)} />
         <button type="submit" disabled={!url || !token || Boolean(busy)} className="btn-primary w-full">Connect</button>
+        <p className="text-xs text-muted-foreground">{tested}</p>
       </form>
     );
   }
@@ -155,7 +162,7 @@ function Connection({ log, run, busy }) {
     <div className="card p-4 space-y-3">
       <h3 className="font-semibold text-foreground">Sending new bugs to Claude</h3>
       <p className="text-sm text-muted-foreground">
-        Each new problem is sent as it arrives, {log.perDay} times a day at most. The rest wait here.
+        Each new problem is sent as it arrives{log.via === 'agentos' ? ' through AgentOS' : ''}, {log.perDay} times a day at most. The rest wait here. {tested}
       </p>
       {log.error && <p role="alert" className="text-sm text-destructive">The last send failed ({log.error}). Check the task is switched on, or reconnect.</p>}
       <div className="flex gap-2 flex-wrap">

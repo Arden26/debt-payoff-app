@@ -30,6 +30,7 @@ async function visitAll(page, errors, { width } = {}) {
     const main = await page.evaluate(() => document.body.innerText.trim().length);
     if (main < 40) problems.push(`${name}: page is blank`);
     // The app's own screen checks (lib/screenCheck.js): the same ones that run for real people.
+    await page.clock.runFor(1500); // charts draw on animation frames, which the test clock holds back
     const faults = await page.evaluate(() => window.__fosScan());
     problems.push(...faults.map((f) => `${name}: ${f.check} by ${f.over}px on ${f.target}`));
   }

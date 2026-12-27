@@ -22,7 +22,7 @@ export async function onRequest({ request, env, data, waitUntil }) {
   if (body?.auto) {
     const kept = await recordBugs(env.USAGE_DB, body);
     if (kept) {
-      const push = fireIfDue(env.USAGE_DB).catch(() => {});
+      const push = fireIfDue(env.USAGE_DB, Date.now(), fetch, undefined, env).catch(() => {});
       if (waitUntil) waitUntil(push); else await push;
     }
     return json({ ok: true });
