@@ -25,6 +25,14 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.39.2',
+    date: '2026-12-27',
+    title: 'No waiting on a sleeping AI',
+    items: [
+      { icon: 'zap', title: 'Switches over sooner', text: 'If the AI server is off, a backup answers within seconds instead of leaving you waiting.' },
+    ],
+  },
+  {
     version: '1.39.1',
     date: '2026-12-27',
     title: 'A quicker assistant',
