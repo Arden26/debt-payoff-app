@@ -72,7 +72,7 @@ function expireIfOld() {
  */
 export function useAssistantAllowed() {
   const { choices, appleReady } = useAiEngine();
-  return choices.server || choices.cloud || appleReady;
+  return choices.server || appleReady;
 }
 
 /** The ✦ button each style puts in its header. */
@@ -120,7 +120,7 @@ function AssistantSheet({ page, onClose }) {
   const { chatEngine, choices, own } = useAiEngine();
   // Photos are read by a cloud AI, for those allowed one, or on the iPhone with Apple's AI. An account
   // saved on the phone before this setting existed counts as allowed only for the owner.
-  const canPhoto = chatEngine === 'apple' || choices.cloud;
+  const canPhoto = chatEngine === 'apple' || (choices.server && choices.cloud);
   const { on: ahead } = useReadAhead();
   // `state` is new after every change, so this runs when the chat opens and once edits settle.
   useEffect(() => {
@@ -318,8 +318,8 @@ function AssistantSheet({ page, onClose }) {
   const unanswered = messages.at(-1)?.role === 'user';
   const canRetry = ['busy', 'ai_error', 'budget_unavailable', 'homelab_offline', 'server_offline', 'apple_failed', 'apple_busy'].includes(error) && unanswered;
   // Apple's AI couldn't: another one they may use, only if they tap it.
-  const elsewhere = error?.startsWith('apple_') && unanswered
-    ? messages.at(-1).images?.length ? (choices.cloud ? 'cloud' : null) : choices.server ? 'server' : choices.cloud ? 'cloud' : null
+  const elsewhere = error?.startsWith('apple_') && unanswered && choices.server
+    ? messages.at(-1).images?.length ? (choices.cloud ? 'cloud' : null) : 'server'
     : null;
   const elsewhereName = elsewhere === 'cloud' ? 'the cloud AI' : own ? 'your AI server' : 'the FinanceOS AI server';
 

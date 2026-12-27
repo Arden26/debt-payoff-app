@@ -24,9 +24,10 @@ const readPick = () => {
 /** What answers, given a pick and what's allowed. Pure. `chat`: the assistant needs access; sorting an import doesn't. */
 export function engineFor(picked, { choices, apple, chat = false }) {
   if (picked === 'apple') return 'apple';
+  // No access to the assistant: the server turns every question away, cloud AI or not, so Apple's
+  // on the phone is the only one they have.
+  if (chat && !choices.server) return apple === 'ready' ? 'apple' : 'server';
   if (picked === 'cloud' && choices.cloud) return 'cloud';
-  // No access to the assistant on the server: Apple's on the phone is the only one they have.
-  if (chat && !choices.server) return choices.cloud ? 'cloud' : apple === 'ready' ? 'apple' : 'server';
   return 'server';
 }
 

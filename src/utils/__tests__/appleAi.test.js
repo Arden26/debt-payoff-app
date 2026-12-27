@@ -217,6 +217,11 @@ describe('which AI answers', () => {
     expect(engineFor('server', { choices: none, apple: 'ready', chat: true })).toBe('apple');
     expect(engineFor('server', { choices: none, apple: 'ready' })).toBe('server');
   });
+  it('the cloud AI alone doesn’t open the assistant: the server would turn it away', () => {
+    const cloudOnly = { server: false, cloud: true };
+    expect(engineFor('cloud', { choices: cloudOnly, apple: 'ready', chat: true })).toBe('apple');
+    expect(engineFor('cloud', { choices: cloudOnly, apple: 'web' })).toBe('cloud');
+  });
   it('follows the server’s list', () => {
     expect(choicesFor({ ai: true, aiChoices: { server: true, cloud: false, apple: true } })).toEqual({ server: true, cloud: false });
     expect(choicesFor({ ai: true })).toEqual({ server: true, cloud: false });

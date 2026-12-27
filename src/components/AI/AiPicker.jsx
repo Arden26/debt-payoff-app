@@ -3,11 +3,13 @@ import { useAiEngine } from '../../hooks/useAiEngine.js';
 import { haptic } from '../../lib/native.js';
 import { cn } from '../../lib/utils.js';
 
-/** Which AI answers. One that can't run here stays in the list, greyed out, with the reason. */
-/** `chat`: in the assistant, which some people may only use with the AI on their own phone. */
+/**
+ * Which AI answers. One that can't run here stays in the list, greyed out, with the reason.
+ * `chat`: in the assistant, which some people may only use with the AI on their own phone.
+ */
 export function AiPicker({ className = '', chat = false }) {
   const { options: all, picked, chatEngine, choices, pick } = useAiEngine();
-  const options = chat && !choices.server ? all.filter((o) => o.id !== 'server') : all;
+  const options = chat && !choices.server ? all.filter((o) => o.id === 'apple') : all;
   const current = chat ? chatEngine : picked;
   const id = useId();
   return (
