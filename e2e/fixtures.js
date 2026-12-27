@@ -130,7 +130,7 @@ export const SCENARIOS = {
   }),
 };
 
-export const ACCOUNT = { sessionId: 'e2e-session', email: 'tester@example.com', username: 'tester', admin: false, plaid: false, ai: true };
+export const ACCOUNT = { sessionId: 'e2e-session', email: 'tester@example.com', username: 'tester', admin: false, plaid: false, ai: true, cloud: true };
 
 /**
  * Mock every /api call. `data` is what /api/load returns. Saves land in `saves` and become the

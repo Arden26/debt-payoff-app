@@ -152,7 +152,7 @@ withDb('who can join', () => {
 
   it('a stranger cannot claim an email that was given the AI assistant', async () => {
     const boss = await owner();
-    await admin(boss, { action: 'ai_grant', email: 'vip@example.com' });
+    await admin(boss, { action: 'access', email: 'vip@example.com', feature: 'assistant', on: true });
     await setMode(boss, 'open');
     expect((await signUp('vip')).body.error).toBe('not_invited');
     expect((await signUp('vip', await newLink(boss))).body.error).toBe('bad_invite');

@@ -25,6 +25,15 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.41.0',
+    date: '2026-12-27',
+    title: 'Only what you can use',
+    items: [
+      { icon: 'shield', title: 'A tidier app', text: 'Extras that aren’t turned on for your account stay out of your way.' },
+      { icon: 'sparkles', title: 'Owner controls', text: 'The app’s owner can now choose, person by person, who gets cloud AI and Plaid banks.' },
+    ],
+  },
+  {
     version: '1.40.1',
     date: '2026-12-27',
     title: 'Quicker with everyday things',

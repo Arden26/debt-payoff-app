@@ -1,4 +1,5 @@
 import { Check, Moon, Sun, MonitorSmartphone, Sparkles } from 'lucide-react';
+import { useAuth } from '../../hooks/useAuth.jsx';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { useTheme } from '../../hooks/useTheme.js';
 import { THEMES } from '../../themes/themes.js';
@@ -40,6 +41,8 @@ export function SettingsView({ onNavigate }) {
   const { state, dispatch, dbStatus } = useFinance();
   const { mode, style, setMode, setStyle } = useTheme();
   const aiEnabled = Boolean(state.settings.aiEnabled);
+  const { account } = useAuth();
+  const cloud = Boolean(account?.cloud ?? account?.admin);
   const framed = embedded(); // some sections then open in their own tab (lib/embedded.js)
 
   return (
@@ -115,7 +118,7 @@ export function SettingsView({ onNavigate }) {
           <div className="flex-1 min-w-0">
             <p className="text-sm font-semibold text-foreground">Suggestions to cut costs and pay off debt</p>
             <p className="text-xs text-muted-foreground mt-1">
-              Sends a summary (category totals, top merchants, debts) to the app owner’s private server, or Cloudflare Workers AI, when you ask
+              Sends a summary (category totals, top merchants, debts) to the app owner’s private server{cloud ? ', or Cloudflare Workers AI,' : ''} when you ask
               for a plan or auto-categorize an import. Off means nothing is ever sent.
             </p>
           </div>

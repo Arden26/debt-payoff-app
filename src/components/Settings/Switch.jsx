@@ -1,15 +1,16 @@
 import { cn } from '../../lib/utils.js';
 
 /** An on/off switch in the app's own colours. */
-export function Switch({ checked, onChange, label }) {
+export function Switch({ checked, onChange, label, disabled = false }) {
   return (
     <button
       role="switch"
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
+      disabled={disabled}
       className={cn(
-        'relative w-11 h-6 rounded-full shrink-0 transition-colors border',
+        'relative w-11 h-6 rounded-full shrink-0 transition-colors border disabled:opacity-50',
         checked ? 'bg-primary border-primary' : 'bg-muted border-border'
       )}
     >

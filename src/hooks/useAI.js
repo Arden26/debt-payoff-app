@@ -10,6 +10,9 @@ const MESSAGES = {
   offline: 'You’re offline. AI features need a connection.',
   not_allowed: 'The assistant isn’t turned on for your account.',
   homelab_offline: 'Your homelab AI isn’t answering right now. Check that it’s on, then try again.',
+  server_offline: 'The AI isn’t answering right now. Try again in a little while.',
+  cloud_not_allowed: 'AI help isn’t turned on for your account.',
+  photos_not_on: 'Photos aren’t turned on for your account.',
   photos_need_cloud: 'Photos need a cloud AI, and this app is set to use only your homelab.',
   chat_limit: 'You’ve asked the assistant a lot today. It’s back tomorrow; the quick questions still work.',
 };

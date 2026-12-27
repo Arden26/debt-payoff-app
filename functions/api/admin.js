@@ -11,7 +11,7 @@
  * POST /api/admin { action: 'request_approve' | 'request_decline', email }  (people asking to join)
  * POST /api/admin { action: 'feedback_status', id, status: 'new' | 'read' | 'done' }
  * POST /api/admin { action: 'feedback_delete', id }
- * POST /api/admin { action: 'ai_grant' | 'ai_revoke', email }  (who may use the AI assistant)
+ * POST /api/admin { action: 'access', email, feature: 'assistant' | 'cloud' | 'plaid', on }  (server/access.js)
  * POST /api/admin { action: 'reset_link', email } → { url }: a one-time password reset link for
  *      that account, valid 24 hours, for the owner to send them (server/passwordReset.js)
  * POST /api/admin { action: 'ai_server_test' | 'ai_server_off' }: test Arden's own AI server with a
@@ -27,7 +27,8 @@ import { noticeOn, reportStatus, setNotice, trailheadReady } from '../../server/
 import { supabaseKeyKind } from '../../server/dataSafety.js';
 import { supabaseUse } from '../../server/supabaseUse.js';
 import { serverStatus, serverReady, testServer, switchServerOff } from '../../server/aiRoute.js';
-import { isOwner, adminOverview, setFeedbackStatus, deleteFeedback, grantAi, revokeAi, recordAuthEvent } from '../../server/usage.js';
+import { isOwner, adminOverview, setFeedbackStatus, deleteFeedback, recordAuthEvent } from '../../server/usage.js';
+import { setAccess } from '../../server/access.js';
 import { bugOverview, connectFixer, disconnectFixer, testFixer, fireIfDue, setBugStatus } from '../../server/bugLog.js';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
@@ -41,7 +42,7 @@ export async function onRequest({ request, env, data, waitUntil }) {
 
   if (request.method === 'GET') {
     const safety = { dbKey: supabaseKeyKind(env.SUPABASE_KEY), resetEmail: emailConfigured(env), use: await supabaseUse(db) };
-    return json({ ...(await adminOverview(db)), inviteLinks: await listInviteLinks(db), signupMode: await getSignupMode(db), requests: await listRequests(db), safety, trailhead: trailheadReady(env) ? { notice: await noticeOn(db) } : null, aiServer: await serverStatus(env, db), bugLog: await bugOverview(db) });
+    return json({ ...(await adminOverview(db, Date.now(), env)), inviteLinks: await listInviteLinks(db), signupMode: await getSignupMode(db), requests: await listRequests(db), safety, trailhead: trailheadReady(env) ? { notice: await noticeOn(db) } : null, aiServer: await serverStatus(env, db), bugLog: await bugOverview(db) });
   }
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
@@ -100,8 +101,9 @@ export async function onRequest({ request, env, data, waitUntil }) {
     await recordAuthEvent(db, user.id, 'signup');
     return json({ ok: true });
   }
-  if (body.action === 'ai_grant') { await grantAi(db, email); return json({ ok: true }); }
-  if (body.action === 'ai_revoke') { await revokeAi(db, email); return json({ ok: true }); }
+  if (body.action === 'access') {
+    return (await setAccess(db, email, body.feature, body.on === true)) ? json({ ok: true }) : json({ error: 'bad_feature' }, 400);
+  }
 
   if (body.action === 'reset_link') {
     const user = await db.prepare('SELECT id FROM users WHERE email = ?1').bind(email).first();

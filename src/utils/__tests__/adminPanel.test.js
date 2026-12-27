@@ -168,14 +168,33 @@ withDb('AI assistant access', () => {
     expect(friend.body.account.ai).toBe(false);
     expect((await me(friend.cookie)).ai).toBe(false);
 
-    // Only the owner can grant it.
-    expect((await api('/api/admin', friend.cookie, { action: 'ai_grant', email: 'friend@example.com' })).status).toBe(403);
-    expect((await api('/api/admin', owner.cookie, { action: 'ai_grant', email: 'Friend@Example.com ' })).status).toBe(200);
-    expect((await me(friend.cookie)).ai).toBe(true);
-    expect((await api('/api/admin', owner.cookie)).body.aiAccess.map((a) => a.email)).toEqual(['friend@example.com']);
+    // Only the owner can read or change the list.
+    const on = (feature, value = true) => ({ action: 'access', email: 'Friend@Example.com ', feature, on: value });
+    expect((await api('/api/admin', friend.cookie, on('assistant'))).status).toBe(403);
+    expect((await api('/api/admin', friend.cookie)).status).toBe(403);
+    expect((await api('/api/admin', owner.cookie, on('everything'))).status).toBe(400);
+    expect((await api('/api/admin', owner.cookie, on('assistant'))).status).toBe(200);
+    expect(await me(friend.cookie)).toMatchObject({ ai: true, cloud: false, plaid: false, aiChoices: { server: true, cloud: false, apple: true } });
 
-    await api('/api/admin', owner.cookie, { action: 'ai_revoke', email: 'friend@example.com' });
-    expect((await me(friend.cookie)).ai).toBe(false);
-    expect((await api('/api/admin', owner.cookie)).body.aiAccess).toEqual([]);
+    await api('/api/admin', owner.cookie, on('cloud'));
+    await api('/api/admin', owner.cookie, on('plaid'));
+    expect(await me(friend.cookie)).toMatchObject({ ai: true, cloud: true, plaid: true });
+    expect((await api('/api/admin', owner.cookie)).body.access).toEqual([{ email: 'friend@example.com', features: ['assistant', 'cloud', 'plaid'], locked: [] }]);
+
+    for (const feature of ['assistant', 'cloud', 'plaid']) await api('/api/admin', owner.cookie, on(feature, false));
+    expect(await me(friend.cookie)).toMatchObject({ ai: false, cloud: false, plaid: false });
+    expect((await api('/api/admin', owner.cookie)).body.access).toEqual([]);
+  });
+
+  it('keeps the older assistant list, cloud included, and lets it be switched off for good', async () => {
+    const { owner, friend } = await ownerAndFriend();
+    await env.USAGE_DB.prepare('CREATE TABLE IF NOT EXISTS ai_access (email TEXT PRIMARY KEY, created_at INTEGER NOT NULL)').run();
+    await env.USAGE_DB.prepare('INSERT INTO ai_access (email, created_at) VALUES (?1, ?2)').bind('friend@example.com', 1).run();
+    // The move happens when a freshly started server first looks: give it a new handle.
+    const db = env.USAGE_DB;
+    env.USAGE_DB = { prepare: (sql) => db.prepare(sql), batch: (list) => db.batch(list) };
+    expect(await me(friend.cookie)).toMatchObject({ ai: true, cloud: true, plaid: false });
+    await api('/api/admin', owner.cookie, { action: 'access', email: 'friend@example.com', feature: 'cloud', on: false });
+    expect(await me(friend.cookie)).toMatchObject({ ai: true, cloud: false });
   });
 });

@@ -10,8 +10,7 @@
  * owns an email.
  */
 import { isAdminEmail, newSpaceId, verifyPassword, parseLogin } from './auth.js';
-import { plaidAllowed } from './plaid.js';
-import { aiAllowed } from './usage.js';
+import { accessOf } from './access.js';
 
 export const SIGNUP_MODES = ['invite', 'approval', 'open'];
 export const MAX_PENDING = 50;
@@ -79,7 +78,7 @@ export async function isRequested(db, sub) {
 
 /** True when this email unlocks something, so only an invite may register it. */
 export async function reservedEmail(db, env, email) {
-  return plaidAllowed(env, { email }) || await aiAllowed(db, env, { email });
+  return Object.values(await accessOf(db, env, { email })).some(Boolean);
 }
 
 /**
