@@ -130,7 +130,8 @@ html.kb-open :is(.ad-scrim, .mr-scrim, .au-more-scrim, .sheet-scrim) { padding-b
 @media (pointer: coarse) {
   :is(.ad-scrim, .mr-scrim, .au-more-scrim, .sheet-scrim) {
     top: var(--vvt, 0px); bottom: auto; height: var(--vvh, 100%); inset-inline: 0; margin: 0;
-    transition: top .34s cubic-bezier(.32, .72, 0, 1), height .34s cubic-bezier(.32, .72, 0, 1);
+    /* Only the height glides. top makes up for a slide iOS has already done, so it jumps with it. */
+    transition: height .34s cubic-bezier(.32, .72, 0, 1);
   }
   :is(.ad-sheet, .sheet-panel) { transition: max-height .34s cubic-bezier(.32, .72, 0, 1); }
 }

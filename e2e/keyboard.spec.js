@@ -354,3 +354,143 @@ test('iOS: with the keyboard up, the last field of a sheet can scroll clear of t
   }).toBeLessThanOrEqual(vh - 336 - 60);
   expect((await box(sheet)).top).toBeGreaterThanOrEqual(0);
 });
+
+/*
+ * Arden's iPhone, Dec 27: typing to the assistant made the chat and the page behind it move up and
+ * down. While the keyboard is up iOS can slide the whole app up by as much as the keyboard's height
+ * (the phone's own report: page 956pt tall, slid up 459pt with a sheet open). This stands in for
+ * that: slide(y) moves the visible area like iOS does, and scrolling the page home undoes it.
+ */
+const iPhoneKeyboard = (page, kb) => page.evaluate((height) => {
+  const vv = window.visualViewport;
+  const full = window.innerHeight;
+  let top = 0;
+  Object.defineProperty(vv, 'height', { configurable: true, get: () => full - height });
+  Object.defineProperty(vv, 'offsetTop', { configurable: true, get: () => top });
+  Object.defineProperty(window, 'scrollY', { configurable: true, get: () => top });
+  const moved = () => setTimeout(() => vv.dispatchEvent(new Event('scroll')), 0);
+  window.scrollTo = (x, y) => {
+    const to = typeof x === 'object' ? x.top : y;
+    if (to !== top) { top = to; moved(); }
+  };
+  window.__slide = (y) => { top = y; vv.dispatchEvent(new Event('scroll')); };
+  vv.dispatchEvent(new Event('resize'));
+}, kb);
+
+/** Where the sheet is on the glass in every frame while iOS slides the app up again and again. */
+const watchSheet = (page, slides) => page.evaluate(async (ys) => {
+  const sheet = document.querySelector('.as-sheet');
+  const seen = [];
+  let on = true;
+  const frame = () => {
+    const r = sheet.getBoundingClientRect();
+    seen.push({ top: Math.round(r.top - window.scrollY), bottom: Math.round(r.bottom - window.scrollY), open: document.documentElement.classList.contains('kb-open') });
+    if (on) requestAnimationFrame(frame);
+  };
+  frame();
+  for (const y of ys) {
+    window.__slide(y);
+    await new Promise((r) => { setTimeout(r, 160); });
+  }
+  await new Promise((r) => { setTimeout(r, 500); });
+  on = false;
+  const range = (k) => Math.max(...seen.map((s) => s[k])) - Math.min(...seen.map((s) => s[k]));
+  return { frames: seen.length, topMoved: range('top'), bottomMoved: range('bottom'), alwaysOpen: seen.every((s) => s.open) };
+}, slides);
+
+for (const style of STYLES) {
+  test(`${style}: the chat stays still while you type, even when iOS slides the app up`, async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'phone keyboards only');
+    await openApp(page, { style });
+    const sheet = await openAssistant(page);
+    await sheet.getByLabel('Message the assistant').focus();
+    await iPhoneKeyboard(page, 336);
+    await expect(page.locator('html')).toHaveClass(/kb-open/);
+    await page.waitForTimeout(1100); // risen, and the guess has been checked
+    const seen = await watchSheet(page, [44, 336, 120, 300, 60]);
+    expect(seen.alwaysOpen).toBe(true);
+    expect(seen.topMoved).toBeLessThanOrEqual(1);
+    expect(seen.bottomMoved).toBeLessThanOrEqual(1);
+    // What was slid isn't mistaken for a different keyboard next time.
+    expect(await page.evaluate(() => localStorage.getItem('fos.kbHeight'))).toBe('336');
+  });
+}
+
+test('a slide iOS refuses to undo is followed, so the chat is never left off the screen', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone keyboards only');
+  await openApp(page);
+  const sheet = await openAssistant(page);
+  await sheet.getByLabel('Message the assistant').focus();
+  await iPhoneKeyboard(page, 336);
+  await expect(page.locator('html')).toHaveClass(/kb-open/);
+  await page.evaluate(() => { window.scrollTo = () => {}; window.__slide(90); });
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--vvt'))).toBe('90px');
+  await page.evaluate(() => window.__slide(0));
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--vvt'))).toBe('');
+});
+
+test('dragging the chat’s header or message box never moves the app; a long chat still scrolls', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone only');
+  await openApp(page);
+  const sheet = await openAssistant(page);
+  /** Does the app stop this drag from moving the page? */
+  const held = (loc, dx, dy) => loc.evaluate((el, [x, y]) => {
+    const fire = (type, cx, cy) => {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      const t = { clientX: cx, clientY: cy, target: el };
+      Object.assign(e, { touches: type === 'touchend' ? [] : [t], changedTouches: [t] });
+      el.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    fire('touchstart', 100, 300);
+    const stopped = fire('touchmove', 100 + x, 300 + y);
+    fire('touchend', 100 + x, 300 + y);
+    return stopped;
+  }, [dx, dy]);
+  expect(await held(sheet.locator('.as-head'), 0, -30)).toBe(true);
+  expect(await held(sheet.getByLabel('Message the assistant'), 0, -30)).toBe(true);
+  expect(await held(sheet.locator('.as-chips'), -30, 2)).toBe(false); // sideways rows still slide
+  await sheet.locator('.as-list').evaluate((el) => { const d = document.createElement('div'); d.style.cssText = 'height:3000px;flex:none'; el.append(d); });
+  expect(await held(sheet.locator('.as-list'), 0, -30)).toBe(false);
+});
+
+test('a tap on the message box brings up the keyboard without asking iOS to move the page', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone only');
+  await openApp(page);
+  const sheet = await openAssistant(page);
+  const box = sheet.getByLabel('Message the assistant');
+  await page.waitForTimeout(600); // slid up
+  await box.evaluate((el) => {
+    const focus = el.focus.bind(el);
+    el.focus = (o) => { window.__focusedWith = o; focus(o); };
+  });
+  await box.tap();
+  await expect(box).toBeFocused();
+  expect(await page.evaluate(() => window.__focusedWith)).toEqual({ preventScroll: true });
+  // Closing the chat puts the keyboard away first.
+  await sheet.getByRole('button', { name: 'Close' }).tap();
+  await expect(sheet).toBeHidden();
+  await expect(page.locator('html')).not.toHaveClass(/kb-open/);
+});
+
+test('typing a long message keeps the chat on its newest message', async ({ page }) => {
+  await openApp(page);
+  const sheet = await openAssistant(page);
+  const box = sheet.getByLabel('Message the assistant');
+  for (let i = 0; i < 6; i += 1) { // enough to fill a computer's taller chat too
+    await box.fill('when will I be debt-free?');
+    await sheet.getByRole('button', { name: 'Send' }).click();
+    await expect(sheet.locator('.as-msg.is-bot')).toHaveCount(i + 1);
+  }
+  await box.fill('one\ntwo\nthree\nfour\nfive');
+  await page.waitForTimeout(500);
+  const list = sheet.locator('.as-list');
+  await list.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await page.waitForTimeout(100);
+  const at = await list.evaluate((el) => el.scrollTop);
+  expect(at).toBeGreaterThan(0);
+  await box.press('End');
+  await box.pressSequentially(' more');
+  await page.waitForTimeout(100);
+  expect(Math.abs((await list.evaluate((el) => el.scrollTop)) - at)).toBeLessThanOrEqual(1);
+});

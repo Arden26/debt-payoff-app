@@ -25,6 +25,14 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.39.3',
+    date: '2026-12-27',
+    title: 'A steadier chat',
+    items: [
+      { icon: 'phone', title: 'Chat holds still', text: 'The assistant is built to sit steady above the iPhone keyboard while you type, with the page behind it still.' },
+    ],
+  },
+  {
     version: '1.39.2',
     date: '2026-12-27',
     title: 'No waiting on a sleeping AI',
