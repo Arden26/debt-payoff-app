@@ -32,14 +32,14 @@ export const GUIDE = [
     tips: [
       'Add each debt with its balance, interest rate, minimum and due day.',
       'Add its payment website and a Pay online button takes you straight there.',
-      'See your debt-free date, and try paying a little extra to watch it move.',
+      'Three tabs: your debts, your progress, and ways to pay it faster.',
       'Snowball pays the smallest balance first. Avalanche pays the highest rate first.',
     ],
   },
   {
     id: 'plan', page: 'plan', title: 'Your plan and Split',
     tips: [
-      'Your plan shows what you can afford and where spare money should go.',
+      'Three tabs: what’s safe until payday, your usual month, and what to do next.',
       'The Flexible plan starts from your real bills and updates each time you log income.',
       'A good week, or spending under your limit, gives you a little extra to spend.',
       'The Split calculator divides a paycheck the way your plan says.',
@@ -50,6 +50,7 @@ export const GUIDE = [
     tips: [
       'Recurring holds bills and subscriptions. A bill can pay a debt.',
       'A bill you’re behind on shows which months you missed. Pay back settles the oldest first.',
+      'Say if a bill is paid with cash or card. Cash bills come out of the cash you hold.',
       'Give a bill its payment website to pay early or retry a failed charge in one tap.',
       'Planned expenses are future costs you can save for bit by bit.',
       'Savings adds up all you have: bank, cash, pockets and goals. A pocket can pay a bill, like rent.',

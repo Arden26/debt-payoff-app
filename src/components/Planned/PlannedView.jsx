@@ -490,15 +490,15 @@ export function PlannedSummary({ onOpen }) {
   const next = items[0];
   return (
     <section className="card p-4 sm:p-5 space-y-3" id="planned-expenses">
-      <CardHead eyebrow="Coming up" title="Planned expenses" action={items.length ? 'Open' : 'Add one'} onAction={onOpen} />
+      <CardHead title="Planned expenses" action={items.length ? 'Open' : 'Add one'} onAction={onOpen} />
       {items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">A windshield, the dentist, a new laptop: add what’s coming with a rough cost and how urgent it is, and the app saves toward it or tells you when there’s spare money to do it.</p>
+        <p className="text-sm text-muted-foreground">A windshield, the dentist, a new laptop: add it and save bit by bit.</p>
       ) : (
         <>
-          <p className="text-sm text-foreground">
-            {items.length} planned, {planned.totalLow === planned.totalHigh ? usd(planned.totalHigh) : `${usd(planned.totalLow)}–${usd(planned.totalHigh)}`}.
-            {planned.perPaycheck > 0 ? ` Setting aside ${usd(planned.perPaycheck)} a paycheck.` : ''}
-            {spare != null && suggest.length > 0 ? ` You could do ${suggest.length === 1 ? items.find((p) => p.id === suggest[0])?.name : `${suggest.length} of them`} now.` : ''}
+          <p className="text-sm text-muted-foreground">
+            {items.length} planned · {planned.totalLow === planned.totalHigh ? usd(planned.totalHigh) : `${usd(planned.totalLow)}–${usd(planned.totalHigh)}`}
+            {planned.perPaycheck > 0 ? ` · saving ${usd(planned.perPaycheck)} a paycheck` : ''}
+            {spare != null && suggest.length > 0 ? ` · ${suggest.length === 1 ? items.find((p) => p.id === suggest[0])?.name : `${suggest.length} of them`} can happen now` : ''}
           </p>
           {next && (
             <div className="flex items-center justify-between gap-3 rounded-xl bg-muted/50 px-3 py-2">

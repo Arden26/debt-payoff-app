@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { PayLink } from '../Shared/PayLink.jsx';
 import { DebtForm } from '../DebtForm.jsx';
@@ -8,13 +8,13 @@ import { StrategyPanel } from '../StrategyPanel.jsx';
 import { TimelineTable } from '../TimelineTable.jsx';
 import { Summary } from '../Summary.jsx';
 import { ExportButtons } from '../ExportButtons.jsx';
-import { simulatePayoff, formatCurrency, STRATEGY_LABELS } from '../../utils/debtCalc.js';
+import { simulatePayoff, formatCurrency } from '../../utils/debtCalc.js';
 import { Modal } from '../Shared/Modal.jsx';
 import { DebtSuggestions } from '../Bank/DebtSuggestions.jsx';
 import { isTrackedKlarna, klarnaFormValues, klarnaFormResult } from '../../utils/klarna.js';
 import { PageHeader, CardHead } from '../ui/layout.jsx';
 import { DebtTools } from '../Freedom/DebtTools.jsx';
-import { JumpNav } from '../ux/JumpNav.jsx';
+import { SectionTabs } from '../ux/SectionTabs.jsx';
 import { Collapsible } from '../ux/Collapsible.jsx';
 import { useUndo } from '../../hooks/useUndo.js';
 import { todayISO } from '../../utils/formatters.js';
@@ -23,9 +23,6 @@ import { debtBudget } from '../../utils/insights.js';
 // The chart library is large and only this page draws charts, so it loads with them.
 const PayoffChart = lazy(() => import('../PayoffChart.jsx').then((m) => ({ default: m.PayoffChart })));
 const ProgressCard = lazy(() => import('./ProgressCard.jsx').then((m) => ({ default: m.ProgressCard })));
-
-// Wide screens have room for the chart beside the inputs; on a phone it starts folded.
-const WIDE = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1280px)').matches;
 
 const TABS = [
   { id: 'chart', label: 'Chart' },
@@ -36,7 +33,6 @@ const TABS = [
 /** `header`: a style's own page top, given a function that opens the add-debt form. */
 export function DebtView({ header } = {}) {
   const { state, dispatch } = useFinance();
-  const root = useRef(null);
   const remove = useUndo();
   const [showForm, setShowForm] = useState(false);
   const [editingDebt, setEditingDebt] = useState(null);
@@ -85,91 +81,89 @@ export function DebtView({ header } = {}) {
   });
 
   return (
-    <div className="space-y-6" ref={root}>
+    <div className="space-y-6">
       {header ? header(() => { setShowForm(true); setEditingDebt(null); }) : <PageHeader
         title="Debt payoff"
         subtitle={debts.length ? `${debts.length} debt${debts.length !== 1 ? 's' : ''} · ${formatCurrency(totalBalance)} to go` : 'Plan the fastest, cheapest way out of debt.'}
         actions={<button onClick={() => { setShowForm(true); setEditingDebt(null); }} className="btn-primary text-xs">+ Add debt</button>}
       />}
 
-      <JumpNav rootRef={root} deps={[Boolean(results), debts.length]} />
+      <SectionTabs page="debt" label="Debt sections" sections={[
+        { id: 'debts', label: 'Debts', content: (
+          <div className="grid gap-4 md:gap-5 lg:grid-cols-2 items-start">
+            <section className="card p-4 md:p-5 min-w-0">
+              <div className="flex items-center justify-between gap-3 mb-3">
+                <CardHead title="Your debts" />
+                {debts.length > 0 && <button type="button" onClick={() => { setShowForm(true); setEditingDebt(null); }} className="btn-secondary text-xs">+ Add debt</button>}
+              </div>
+              <DebtSuggestions />
+              <DebtList
+                debts={debts}
+                onEdit={(d) => { setEditingDebt(d); setShowForm(false); }}
+                onDelete={(id) => remove({ type: 'DELETE_DEBT', id }, `${debts.find((d) => d.id === id)?.name || 'Debt'} deleted`)}
+                onPay={(d) => setPayingDebt(d)}
+              />
+              {debts.length === 0 && !showForm && (
+                <button onClick={() => setShowForm(true)} className="w-full mt-1 p-4 border-2 border-dashed border-border rounded-xl text-muted-foreground text-sm hover:border-primary/50 hover:text-foreground transition-colors">
+                  + Add your first debt
+                </button>
+              )}
+            </section>
 
-      {/*
-        Phones: one column. Tablets: debts + budget side by side, results right after them.
-        Laptops: inputs on the left, results pinned on the right while you adjust them.
-        (The inputs wrapper is display:contents below xl so its cards can be ordered around the results.)
-      */}
-      <div className="debt-grid grid gap-4 md:gap-5 md:grid-cols-2 xl:grid-cols-[minmax(340px,420px)_minmax(0,1fr)] xl:gap-6 xl:items-start">
-        <div className="debt-inputs contents xl:block xl:space-y-5 xl:min-w-0">
-          <section data-jump="Debts" className="order-1 card p-4 md:p-5 min-w-0">
-            <CardHead eyebrow="Balances" title="Your debts" className="mb-3" />
-            <DebtSuggestions />
-            <DebtList
-              debts={debts}
-              onEdit={(d) => { setEditingDebt(d); setShowForm(false); }}
-              onDelete={(id) => remove({ type: 'DELETE_DEBT', id }, `${debts.find((d) => d.id === id)?.name || 'Debt'} deleted`)}
-              onPay={(d) => setPayingDebt(d)}
-            />
-            {debts.length === 0 && !showForm && (
-              <button onClick={() => setShowForm(true)} className="w-full mt-1 p-4 border-2 border-dashed border-border rounded-xl text-muted-foreground text-sm hover:border-primary/50 hover:text-foreground transition-colors">
-                + Add your first debt
-              </button>
-            )}
-          </section>
-
-          <Collapsible data-jump="Monthly" className="order-2" eyebrow="Each month" title="What you put toward debt" defaultOpen={monthlyBudget <= 0}
-            value={monthlyBudget > 0 ? `${formatCurrency(monthlyBudget)} a month` : 'Not set yet'}>
-            <IncomeSettings income={income} onChange={setIncome} debts={debts} strategy={strategy} />
-          </Collapsible>
-
-          <Collapsible data-jump="Strategy" className="debt-strategy order-4 md:col-span-2" eyebrow="How extra money is spent" title="Strategy"
-            value={[STRATEGY_LABELS[strategy] || 'Your order', results && !results.neverEnds && `debt-free ${results.payoffDate}`].filter(Boolean).join(' · ')}>
-            <StrategyPanel
-              strategy={strategy}
-              onChange={setStrategy}
-              debts={debts}
-              monthlyBudget={monthlyBudget}
-              onMoveDebt={(id, dir) => dispatch({ type: 'MOVE_DEBT', id, dir })}
-              onAddExtra={editExtra}
-            />
-          </Collapsible>
-        </div>
-
-        <div className="debt-results order-3 md:col-span-2 xl:col-span-1 xl:sticky xl:top-6 space-y-4 min-w-0">
-          {results ? (
-            <>
-              <div data-jump="Progress" className="space-y-4"><Summary results={results} monthlyBudget={monthlyBudget} totalDebt={totalBalance} />
-              <Suspense fallback={null}><ProgressCard /></Suspense></div>
-              <Collapsible data-jump="Chart" eyebrow="Month by month" title="Payoff chart" value="Chart, timeline, payoff order, export" defaultOpen={WIDE()}>
-                <div className="flex items-center gap-1 pb-3 border-b border-border flex-wrap">
-                  {TABS.map((tab) => (
-                    <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`tab ${activeTab === tab.id ? 'tab-active' : 'tab-inactive'}`}>
-                      {tab.label}
-                    </button>
-                  ))}
-                  <div className="ml-auto">
-                    <ExportButtons results={results} debts={debts} income={income} strategy={strategy} />
-                  </div>
+            <Collapsible title="What you put toward debt" defaultOpen={monthlyBudget <= 0}
+              value={monthlyBudget > 0 ? `${formatCurrency(monthlyBudget)} a month` : 'Not set yet'}>
+              <IncomeSettings income={income} onChange={setIncome} debts={debts} strategy={strategy} />
+            </Collapsible>
+          </div>
+        ) },
+        { id: 'progress', label: 'Progress', content: results ? (
+          <>
+            <Summary results={results} monthlyBudget={monthlyBudget} totalDebt={totalBalance} />
+            <Suspense fallback={null}><ProgressCard /></Suspense>
+            <section className="card p-4 md:p-5 min-w-0" data-testid="payoff-chart">
+              <CardHead title="Month by month" className="mb-3" />
+              <div className="flex items-center gap-1 pb-3 border-b border-border flex-wrap">
+                {TABS.map((tab) => (
+                  <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`tab ${activeTab === tab.id ? 'tab-active' : 'tab-inactive'}`}>
+                    {tab.label}
+                  </button>
+                ))}
+                <div className="ml-auto">
+                  <ExportButtons results={results} debts={debts} income={income} strategy={strategy} />
                 </div>
-                <div className="pt-4 overflow-x-auto">
-                  {activeTab === 'chart' && <Suspense fallback={<div className="h-64" />}><PayoffChart results={results} debts={debts} /></Suspense>}
-                  {activeTab === 'timeline' && <TimelineTable results={results} debts={debts} />}
-                  {activeTab === 'payoff-order' && <PayoffOrderPanel results={results} debts={debts} />}
-                </div>
-              </Collapsible>
-            </>
-          ) : (
-            <div className="card p-10 md:p-12 flex flex-col items-center text-center gap-3">
-              <span className="text-4xl">💳</span>
-              <h3 className="font-display text-xl text-foreground">Add debts and set your budget</h3>
-              <p className="text-sm text-muted-foreground max-w-xs">Enter your debts and monthly payment budget to see your payoff timeline.</p>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* A windfall what-if, card utilization and the lower-rate finder. */}
-      <div data-jump="Tools"><DebtTools /></div>
+              </div>
+              <div className="pt-4 overflow-x-auto">
+                {activeTab === 'chart' && <Suspense fallback={<div className="h-64" />}><PayoffChart results={results} debts={debts} /></Suspense>}
+                {activeTab === 'timeline' && <TimelineTable results={results} debts={debts} />}
+                {activeTab === 'payoff-order' && <PayoffOrderPanel results={results} debts={debts} />}
+              </div>
+            </section>
+          </>
+        ) : (
+          <div className="card p-10 md:p-12 flex flex-col items-center text-center gap-3">
+            <span className="text-4xl">💳</span>
+            <h3 className="font-display text-xl text-foreground">No payoff date yet</h3>
+            <p className="text-sm text-muted-foreground max-w-xs">Add a debt and what you can pay each month.</p>
+          </div>
+        ) },
+        { id: 'strategy', label: 'Pay it faster', content: (
+          <>
+            {/* A windfall what-if, card utilization and the lower-rate finder. */}
+            <section className="debt-strategy card p-4 md:p-5 min-w-0">
+              <CardHead title="Strategy" className="mb-3" />
+              <StrategyPanel
+                strategy={strategy}
+                onChange={setStrategy}
+                debts={debts}
+                monthlyBudget={monthlyBudget}
+                onMoveDebt={(id, dir) => dispatch({ type: 'MOVE_DEBT', id, dir })}
+                onAddExtra={editExtra}
+              />
+            </section>
+            <DebtTools />
+          </>
+        ) },
+      ]} />
 
       {showForm && (
         <Modal title="Add Debt" onClose={() => setShowForm(false)}>

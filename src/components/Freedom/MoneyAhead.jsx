@@ -6,6 +6,7 @@ import { todayISO } from '../../utils/formatters.js';
 import { STARTER_MIN, STARTER_MAX, toggleShortPlan } from '../../utils/freedom.js';
 import { useFreedom, useTodaySpend, usd, dayName, monthsText } from './useFreedom.js';
 import { Collapsible } from '../ux/Collapsible.jsx';
+import { Why } from '../ux/Why.jsx';
 
 /**
  * Money between now and payday: Safe to spend today, the cash-flow forecast and the starter
@@ -149,7 +150,7 @@ function ShortPlan({ safe }) {
               {more ? 'Fewer options' : `${rest.length} more option${rest.length === 1 ? '' : 's'}`}
             </button>
           )}
-          <p className="text-xs text-muted-foreground">Nothing changes until you tap Do this, and only until payday. Your debt plan stays as it is.</p>
+          <p className="text-xs text-muted-foreground">Only until payday. You can undo it.</p>
         </div>
       )}
 
@@ -158,19 +159,22 @@ function ShortPlan({ safe }) {
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pay in this order</p>
           <ol className="divide-y divide-border text-sm">
             {short.order.map((b, i) => (
-              <li key={b.id} className="py-1.5">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="min-w-0 truncate"><span className="text-muted-foreground tabular-nums mr-2">{i + 1}.</span>{b.name} <span className="text-muted-foreground">· {b.late ? `was due ${new Date(`${b.dueDate || b.date}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : dayName(b.date)}</span></span>
-                  <span className={cn('tabular-nums shrink-0', b.covered ? '' : 'text-expense font-semibold')}>{usd(b.amount)}</span>
-                </div>
-                <p className={cn('text-xs', b.covered ? 'text-muted-foreground' : 'text-expense')}>
-                  {b.covered ? b.why : b.late
-                    ? `Overdue and not covered yet. Call ${b.name} today and ask for a new date or a smaller payment.`
-                    : `Not covered yet. Call ${b.name} before ${dayName(b.date)} and ask for a new date or a smaller payment.`}
-                </p>
+              <li key={b.id} className="flex items-center gap-3 py-2">
+                <span className="text-muted-foreground tabular-nums w-4 shrink-0">{i + 1}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">{b.name}</span>
+                  <span className={cn('block text-xs', b.late ? 'text-expense' : 'text-muted-foreground')}>{b.late ? `Was due ${new Date(`${b.dueDate || b.date}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : dayName(b.date)}</span>
+                </span>
+                <span className="text-right shrink-0">
+                  <span className="block tabular-nums font-semibold">{usd(b.amount)}</span>
+                  <span className={cn('block text-xs', b.covered ? 'text-income' : 'text-expense')}>{b.covered ? 'Covered' : 'Not covered'}</span>
+                </span>
               </li>
             ))}
           </ol>
+          {short.order.some((b) => !b.covered) && (
+            <p className="text-xs text-muted-foreground">Not covered? Call before it’s due and ask for a new date or a smaller payment.</p>
+          )}
           <p className="text-xs text-muted-foreground">After keeping {usd(floor.perDay)} a day for food, gas and health.</p>
         </div>
       )}
@@ -203,24 +207,28 @@ export function SafeToSpendCard({ className }) {
   const day = now.limit != null ? now.safe : safe;
   const pay = safe.payday;
   const period = pay?.cadence?.days === 7 ? 'week' : 'pay period';
-  const untilPay = pay ? ` until payday, ${dayName(pay.date)}` : '';
   const words = safe.short
     ? safe.short.fixable
-      ? `Bills before payday leave ${usd(Math.max(0, safe.fromMoney.total))}, which is ${usd(safe.short.gap)} short of ${usd(safe.floor.perDay)} a day for food, gas and health. ${safe.short.options.filter((o) => o.suggested).length === 1 ? 'One change covers it' : `${safe.short.options.filter((o) => o.suggested).length} changes cover it`}:`
-      : `Bills before payday are more than you have. Keep ${usd(safe.floor.perDay)} a day for essentials${safe.short.options.length ? ', make the changes below,' : ''} and pay bills in the order shown.`
+      ? `${usd(safe.short.gap)} short for food, gas and health until payday. ${safe.short.options.filter((o) => o.suggested).length === 1 ? 'One change covers it.' : `${safe.short.options.filter((o) => o.suggested).length} changes cover it.`}`
+      : 'Bills before payday are more than you have.'
     : day.essentialsOnly
       ? day.basis === 'plan'
-        ? `Your plan’s spending money for this ${period} is used up${day.fromMoney ? ', but what you have covers essentials' : ''}. Keep it to food, gas and health${untilPay}.`
-        : `Money is tight${untilPay}, so this keeps to essentials: food, gas and health.`
+        ? `This ${period}’s spending money is used up. Food, gas and health only.`
+        : 'Money is tight. Food, gas and health only.'
       : safe.status === 'tight'
         ? 'Money is tight until payday. Essentials first.'
-        : `That’s your limit for each day for the next ${day.days} day${day.days === 1 ? '' : 's'}${untilPay}.`;
+        : `A day, for the next ${day.days} day${day.days === 1 ? '' : 's'}.`;
 
   return (
     <section className={cn('card p-4 md:p-5 min-w-0 space-y-3', className)} aria-live="polite">
       <CardHead eyebrow={pay ? `Until payday · ${dayName(pay.date)}` : 'This week'} title={day.label} />
       <div>
         <p className={cn('font-display text-4xl md:text-5xl tabular-nums leading-none', TONE[safe.status])}>{usd(day.perDay)}</p>
+        {now.spent > 0 && day.perDay > 0 && (
+          <div className="h-2.5 rounded-full bg-muted overflow-hidden mt-3" aria-hidden="true">
+            <div className={cn('h-full rounded-full', now.left < 0 ? 'bg-expense' : 'bg-income')} style={{ width: `${Math.max(2, Math.min(100, (now.spent / day.perDay) * 100))}%` }} />
+          </div>
+        )}
         {now.spent > 0 && (
           <p className="text-sm font-semibold mt-2">{usd(now.spent)} spent today · {now.left < 0 ? <span className="text-expense">{usd(-now.left)} over</span> : `${usd(now.left)} left`}</p>
         )}
@@ -308,8 +316,8 @@ export function ForecastCard({ className }) {
   if (!forecast.ready) {
     return (
       <section className={cn('card p-4 md:p-5 min-w-0 space-y-3', className)}>
-        <CardHead eyebrow="Next few weeks" title="Cash-flow forecast" />
-        <p className="text-sm text-muted-foreground">Once you’ve added what you have now (in Safe to spend), this shows your balance day by day with every bill, so you know before one would overdraw you.</p>
+        <CardHead title="Cash-flow forecast" />
+        <p className="text-sm text-muted-foreground">Add what you have now to see your balance day by day.</p>
       </section>
     );
   }
@@ -318,7 +326,7 @@ export function ForecastCard({ className }) {
   return (
     <Collapsible className={className} eyebrow={`To ${dayName(forecast.end)}`} title="Cash-flow forecast" tone={warning ? 'bad' : undefined}
       value={warning
-        ? `Heads up: ${warning.bill ? warning.bill.name : 'spending'} would take you ${usd(warning.short)} below $0 on ${dayName(warning.date)}`
+        ? `${usd(warning.short)} below $0 on ${dayName(warning.date)}`
         : `Stays above $0, lowest ${usd(low.balance)}`}>
       <div className="space-y-3">
       {warning ? (
@@ -348,9 +356,9 @@ export function ForecastCard({ className }) {
           ))}
         </ul>
       )}
-      <p className="text-xs text-muted-foreground">
+      <Why><p>
         Starts from {usd(forecast.start)}. Takes out bills and minimums on their dates{forecast.daily > 0 ? ` and your usual ${usd(forecast.daily)} a day of day-to-day spending` : ''}, and adds about {usd(payday?.amount || 0)} each payday.
-      </p>
+      </p></Why>
       <OnHandEditor onHand={onHand} compact />
       </div>
     </Collapsible>
@@ -382,15 +390,15 @@ export function StarterFundCard({ className }) {
   if (!goal) {
     return (
       <section className={cn('card p-4 md:p-5 min-w-0 space-y-3', className)}>
-        <CardHead eyebrow="Before extra debt payments" title="Starter emergency fund" />
+        <CardHead title="Starter emergency fund" />
         <p className="text-sm text-muted-foreground">
-          A small buffer means a surprise bill goes on this, not back on a card. Suggested: <b className="text-foreground">{usd(starter.suggested)}</b>. {starter.why}
+          So a surprise bill doesn’t go on a card.
         </p>
         <div className="flex gap-2">
           <input className="input flex-1 min-w-0" inputMode="decimal" placeholder={String(starter.suggested)} value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Starter fund target" />
           <button type="button" className="btn-primary shrink-0" onClick={create}>Start it</button>
         </div>
-        <p className="text-xs text-muted-foreground">Between {usd(STARTER_MIN)} and {usd(STARTER_MAX)} is plenty to start. It shows up in Savings goals too.</p>
+        <Why label={`Why ${usd(starter.suggested)}`}><p>{starter.why} Between {usd(STARTER_MIN)} and {usd(STARTER_MAX)} is plenty to start. It shows up in Savings goals too.</p></Why>
       </section>
     );
   }
@@ -434,16 +442,5 @@ export function StarterFundCard({ className }) {
         <p className="text-xs text-muted-foreground">Your payoff date on Debt still counts the extra, so it’ll be right again once this is full.</p>
       )}
     </section>
-  );
-}
-
-/** The three together, for the Plan page. */
-export function MoneyAhead({ className }) {
-  return (
-    <div className={cn('grid gap-4 md:gap-5 md:grid-cols-2 xl:grid-cols-3 items-start', className)}>
-      <div data-jump="Safe to spend" className="contents"><SafeToSpendCard /></div>
-      <div data-jump="Forecast" className="contents"><ForecastCard /></div>
-      <StarterFundCard />
-    </div>
   );
 }

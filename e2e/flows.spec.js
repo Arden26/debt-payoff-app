@@ -201,6 +201,7 @@ test('split calculator splits a typed amount', async ({ page, errors }) => {
 
 test('Plan: the Flexible plan is used by default and explains itself', async ({ page, errors }) => {
   const { saves } = await openApp(page, { route: 'plan' });
+  await page.getByRole('tab', { name: 'Your month' }).click();
   await page.getByRole('button', { name: /Suggested budget/ }).click();
   await expect(page.getByRole('radio', { name: /Flexible/ })).toBeChecked();
   await expect(page.getByText(/Built from your own bills/)).toBeVisible();

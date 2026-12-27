@@ -43,7 +43,7 @@ test('the Plan page shows the same limit as Today, and what is left', async ({ p
   await openApp(page, { data });
   const shown = (await page.locator('.ux-safe-l b').innerText()).replace(/\s*today$/i, '').trim();
   await page.locator('.ux-safe-head').click();
-  const card = page.locator('[data-jump="Safe to spend"] section');
+  const card = page.locator('[data-section="payday"] section').first();
   await expect(card).toContainText(shown);
   await expect(card).toContainText('spent today');
   expect(errors).toEqual([]);

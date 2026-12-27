@@ -11,6 +11,16 @@ async function visitAll(page, errors, { width } = {}) {
     await page.evaluate((r) => { window.location.hash = r ? `/${r}` : ''; }, route);
     await page.waitForTimeout(350);
     const name = route || 'today';
+    await check(name);
+    // Pages with tabs inside: every one of them, not just the first.
+    const tabs = page.locator('.ux-tabs [role="tab"]');
+    for (let i = 1; i < await tabs.count(); i++) {
+      await tabs.nth(i).click();
+      await page.waitForTimeout(350);
+      await check(`${name} ${await tabs.nth(i).innerText()}`);
+    }
+  }
+  async function check(name) {
     if (await page.getByRole('button', { name: 'Try again' }).count()) problems.push(`${name}: error card shown`);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     if (overflow > 1) problems.push(`${name}: ${overflow}px wider than the screen${width ? ` at ${width}px` : ''}`);

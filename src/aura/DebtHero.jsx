@@ -59,21 +59,19 @@ export function DebtHero({ model, onAddDebt }) {
             {d.freeDate && <p className="au-ring-date">{d.freeDate}</p>}
           </div>
         </div>
-        <p className="au-hero-say">
-          {d.freeDate
-            ? `${money(d.total)} owed. At ${money(d.budget)} a month, ${d.strategyLabel.toLowerCase()}, the last payment lands in ${d.freeDate}.`
-            : `Interest adds about ${money(d.monthlyInterest)} a month and ${money(d.budget)} goes in, so the balance isn’t falling yet.`}
-        </p>
+        {!d.freeDate && (<p className="au-hero-say">
+          Interest adds about {money(d.monthlyInterest)} a month and {money(d.budget)} goes in, so the balance isn’t falling yet.
+        </p>)}
         <ul className="au-ring-key">
           {d.debts.map((x, i) => (
-            <li key={x.id} style={{ '--h': DEBT_HUES[i % DEBT_HUES.length] }}><i /><span>{x.name}</span><b>{money(x.balance)}</b></li>
+            <li key={x.id} style={{ '--h': DEBT_HUES[i % DEBT_HUES.length] }}><i /><span>{x.name}</span></li>
           ))}
         </ul>
         <div className="au-inout">
+          {d.freeDate && <span>You owe <b>{money(d.total)}</b></span>}
           <span>Paid this month <b>{money(d.paidThisMonth)}</b></span>
           <span>Interest a month <b>{money(d.monthlyInterest)}</b></span>
         </div>
-        <div className="au-hero-actions">{add}</div>
       </section>
     </div>
   );

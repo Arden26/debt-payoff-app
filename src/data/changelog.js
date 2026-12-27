@@ -25,6 +25,17 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.42.0',
+    date: '2026-12-27',
+    title: 'Clearer Plan, Debt and Bills',
+    items: [
+      { icon: 'sparkles', title: 'Real tabs on Plan and Debt', text: 'Each page is now three short tabs instead of one long scroll, and the tab you tap is the one you see.' },
+      { icon: 'wallet', title: 'Paid with cash or card', text: 'Say how you pay each bill. Cash bills come out of the cash you hold, and Bills shows if you have enough.' },
+      { icon: 'chart', title: 'More bars, less reading', text: 'Your month, spending cuts and healthy debt are easy to see now. Tap for the details when you want them.' },
+      { icon: 'phone', title: 'Tidier on iPhone', text: 'Text no longer runs under the clock, cards have room between them, and the empty chart is fixed.' },
+    ],
+  },
+  {
     version: '1.41.1',
     date: '2026-12-27',
     title: 'Smoother page changes',

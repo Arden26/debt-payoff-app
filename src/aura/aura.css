@@ -136,7 +136,7 @@ html[data-theme='aura']:not(.dark) :is(.au-tabs, .au-add) { box-shadow: 0 0 0 1p
 .au-hero-num { margin-top: 6px; font-size: clamp(64px, 21vw, 104px); font-weight: 300; letter-spacing: -0.06em; line-height: 1; white-space: nowrap; }
 .au-hero-say { margin-top: 14px; max-width: 34ch; font-size: 15.5px; line-height: 1.5; color: color-mix(in srgb, var(--st-fg) 80%, transparent); text-wrap: pretty; }
 .au-inout { display: flex; max-width: 100%; margin-top: 24px; border-radius: 22px; background: var(--au-panel); box-shadow: 0 0 0 1px var(--au-edge) inset; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
-.au-inout span { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; padding: 9px 22px 10px; font-size: 12.5px; color: var(--au-muted); white-space: nowrap; }
+.au-inout span { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; padding: 9px clamp(9px, 4vw, 22px) 10px; font-size: 12.5px; color: var(--au-muted); white-space: nowrap; }
 .au-inout span + span { border-left: 1px solid var(--au-edge); }
 .au-inout b { font-size: 16px; font-weight: 600; color: var(--st-fg); }
 
@@ -275,15 +275,15 @@ html[data-theme='aura']:not(.dark) .au-fill { box-shadow: none; }
 .au-quiet { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--au-edge); font-size: 13px; line-height: 1.5; color: var(--au-muted); }
 
 /* debt */
-.au-hero-debt { padding-top: 26px; }
-.au-ring-wrap { position: relative; width: min(84vw, 340px); aspect-ratio: 1; display: grid; place-items: center; }
+.au-hero-debt { padding: 18px 0 14px; }
+.au-ring-wrap { position: relative; width: min(66vw, 290px); aspect-ratio: 1; display: grid; place-items: center; }
 .au-ring { position: absolute; inset: 0; transform: rotate(-90deg); overflow: visible; }
 .au-ring circle { fill: none; stroke-width: 2.6; }
 .au-ring-bg { stroke: var(--au-faint); }
 .au-ring-seg { stroke: hsl(var(--h) 90% var(--au-l)); stroke-linecap: round; filter: drop-shadow(0 0 3px hsl(var(--h) 90% 60% / .7)); transition: stroke-dasharray 1.3s calc(var(--i) * 160ms) cubic-bezier(.3, .8, .2, 1); }
 html[data-theme='aura']:not(.dark) .au-ring-seg { filter: none; }
 .au-ring-text { position: relative; display: flex; flex-direction: column; align-items: center; max-width: 80%; }
-.au-ring-text .au-hero-num { font-size: clamp(40px, 12.5vw, 56px); letter-spacing: -0.05em; }
+.au-ring-text .au-hero-num { font-size: clamp(34px, 10.5vw, 50px); letter-spacing: -0.05em; }
 .au-ring-date { margin-top: 8px; font-size: 15px; color: var(--au-muted); }
 .au-debts { display: grid; }
 .au-debts li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; padding: 16px 0; }
@@ -337,7 +337,7 @@ html[data-theme='aura']:not(.dark) .au-debts i { box-shadow: none; }
   .au-grid-one { grid-template-columns: minmax(0, 760px); justify-content: center; }
   .au-grid-one > * { grid-column: 1; }
   .au-cats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 40px; }
-  .au-ring-wrap { width: 400px; }
+  .au-ring-wrap { width: 340px; }
   .au-ring-text .au-hero-num { font-size: 68px; }
   .au-debts li { grid-template-columns: auto minmax(0, 1fr) auto auto; }
   .au-debt-main { grid-column: 2; }
@@ -387,11 +387,10 @@ html[data-theme='aura']:not(.dark) .au-debts i { box-shadow: none; }
 .au-six .au-key { margin: 0; }
 .au-six .au-key i { border-radius: 3px; width: 4px; height: 12px; }
 
-.au-ring-key { display: grid; gap: 8px; width: min(100%, 380px); margin-top: 20px; text-align: left; }
-.au-ring-key li { display: flex; align-items: center; gap: 10px; font-size: 14px; min-width: 0; }
+.au-ring-key { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; max-width: 100%; margin-top: 18px; }
+.au-ring-key li { display: flex; align-items: center; gap: 6px; font-size: 13px; min-width: 0; max-width: 100%; }
 .au-ring-key i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: hsl(var(--h) 90% var(--au-l)); }
 .au-ring-key span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: color-mix(in srgb, var(--st-fg) 80%, transparent); }
-.au-ring-key b { font-weight: 500; }
 .au-classic-row { display: grid; gap: 14px; margin-top: 14px; grid-template-columns: minmax(0, 1fr); }
 .au-classic-slot:empty { display: none; }
 .au-spectrum-sec { padding-bottom: 18px; }
@@ -402,7 +401,6 @@ html[data-theme='aura']:not(.dark) .au-debts i { box-shadow: none; }
   .au-classic-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 18px; align-items: start; }
   .au-classic-row > :only-child { grid-column: 1 / -1; }
   .au-goals .au-cats { grid-template-columns: minmax(0, 1fr); }
-  .au-ring-key { width: 420px; }
 }
 
 .au-grid > .au-classic-slot { padding: 0; }
