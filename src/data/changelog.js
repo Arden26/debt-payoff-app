@@ -25,11 +25,20 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
-    version: '1.39.1',
+    version: '1.39.2',
     date: '2026-12-27',
     title: 'A steadier chat',
     items: [
       { icon: 'phone', title: 'Chat holds still', text: 'The assistant is built to sit steady above the iPhone keyboard while you type, with the page behind it still.' },
+    ],
+  },
+  {
+    version: '1.39.1',
+    date: '2026-12-27',
+    title: 'A quicker assistant',
+    items: [
+      { icon: 'zap', title: 'Answers as they’re written', text: 'The first words show right away instead of after a long wait.' },
+      { icon: 'sparkles', title: 'Straight to the point', text: 'Shorter answers from the AI, so you get what you asked for sooner.' },
     ],
   },
   {
