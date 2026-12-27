@@ -105,6 +105,10 @@ export async function commitMerge(env, ids, { keepId, choices, seen }, now = Dat
   if (both.some((x) => versionOf(x.data) !== (seen?.[x.user.id] ?? null))) return { error: 'merge_changed' };
   const { kept, closed } = sides;
 
+  // The kept account can hold one Trailhead. Two would stop the job after the data was written.
+  const links = await db.prepare('SELECT COUNT(*) AS n FROM trailhead_links WHERE user_id IN (?1, ?2)').bind(...ids).first();
+  if (links.n > 1) return { error: 'merge_links' };
+
   const { data } = mergeAccounts(kept.data, closed.data, choices);
   data.updatedAt = Math.max(now, (kept.data?.updatedAt || 0) + 1, (closed.data?.updatedAt || 0) + 1);
   if (JSON.stringify(data).length > MAX_BYTES) return { error: 'merge_too_large' };

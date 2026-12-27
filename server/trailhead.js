@@ -7,24 +7,26 @@
  * - An account is joined to Trailhead's permanent `sub`, never by a matching email.
  * - Nobody gets an account here just by having one there: a new person goes through the same
  *   sign-up rules as everyone else (server/signupAccess.js).
- * - Trailhead can't ask for its password again, so it only proves "this browser is signed in to
- *   Trailhead". Connecting or combining also needs the FinanceOS account's own proof.
+ * - An ordinary trip only proves "this browser is signed in to Trailhead", so connecting or
+ *   combining also needs the FinanceOS account's own proof.
+ * - Forgot password is the exception: Trailhead must ask for its password again (prompt=login), and
+ *   the ID token has to say it did, after we asked (auth_time). Never for the owner's account.
  */
 import { hashToken, randomToken, readCookie } from './auth.js';
+import { MAIN_ADDRESS } from '../src/lib/trailhead.js';
 import { ensureSignupSchema, getSignupMode } from './signupAccess.js';
 
 export const ISSUER = 'https://trailhead.spotterlink.app';
 const ENDPOINTS = { authorize: `${ISSUER}/oauth/authorize`, token: `${ISSUER}/oauth/token`, userinfo: `${ISSUER}/oauth/userinfo`, jwks: `${ISSUER}/.well-known/jwks.json` };
 const STATUS_URL = `${ISSUER}/api/status`;
 const APP = 'financeos';
-/** The addresses registered with Trailhead. Anywhere else (previews) the button stays hidden. */
-export const ORIGINS = ['https://debt-payoff-app.pages.dev', 'https://financeos.spotterlink.app'];
 const CALLBACK = '/api/auth/trailhead/callback';
 const CLOCK_SKEW_S = 60;
 const TIMEOUT_MS = 8000;
 
 export const trailheadReady = (env) => Boolean(env.TRAILHEAD_CLIENT_SECRET);
-export const trailheadOn = (env, request) => trailheadReady(env) && ORIGINS.includes(new URL(request.url).origin);
+/** Works here. At the app's other addresses it's ready but not on, and the app says where to go. */
+export const trailheadOn = (env, request) => trailheadReady(env) && new URL(request.url).origin === MAIN_ADDRESS;
 
 // ── Storage ───────────────────────────────────────────────────────────────────
 
@@ -35,8 +37,8 @@ const SCHEMA = [
     email TEXT,
     created_at INTEGER NOT NULL
   )`,
-  // A sign-in under way ('flow'), a Trailhead person with no account here yet ('new'), or two
-  // accounts waiting to be combined ('merge'). Only the browser holding the cookie can use one.
+  // A sign-in under way ('flow'), a Trailhead person with no account here yet ('new'), two
+  // accounts waiting to be combined ('merge'), or someone choosing a new password ('reset'). Only the browser holding the cookie can use one.
   `CREATE TABLE IF NOT EXISTS trailhead_steps (
     token_hash TEXT PRIMARY KEY,
     kind TEXT NOT NULL,
@@ -51,7 +53,7 @@ export async function ensureTrailheadSchema(db) {
   ready.add(db);
 }
 
-const STEP_MINUTES = { flow: 10, new: 15, merge: 30 };
+const STEP_MINUTES = { flow: 10, new: 15, merge: 30, reset: 10 };
 const cookieName = (kind) => (kind === 'flow' ? 'fos_th' : 'fos_th_next');
 const stepCookie = (kind, token, age) => `${cookieName(kind)}=${token}; Path=/api/auth; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`;
 export const clearStep = (kind) => stepCookie(kind, '', 0);
@@ -89,6 +91,15 @@ export async function takeStep(db, request, kind, now = Date.now()) {
   return row ? JSON.parse(row.data) : null;
 }
 
+/**
+ * Drops everything under way for this account. Called whenever its password changes: a step begun
+ * with the old password, or a second reset, must not outlive it.
+ */
+export async function endSteps(db, userId) {
+  await ensureTrailheadSchema(db);
+  await db.prepare('DELETE FROM trailhead_steps WHERE instr(data, ?1) > 0').bind(JSON.stringify(userId)).run();
+}
+
 export async function updateStep(db, request, kind, data) {
   await db.prepare('UPDATE trailhead_steps SET data = ?3 WHERE token_hash = ?1 AND kind = ?2').bind(await stepHash(request, kind), kind, JSON.stringify(data)).run();
 }
@@ -121,16 +132,17 @@ const b64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).re
 const unb64url = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 const redirectUri = (request) => new URL(request.url).origin + CALLBACK;
 
-/** Starts a trip to Trailhead. `purpose`: 'signin' or 'connect'. Returns { url, cookie }. */
+/** Starts a trip to Trailhead. `purpose`: 'signin', 'connect' or 'reset'. Returns { url, cookie }. */
 export async function beginFlow(db, request, data) {
   const state = randomToken();
   const nonce = randomToken();
   const verifier = randomToken();
-  const cookie = await startStep(db, 'flow', { ...data, state, nonce, verifier });
+  const cookie = await startStep(db, 'flow', { ...data, state, nonce, verifier, startedAt: Date.now() });
   const url = new URL(ENDPOINTS.authorize);
   url.search = new URLSearchParams({
     response_type: 'code', client_id: APP, redirect_uri: redirectUri(request), scope: 'openid profile email', state, nonce,
     code_challenge: b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))), code_challenge_method: 'S256',
+    ...(data.purpose === 'reset' ? { prompt: 'login' } : {}),
   }).toString();
   return { url: url.href, cookie };
 }
@@ -172,7 +184,14 @@ export async function verifyIdToken(token, nonce, { fetchImpl = fetch, now = Dat
   return c;
 }
 
-/** Swaps the code for who this is: { sub, email, name, access }. Throws when anything is off. */
+/**
+ * Did they really sign in to Trailhead after we sent them there? auth_time is in whole seconds.
+ * Missing, or from before, means someone may just be holding a browser that was signed in already.
+ */
+export const freshSignIn = (flow, authTime, now = Date.now()) => Number.isFinite(authTime) && Number.isFinite(flow?.startedAt)
+  && authTime >= Math.floor(flow.startedAt / 1000) && authTime <= now / 1000 + CLOCK_SKEW_S;
+
+/** Swaps the code for who this is: { sub, email, name, access, authTime }. Throws when anything is off. */
 export async function finishFlow(env, request, flow, code, { fetchImpl = fetch } = {}) {
   const res = await fetchImpl(ENDPOINTS.token, {
     method: 'POST',
@@ -194,7 +213,7 @@ export async function finishFlow(env, request, flow, code, { fetchImpl = fetch }
     if (more?.sub === claims.sub) info = { ...more, ...claims };
   }
   const text = (v) => (typeof v === 'string' ? v.slice(0, 254) : '');
-  return { sub: claims.sub, email: text(info.email).toLowerCase(), name: text(info.name), access: text(info.app_access) };
+  return { sub: claims.sub, email: text(info.email).toLowerCase(), name: text(info.name), access: text(info.app_access), authTime: claims.auth_time };
 }
 
 // ── The one-time notice, and telling Trailhead who can join ───────────────────

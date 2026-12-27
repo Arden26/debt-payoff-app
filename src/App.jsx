@@ -18,7 +18,7 @@ import { WhatsNewOnUpdate } from './components/WhatsNew/WhatsNew.jsx';
 import { AuthProvider, useAuth, resetTokenFromHash, inviteTokenFromHash, checkInvite, REQUESTED } from './hooks/useAuth.jsx';
 import { Tour } from './components/Guide/Tour.jsx';
 import { RecoveryCodeSheet } from './components/Auth/RecoveryCodeSheet.jsx';
-import { TrailheadButton, TrailheadWelcome } from './components/Auth/TrailheadWelcome.jsx';
+import { TrailheadButton, TrailheadForgot, TrailheadReset, TrailheadWelcome } from './components/Auth/TrailheadWelcome.jsx';
 import { CombineSheet } from './components/Settings/CombineSheet.jsx';
 import { RETURN_NOTICES, takeReturn } from './lib/trailhead.js';
 import { InstallLink } from './components/Install/InstallSteps.jsx';
@@ -276,6 +276,7 @@ function RecoverAccount({ initial, onBack, onNoCode }) {
           <button type="button" onClick={onBack} className="font-semibold text-primary hover:underline">Back to sign in</button>
         </p>
       </form>
+      <TrailheadForgot />
     </AuthFrame>
   );
 }
@@ -515,11 +516,16 @@ function AppShell({ returned }) {
       if (document.documentElement.dataset.theme && document.startViewTransition && !reducedMotion()) {
         // Tapping tabs quickly skips the transition still running. That's expected, so its
         // promises' "Transition was skipped" rejections are not errors.
-        const vt = document.startViewTransition(go);
+        let went = false;
+        const once = () => { if (!went) { went = true; go(); } };
+        const vt = document.startViewTransition(once);
         const ignore = () => {};
         vt.ready?.catch(ignore);
         vt.finished?.catch(ignore);
         vt.updateCallbackDone?.catch(ignore);
+        // Safari can stall one, and no tap gets through until it ends. Then change the page without it.
+        const stalled = setTimeout(() => { vt.skipTransition(); if (current.current === next) once(); }, 1000);
+        vt.finished?.then(() => clearTimeout(stalled), ignore);
       } else go();
     };
     window.addEventListener('hashchange', onHash);
@@ -554,7 +560,7 @@ function AppShell({ returned }) {
   const props = { page: shown, navigate, quickAdd, setQuickAdd, views };
   const app = layout === 'pulse' ? <PulseApp {...props} />
     : <AuraApp {...props} />;
-  return <>{app}<Assistant page={shown} /><SaveBanner /><PaycheckPrompt /><WhatsNewOnUpdate />{combining && !embedded() && <CombineSheet onClose={() => setCombining(false)} />}<ConfirmSheet /><Notices /></>;
+  return <>{app}<Assistant page={shown} /><SaveBanner /><PaycheckPrompt /><WhatsNewOnUpdate />{combining && <CombineSheet onClose={() => setCombining(false)} />}<ConfirmSheet /><Notices /></>;
 }
 
 /** The app in the Aura style: its own frame, its own Today, Budget and Debt hero, its own add sheet. */
@@ -616,6 +622,7 @@ function AppRouter() {
   const { status } = useAuth();
   // Back from Trailhead: /?trailhead=<what happened>.
   const [returned] = useState(takeReturn);
+  const [choosing, setChoosing] = useState(returned === 'reset');
   // A password reset link wins over everything, even when this device is signed in to another account.
   const [resetToken, setResetToken] = useState(() => resetTokenFromHash());
   const endReset = () => {
@@ -648,6 +655,7 @@ function AppRouter() {
       </div>
     );
   }
+  if (choosing) return <AuthFrame><TrailheadReset onDone={() => setChoosing(false)} /></AuthFrame>;
   if (status !== 'signedIn') return <LoginPage invite={invite} returned={returned} />;
   return (
     <FinanceProvider>

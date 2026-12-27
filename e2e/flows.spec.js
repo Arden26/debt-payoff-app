@@ -229,7 +229,8 @@ test('works offline from the last copy on this device', async ({ page, errors })
   await page.reload();
   await expect(page.getByRole('button', { name: 'Add transaction' }).first()).toBeVisible();
   await expect(page.getByText('Rent').first()).toBeVisible();
-  expect(errors.filter((e) => !/internet|ERR_/.test(e))).toEqual([]);
+  // Safari's words for a request the reload or the lost connection cut off: "access control checks".
+  expect(errors.filter((e) => !/internet|ERR_|\/api\/\S+ due to access control checks/.test(e))).toEqual([]);
 });
 
 test('add a debt from scratch (empty account)', async ({ page, errors }) => {

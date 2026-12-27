@@ -13,9 +13,10 @@ Two secrets on the Cloudflare Pages project `debt-payoff-app`, Production:
 | `TRAILHEAD_STATUS_TOKEN` | Telling Trailhead who can join, when that changes. Optional. |
 
 A new secret works from the next release, so save it first, then ship the release that announces
-it (version, What's new and `src/data/guide.js`; nothing was announced while it was hidden). Client id: `financeos`. Registered callbacks:
-`https://debt-payoff-app.pages.dev/api/auth/trailhead/callback` and
-`https://financeos.spotterlink.app/api/auth/trailhead/callback`. Other addresses (previews) never show it.
+it (version, What's new and `src/data/guide.js`; nothing was announced while it was hidden). Client id: `financeos`. It works at one
+address, `MAIN_ADDRESS` in `src/lib/trailhead.js`; register only its callback,
+`https://financeos.spotterlink.app/api/auth/trailhead/callback`. At debt-payoff-app.pages.dev the app
+shows a link there instead of the button.
 
 The one-time "Trailhead Connect" note is separate: Admin → People → **Tell people about Trailhead Connect**.
 Keep it off until Trailhead can email the public.
@@ -32,20 +33,39 @@ and in Safari's engine.
 - In a frame (`src/lib/embedded.js`) the admin panel, account security, connections, reminders and
   backup are links that open their own tab, so nobody can borrow a tap on them. Put `OpenOutside` in
   front of anything new of that kind, and anything that sends the page to a site that refuses frames.
-- Trailhead's own sign-in page refuses frames, so "Sign in with Trailhead" opens a tab too.
+- Trailhead sign-in stays in the same frame and window, never a new one (it must also work in the
+  iPhone app). Someone signed in to Trailhead comes straight back. When Trailhead has to show a page
+  (its sign-in, or any forgotten password), that page must allow being framed by Trailhead itself.
 
 ## Rules
 
 - Accounts are joined by Trailhead's permanent `sub`. A matching email never joins anything.
 - Trailhead doesn't get anyone past "Who can join" (`server/signupAccess.js`), even when it says
   `app_access: allowed`. `invite_required` and `ask` allow existing accounts only; `blocked` is refused.
-- Trailhead can't ask for its password again, so it only proves "this browser is signed in there".
-  Connecting needs the FinanceOS password; combining also needs the other account's password or
+- An ordinary trip only proves "this browser is signed in to Trailhead". Connecting needs the FinanceOS password; combining also needs the other account's password or
   recovery code, so an unlocked phone isn't enough to take over someone's data.
 - An account made with Trailhead has no password (`users.pw` is `trailhead$<sub>`). It gets a
   recovery code, which also sets its first password.
 
+## Forgot password
+
+`/api/auth/trailhead/start?for=reset` sends `prompt=login`. The person may choose a new password only when
+the ID token's `auth_time` is not before we asked, its nonce is ours, and its `sub` is connected to an
+account. Then every session, remembered device and reset link ends, and the recovery code is replaced.
+Ten refusals in 15 minutes lock it. "Not connected" and "the owner's account" give the same answer.
+
+**Never for the owner's account:** it can reset everyone else's password, so a stolen Trailhead password
+would otherwise become a lasting takeover. The owner uses the recovery code. For the same reason the
+owner's one-tap sign-in works only in a browser that has signed in with the password before, and the
+admin panel makes no reset link for the owner's own account.
+
+Every password change or reset also drops the steps under way for that account (`endSteps`).
+
 ## Combining two accounts
+
+Two ways in: connecting a Trailhead that already opens another account, or "I have another account" in
+Settings (both accounts' own passwords, no Trailhead involved). Two accounts that each have their own
+Trailhead can't be combined until one is disconnected.
 
 Use Trailhead Connect from an account when that Trailhead already opens another one. The person proves
 the other account, picks which to keep (the owner's always stays), sees the result and each likely

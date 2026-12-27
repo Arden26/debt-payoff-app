@@ -11,7 +11,7 @@
  *   CF_ACCOUNT_ID are set. Without them the owner makes links in the admin panel instead.
  */
 import {
-  randomToken, hashToken, setPassword, parseLogin, isLockedOut, recordFailure,
+  randomToken, hashPassword, hashToken, setPassword, parseLogin, isLockedOut, recordFailure,
 } from './auth.js';
 
 export const EMAIL_LINK_MINUTES = 60;
@@ -71,6 +71,16 @@ export async function redeemResetToken(db, token, password, now = Date.now()) {
     db.prepare('DELETE FROM password_resets WHERE user_id = ?1').bind(user.id),
   ]);
   return user;
+}
+
+/** Sets a new password and ends every session, remembered device and reset link, all at once. */
+export async function resetAccount(db, userId, password) {
+  await ensureResetSchema(db);
+  const pw = await hashPassword(password);
+  await db.batch([
+    db.prepare('UPDATE users SET pw = ?2 WHERE id = ?1').bind(userId, pw),
+    ...['auth_sessions', 'known_devices', 'password_resets'].map((t) => db.prepare(`DELETE FROM ${t} WHERE user_id = ?1`).bind(userId)),
+  ]);
 }
 
 /** The account for an email or username, or null. */

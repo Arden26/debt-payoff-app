@@ -17,7 +17,7 @@ const plan = (keepId = 'a', on = true) => ({
   ],
 });
 
-async function mock(page, { account = null, answers = {} } = {}) {
+async function mock(page, { account = null, answers = {}, trailhead = true } = {}) {
   const calls = [];
   let current = account;
   await page.clock.install({ time: NOW });
@@ -28,8 +28,8 @@ async function mock(page, { account = null, answers = {} } = {}) {
     if (path.startsWith('auth/') && path !== 'auth/me') calls.push([path.slice(5), body]);
     if (path === 'save') calls.push(['save', body.data.settings]);
     if (answers[path]) return json(...[answers[path](body)].flat());
-    if (path === 'auth/me') return current ? json({ account: current }) : json({ error: 'auth', signup: 'open', trailhead: true }, 401);
-    if (path === 'auth/login' || path === 'auth/signup') { current = { ...ACCOUNT, trailhead: { linked: true, notice: false } }; return json({ account: current }); }
+    if (path === 'auth/me') return current ? json({ account: current }) : json({ error: 'auth', signup: 'open', trailhead }, 401);
+    if (['auth/login', 'auth/signup', 'auth/reset'].includes(path)) { current = { ...ACCOUNT, trailhead: { linked: true, notice: false } }; return json({ account: current, ...(path === 'auth/reset' ? { recovery: 'NEW2-CODE-HERE-ABCD' } : {}) }); }
     if (path === 'auth/trailhead/status') return json(status);
     if (path === 'load') return json({ data: { ...SCENARIOS.full(), updatedAt: NOW.getTime() } });
     return json({ ok: true });
@@ -152,4 +152,66 @@ test('the note shows once, only when switched on', async ({ page }) => {
   await expect(page.getByText('New: Trailhead Connect', { exact: true })).toHaveCount(0);
   await page.clock.runFor(1500);
   await expect.poll(() => calls.filter(([p, s]) => p === 'save' && s.trailheadTold).length).toBeGreaterThan(0);
+});
+
+test('forgot password: Trailhead comes after the recovery code, then a new password', async ({ page, errors }) => {
+  const calls = await mock(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Forgot password?' }).click();
+  await expect(page.getByLabel('Recovery code')).toBeVisible();
+  await expect(page.getByText('Connected to Trailhead? Sign in with it and choose a new password.')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  await page.route('**/api/auth/trailhead/start?for=reset', (r) => r.fulfill({ contentType: 'text/html', body: 'Trailhead' }));
+  const [start] = await Promise.all([page.waitForRequest('**/api/auth/trailhead/start?for=reset'), page.getByRole('button', { name: 'Sign in with Trailhead' }).click()]);
+  expect(start.isNavigationRequest()).toBe(true);
+  await page.goto('/?trailhead=reset#/dashboard');
+  await expect(page.getByRole('heading', { name: 'Choose a new password' })).toBeVisible();
+  await page.getByLabel('New password').fill('short');
+  await expect(page.getByRole('button', { name: /Save and sign in/ })).toBeDisabled();
+  await page.getByLabel('New password').fill('a-brand-new-one');
+  await page.getByRole('button', { name: /Save and sign in/ }).click();
+  await expect(page.getByText('NEW2-CODE-HERE-ABCD')).toBeVisible();
+  expect(calls).toContainEqual(['reset', { trailhead: true, password: 'a-brand-new-one' }]);
+  expect(errors).toEqual([]);
+});
+
+test('forgot password: a refusal says what to do instead', async ({ page }) => {
+  await mock(page);
+  await page.goto('/?trailhead=noreset');
+  await expect(page.getByRole('alert')).toHaveText(/Use your recovery code/);
+});
+
+test('at another address the button is a way to the main one', async ({ page }) => {
+  await mock(page, { trailhead: 'elsewhere' });
+  await page.goto('/');
+  const link = page.getByRole('link', { name: 'financeos.spotterlink.app' });
+  await expect(link).toHaveAttribute('href', 'https://financeos.spotterlink.app/');
+  await expect(page.getByText(/hasn’t saved yet/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign in with Trailhead' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Forgot password?' }).click();
+  await expect(link).toBeVisible();
+});
+
+test('I have another account: both passwords, then pick which to keep', async ({ page, errors }) => {
+  const calls = await mock(page, {
+    account: { ...signedIn, trailhead: { linked: true, notice: false } },
+    answers: {
+      'auth/trailhead/status': () => ({ linked: true, email: 'me@trailhead.test', merge: null }),
+      'auth/trailhead/merge_other': (b) => (b.password === 'the-other-one' ? { ok: true } : [{ error: 'wrong' }, 403]),
+      'auth/trailhead/merge_preview': (b) => plan(b.keepId),
+    },
+  });
+  await page.goto('/#/settings');
+  await page.getByRole('button', { name: /Trailhead Connect/ }).click();
+  await page.getByRole('button', { name: 'I have another account' }).click();
+  await page.getByLabel('The other account’s email or username').fill('penny.two');
+  await page.getByLabel('The other account’s password').fill('nope');
+  await page.getByLabel('This account’s password').fill('a-long-password');
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByText(/isn’t the other account’s/)).toBeVisible();
+  await page.getByLabel('The other account’s password').fill('the-other-one');
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByRole('dialog').getByText('Which account do you keep?')).toBeVisible();
+  expect(calls.filter(([p]) => p === 'trailhead/merge_other')).toHaveLength(2);
+  expect(errors.filter((e) => !/403/.test(e))).toEqual([]);
 });

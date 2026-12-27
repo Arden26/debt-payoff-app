@@ -13,7 +13,7 @@
  * POST /api/admin { action: 'feedback_delete', id }
  * POST /api/admin { action: 'access', email, feature: 'assistant' | 'cloud' | 'plaid', on }  (server/access.js)
  * POST /api/admin { action: 'reset_link', email } → { url }: a one-time password reset link for
- *      that account, valid 24 hours, for the owner to send them (server/passwordReset.js)
+ *      that account (never the owner's own), valid 24 hours, for the owner to send them (server/passwordReset.js)
  * POST /api/admin { action: 'ai_server_test' | 'ai_server_off' }: test Arden's own AI server with a
  *      made-up question and switch to it if the answer is right, or switch back (server/aiRoute.js)
  * The GET also carries `safety`: which kind of database key the server holds and whether reset
@@ -106,8 +106,10 @@ export async function onRequest({ request, env, data, waitUntil }) {
   }
 
   if (body.action === 'reset_link') {
-    const user = await db.prepare('SELECT id FROM users WHERE email = ?1').bind(email).first();
+    const user = await db.prepare('SELECT id, email, role FROM users WHERE email = ?1').bind(email).first();
     if (!user) return json({ error: 'no_account' }, 404);
+    // Otherwise an open session (or a borrowed phone) could take the owner's account over for good.
+    if (isOwner(env, user)) return json({ error: 'owner_account' }, 403);
     const token = await createResetToken(db, user.id, OWNER_LINK_HOURS * 3600000);
     return json({ ok: true, url: resetUrl(new URL(request.url).origin, token) });
   }

@@ -32,6 +32,12 @@ const isApp = (host) => host === new URL(APP).host || host.endsWith(new URL(OLD)
 
 function answer(req, res) {
   const url = new URL(req.url, `https://${req.headers.host}`);
+  if (url.origin === HUB && url.pathname === '/oauth/authorize') { // already signed in there: straight back
+    asked.push('authorize');
+    res.writeHead(302, { Location: `${APP}/api/auth/trailhead/callback?code=c&state=s`, 'Content-Security-Policy': "frame-ancestors 'none'" });
+    res.end();
+    return;
+  }
   if (!isApp(url.host)) { // Trailhead, or someone else: a page that frames whatever ?show= says
     res.setHeader('Content-Type', 'text/html');
     res.end(`<!doctype html><title>Hub</title><iframe id="app" src="${url.searchParams.get('show').replaceAll('"', '&quot;')}" style="width:100%;height:90vh;border:0"></iframe>`);
@@ -41,6 +47,12 @@ function answer(req, res) {
   const json = (body, status = 200, headers = {}) => { res.writeHead(status, { 'Content-Type': 'application/json', ...headers }); res.end(JSON.stringify(body)); };
   if (url.pathname.startsWith('/api/')) {
     if (url.pathname === '/api/auth/login') return json({ account: { ...ACCOUNT, admin: true, role: 'admin' } }, 200, { 'Set-Cookie': sessionCookie(TOKEN) });
+    if (url.pathname === '/api/auth/trailhead/start') { res.writeHead(303, { Location: `${HUB}/oauth/authorize`, 'Set-Cookie': `fos_th=${TOKEN.replaceAll('e', 'f')}; Path=/api/auth; HttpOnly; Secure; SameSite=Lax` }); return res.end(); }
+    if (url.pathname === '/api/auth/trailhead/callback') {
+      const ours = (req.headers.cookie || '').includes('fos_th=');
+      res.writeHead(303, { Location: `/?trailhead=${ours ? 'in' : 'expired'}#/dashboard`, ...(ours ? { 'Set-Cookie': sessionCookie(TOKEN) } : {}) });
+      return res.end();
+    }
     if (!signedIn) return json({ error: 'auth', trailhead: true }, 401);
     if (url.pathname === '/api/auth/me') return json({ account: { ...ACCOUNT, admin: true, role: 'admin' } });
     if (url.pathname === '/api/load') return json({ data: { ...SCENARIOS.full(), updatedAt: Date.now() } });
@@ -164,14 +176,14 @@ it('admin and account security open in their own tab instead', async ({ hub }) =
   await expect(tab.getByRole('button', { name: /Password & security/ })).toBeVisible();
 });
 
-it('Sign in with Trailhead uses its own tab, and the frame notices', async ({ hub }) => {
+it('Sign in with Trailhead stays in the frame, with no new window', async ({ hub }) => {
   const app = await hub.show(HUB, `${APP}/`);
-  const [tab] = await Promise.all([hub.context.waitForEvent('page'), app.getByRole('button', { name: 'Sign in with Trailhead' }).click()]);
-  await expect.poll(() => tab.url()).toContain('/api/auth/trailhead/start');
-  // Coming back signed in: the cookie is there, and the page is looked at again.
-  await hub.context.addCookies([{ name: sessionCookie(TOKEN).split('=')[0], value: TOKEN, url: APP, httpOnly: true, secure: true, sameSite: 'Lax' }]);
-  await tab.close();
-  const inner = hub.page.frames().find((f) => f.url().startsWith(APP));
-  await inner.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  let opened = 0;
+  hub.context.on('page', () => { opened += 1; });
+  await expect(app.getByRole('link', { name: 'What is Trailhead?' })).toHaveAttribute('target', '_top');
+  await app.getByRole('button', { name: 'Sign in with Trailhead' }).click();
+  // Out to Trailhead and back in the same frame, and the session cookie set on the way works there.
   await app.locator('[aria-label="Add transaction"]').first().waitFor({ state: 'attached' });
+  expect(asked.filter((x) => x === 'authorize')).toHaveLength(1);
+  expect(opened).toBe(0);
 });
