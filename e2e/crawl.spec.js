@@ -6,10 +6,12 @@
 import { test, expect, openApp, SCENARIOS, STYLES, ROUTES } from './fixtures.js';
 
 async function visitAll(page, errors, { width } = {}) {
-  test.setTimeout(150_000); // every page and every tab inside it: ~30 s alone, longer on a busy computer
+  test.setTimeout(120_000); // every page and every tab inside it: ~30 s alone, longer on a busy computer
   const problems = [];
   for (const route of ROUTES) {
     await page.evaluate((r) => { window.location.hash = r ? `/${r}` : ''; }, route);
+    // The page asked for is really on screen (on a busy computer the old one can linger).
+    await page.locator(`[class~="au-view-${route || 'dashboard'}"], [class~="ps-view-${route || 'dashboard'}"]`).waitFor();
     await page.waitForTimeout(350);
     const name = route || 'today';
     await check(name);
