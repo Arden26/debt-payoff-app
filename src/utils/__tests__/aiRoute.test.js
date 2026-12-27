@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { serverReady, serverStatus, testServer, switchServerOff } from '../../../server/aiRoute.js';
+import { serverReady, serverStatus, testServer, switchServerOff, serverUp, forgetServerUp } from '../../../server/aiRoute.js';
 import { chatMessages, splitFacts, recentTurns, cleanReply, partialReply } from '../../../server/aiPrompts.js';
 import { buildAssistantFacts } from '../assistant.js';
 import { onRequestPost } from '../../../functions/api/ai.js';
@@ -47,7 +47,7 @@ const server = (reply) => vi.fn(async (url) => (String(url).endsWith('/v1/warm')
 
 const realFetch = globalThis.fetch;
 let aiRun;
-beforeEach(() => { aiRun = vi.fn(async () => ({ response: { reply: 'Cloud answer.', proposals: [] } })); });
+beforeEach(() => { forgetServerUp(); aiRun = vi.fn(async () => ({ response: { reply: 'Cloud answer.', proposals: [] } })); });
 afterEach(() => { globalThis.fetch = realFetch; });
 
 async function api(body, { db = fakeD1({ on: true }), env = ENV, account = OWNER } = {}) {
@@ -57,7 +57,9 @@ async function api(body, { db = fakeD1({ on: true }), env = ENV, account = OWNER
 }
 const FACTS = { today: '2026-12-25', debt: { total: 540 }, page: 'debt', plan: { step1: 'pay 300', daysToDoBoth: 8, chargeFits: true }, history: { recent: ['2026-12-20 -5.00 Cafe'] } };
 const ask = { action: 'chat', facts: FACTS, messages: [{ role: 'user', content: 'Where does most of my money go?' }] };
-const sent = (i) => ({ url: globalThis.fetch.mock.calls[i][0], ...globalThis.fetch.mock.calls[i][1], body: JSON.parse(globalThis.fetch.mock.calls[i][1].body) });
+/** Calls to the server, without the quick "are you up?" before them. */
+const asked = () => globalThis.fetch.mock.calls.filter(([u]) => !String(u).endsWith('/v1/models'));
+const sent = (i) => { const [url, init] = asked()[i]; return { url, ...init, body: JSON.parse(init.body) }; };
 
 describe('the start of the prompt stays the same between questions', () => {
   it('page and plan travel with the newest message', () => {
@@ -151,13 +153,13 @@ describe('switched on', () => {
     globalThis.fetch = server('Rent.');
     const db = fakeD1({ on: true });
     for (let i = 0; i < 81; i++) await api({ action: 'warm', facts: FACTS }, { db });
-    expect(globalThis.fetch).toHaveBeenCalledTimes(80);
+    expect(asked()).toHaveLength(80);
   });
   it('when it’s busy a question goes to the cloud, not the old address', async () => {
-    globalThis.fetch = vi.fn(async () => new Response('', { status: 503 }));
+    globalThis.fetch = vi.fn(async (u) => (String(u).endsWith('/v1/models') ? Response.json({}) : new Response('', { status: 503 })));
     const r = await api(ask);
     expect(r.body.chat.reply).toBe('Cloud answer.');
-    expect(globalThis.fetch.mock.calls.map(([u]) => u)).toEqual([`${NEW}/v1/chat/completions`]);
+    expect(asked().map(([u]) => u)).toEqual([`${NEW}/v1/chat/completions`]);
   });
 });
 
@@ -223,6 +225,37 @@ describe('the answer shows while it’s being written (Dec 27 2026)', () => {
     ['{"proposals":[],"reply":"First', 'First'],
     ['{"working":"the \\"reply\\": \\"no\\"","reply":"Yes', 'Yes'],
   ])('reads half-written JSON: %s', (text, out) => { expect(partialReply(text)).toBe(out); });
+});
+
+describe('a server that’s off or stuck is skipped (Dec 27 2026)', () => {
+  const stuck = () => vi.fn((_url, { signal }) => new Promise((_, reject) => { signal.addEventListener('abort', () => reject(signal.reason)); }));
+  it.each([
+    ['refuses', () => vi.fn(async () => new Response('', { status: 502 }))],
+    ['is out of reach', () => vi.fn(async () => { throw new TypeError('network'); })],
+  ])('when it %s, the question goes straight to the cloud and nothing is read ahead', async (_, down) => {
+    globalThis.fetch = down();
+    expect((await api(ask)).body.chat.reply).toBe('Cloud answer.');
+    expect((await api({ action: 'warm', facts: FACTS })).body).toEqual({ warm: false });
+    expect(asked()).toHaveLength(0);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1); // remembered for a minute
+  });
+  it('one that never answers costs 3 seconds, not 25', async () => {
+    globalThis.fetch = stuck();
+    const started = Date.now();
+    expect((await api(ask)).body.chat.reply).toBe('Cloud answer.');
+    expect(Date.now() - started).toBeLessThan(4000);
+  });
+  it('is asked again after a minute, so it’s used once it’s back', async () => {
+    let t = 1000;
+    const now = () => t;
+    expect(await serverUp(ENV, { fetchImpl: async () => new Response('', { status: 502 }), now })).toBe(false);
+    const back = async () => Response.json({});
+    t += 30_000;
+    expect(await serverUp(ENV, { fetchImpl: back, now })).toBe(false);
+    t += 31_000;
+    expect(await serverUp(ENV, { fetchImpl: back, now })).toBe(true);
+    forgetServerUp();
+  });
 });
 
 describe('test and switch on', () => {

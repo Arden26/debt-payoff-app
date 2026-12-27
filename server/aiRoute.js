@@ -33,6 +33,32 @@ const headersFor = (env) => ({
 /** Where runLocal() should ask: { base, model, headers }. The server picks the model itself. */
 export const serverRoute = (env) => ({ base: DEFAULT_URL, model: 'auto', headers: headersFor(env) });
 
+/** A server that's up answers this at once, even while its model is busy with a question. */
+export const ALIVE_TIMEOUT_MS = 3_000;
+const TRUST_UP_MS = 30_000;
+const TRUST_DOWN_MS = 60_000;
+let seen = { up: false, until: 0 }; // per Worker instance: saves asking again for every question
+
+/**
+ * Is the server up? Asked before every question and warm-up, so one that's off or stuck costs a
+ * few seconds at most instead of the 25 s a question waits for its first word (or 75 s for a
+ * warm-up). Remembered for a moment.
+ */
+export async function serverUp(env, { fetchImpl = fetch, now = Date.now, timeout = ALIVE_TIMEOUT_MS } = {}) {
+  if (now() < seen.until) return seen.up;
+  let up = false;
+  try {
+    const res = await fetchImpl(`${DEFAULT_URL}/v1/models`, { headers: headersFor(env), redirect: 'manual', signal: AbortSignal.timeout(timeout) });
+    up = res.ok;
+    await res.body?.cancel();
+  } catch { /* off, stuck or out of reach */ }
+  seen = { up, until: now() + (up ? TRUST_UP_MS : TRUST_DOWN_MS) };
+  return up;
+}
+
+/** For tests, and after a question the server didn't manage: ask again next time. */
+export const forgetServerUp = () => { seen = { up: false, until: 0 }; };
+
 const TABLE = 'CREATE TABLE IF NOT EXISTS ai_server (id INTEGER PRIMARY KEY, active INTEGER NOT NULL, tested_at INTEGER, result TEXT)';
 
 /** { ready, on, testedAt, result } for the admin panel. */
