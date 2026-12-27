@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { workersToDeploy, docsOnly, nextStep, isLive, shortNote } from '../../../scripts/mini/lib.mjs';
 
 describe('Mac mini release job helpers', () => {
@@ -32,6 +33,14 @@ describe('Mac mini release job helpers', () => {
   it('keeps notes on one short line', () => {
     expect(shortNote('a\n  b')).toBe('a b');
     expect(shortNote('x'.repeat(300))).toHaveLength(200);
+  });
+});
+
+describe('the release script on its own', () => {
+  it('starts with only the two files the installed runner copies', () => {
+    const script = readFileSync('scripts/mini/release.mjs', 'utf8');
+    const needs = [...script.matchAll(/^import .* from '(.+)';$/gm)].map((m) => m[1]).filter((m) => !m.startsWith('node:'));
+    expect(needs).toEqual(['./lib.mjs']);
   });
 });
 
