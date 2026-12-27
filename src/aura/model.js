@@ -5,7 +5,7 @@ import { getCategoryConfig } from '../utils/categoryConfig.js';
 import { getUpcomingReminders } from '../utils/reminders.js';
 import { effectiveBudgetLimit, debtPaidStats, isDebtPayment, DEBT_CATEGORY } from '../utils/debtLink.js';
 import { debtBudget } from '../utils/insights.js';
-import { simulatePayoff, getPriorityOrder, aprOn, STRATEGIES, STRATEGY_LABELS } from '../utils/debtCalc.js';
+import { simulatePayoff, getPriorityOrder, aprOn, STRATEGIES } from '../utils/debtCalc.js';
 import { debtProgress } from '../utils/debtProgress.js';
 import { findSameMoney, incomeModeCheck } from '../utils/incomeSource.js';
 import { findCategoryFixes } from '../utils/categorySuggest.js';
@@ -218,7 +218,6 @@ export function useAuraModel() {
       budget: debtPay,
       extra: num(state.settings.extraDebtPayment),
       strategy,
-      strategyLabel: { avalanche: 'Highest rate first', snowball: 'Smallest balance first' }[strategy] ?? STRATEGY_LABELS[strategy] ?? 'Your order',
       freeDate: sim && !sim.neverEnds ? sim.payoffDate : null,
       freeIn: sim && !sim.neverEnds ? monthsText(sim.payoffMonths) : null,
       months: sim?.payoffMonths ?? null,
@@ -265,7 +264,7 @@ export function useAuraModel() {
     } else {
       status = monthIn > 0 && monthOut / monthIn > 0.85 ? 'tight' : 'ok';
       headline = `${money(left)} left for ${daysLeft} day${daysLeft === 1 ? '' : 's'}`;
-      detail = `About ${money(perDay)} a day until ${monthName} ends.`;
+      detail = ''; // Safe to spend, right below, says what a day comes to
     }
 
     const sameMoney = findSameMoney(state.transactions, state.settings);
@@ -383,6 +382,10 @@ export function useAuraModel() {
         detail: `${money(c.spent - c.limit)} over ${money(c.limit)}`, tag: `${Math.round(c.pct)}%`, tone: 'bad', go: 'budget',
       })),
     ];
+    // Today shows the first few, so money that's short or late leads and upkeep comes last.
+    const upkeep = new Set(['recap', 'balances', 'checkin', 'fixes', 'same']);
+    const urgency = (n) => (upkeep.has(n.key) ? 2 : n.tone === 'bad' ? 0 : 1);
+    needs.sort((a, b) => urgency(a) - urgency(b));
 
     // ── Six months of in and out ──────────────────────────────────────────────
     const sixMonths = Array.from({ length: 6 }, (_, i) => {

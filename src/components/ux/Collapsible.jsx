@@ -7,11 +7,13 @@ import { cn } from '../../lib/utils.js';
  * stand (`value`), so nobody has to open it just to check.
  */
 export function Collapsible({ eyebrow, title, value, tone, children, defaultOpen = false, className = '', ...rest }) {
-  const [open, setOpen] = useState(defaultOpen);
+  // Follows defaultOpen (which can settle once the data has loaded) until it is tapped.
+  const [tapped, setTapped] = useState(null);
+  const open = tapped ?? defaultOpen;
   return (
     <section {...rest} className={cn('card p-4 md:p-5 min-w-0', className)}>
       <h3>
-        <button type="button" className="ux-fold" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <button type="button" className="ux-fold" aria-expanded={open} onClick={() => setTapped(!open)}>
           <span className="min-w-0">
             {eyebrow && <small>{eyebrow}</small>}
             <b>{title}</b>

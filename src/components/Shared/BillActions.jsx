@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Bot, Plus } from 'lucide-react';
+import { Bot } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { notify } from '../../lib/notify.js';
 import { claudeLink, copyForDuet, DUET_URL, payMessage, paysInDuet, SHOW_AGENTS } from '../../lib/agents.js';
@@ -8,7 +8,7 @@ import { Modal } from './Modal.jsx';
 import { PayLink, PayLinkField } from './PayLink.jsx';
 
 /**
- * Under a bill or debt: "Pay online" (or "Add pay link"), and "Pay for me" for accounts that can
+ * Under a bill or debt: "Pay online" when it has a payment website, and "Pay for me" for accounts that can
  * use agent apps. With a pay link and only Claude connected there is nothing to choose, so "Pay for
  * me" goes straight to Claude. Otherwise the sheets open from <BillSheet>, which the page renders outside its rows.
  */
@@ -20,13 +20,11 @@ export function BillActions({ recurringId, debtId, name, agents, onOpen, classNa
   const inDuet = paysInDuet(state.settings);
   const message = payMessage({ name, isDebt: !recurringId, payLink });
   const open = (kind) => (e) => { e.stopPropagation(); onOpen({ kind, recurringId, debtId, name }); };
+  // Nothing to press yet: the payment website is added in the bill's or debt's own form.
+  if (!linked && !agents) return null;
   return (
     <div className={`flex flex-wrap gap-1.5 ${className}`}>
-      {linked ? <PayLink recurringId={recurringId} debtId={debtId} name={name} /> : (
-        <button type="button" className="pay-link" onClick={open('link')} aria-label={`Add pay link for ${name}`}>
-          <Plus size={13} aria-hidden="true" />Add pay link
-        </button>
-      )}
+      <PayLink recurringId={recurringId} debtId={debtId} name={name} />
       {agents && linked && onlyClaude && (
         <a
           className="pay-link"

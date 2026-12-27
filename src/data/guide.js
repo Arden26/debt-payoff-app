@@ -11,7 +11,7 @@ export const GUIDE = [
       'Safe to spend is what’s left after bills, debt payments and money you’ve set aside.',
       'The bar shows today’s spending against it. The chart shows past days; tap one for its numbers.',
       'Bills, subscriptions, debt payments, bank fees and moves to savings don’t count as spending there.',
-      'Debt payments lists what to pay from each paycheck, due-soon ones first.',
+      'Debt payments shows what’s next. Tap Paycheck by paycheck for the rest.',
       'For yearly and quarterly bills, tap Add what I set aside to track what you’ve saved.',
       'If a due date passes with nothing logged, you’ll be asked “Did you pay this?”.',
     ],
@@ -44,7 +44,7 @@ export const GUIDE = [
       'The Flexible plan starts from your real bills and updates each time you log income.',
       'A good week, or spending under your limit, gives you a little extra to spend.',
       'The money coach lists what to do first and the subscriptions you could cancel.',
-      'The Split calculator divides a paycheck the way your plan says.',
+      'The Split calculator divides a paycheck the way your plan says. Pick All plans to compare.',
     ],
   },
   {

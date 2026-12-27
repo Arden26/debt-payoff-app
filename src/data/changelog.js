@@ -25,11 +25,21 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
-    version: '1.44.0',
+    version: '1.45.0',
     date: '2026-12-27',
     title: 'Catches more glitches',
     items: [
       { icon: 'search', title: 'Spots more screen faults', text: 'Cards touching, text behind the clock, big gaps and stuck highlights now get noticed.' },
+    ],
+  },
+  {
+    version: '1.44.0',
+    date: '2026-12-27',
+    title: 'Less to read, everywhere',
+    items: [
+      { icon: 'sparkles', title: 'A shorter Today', text: 'Lists show what’s most urgent first. Tap “more” whenever you want to see the rest.' },
+      { icon: 'chart', title: 'Tidier Budget and Bills', text: 'One clean line per category, icons on your bills, and extra details tucked away until you tap.' },
+      { icon: 'zap', title: 'Quicker to scan', text: 'Repeated numbers and long explanations are gone, so what matters stands out.' },
     ],
   },
   {

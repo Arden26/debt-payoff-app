@@ -364,7 +364,6 @@ export function PlannedView({ onNavigate }) {
     <div className="space-y-6">
       <PageHeader
         title="Planned expenses"
-        subtitle="Things coming up. Save toward them, or do them when there’s spare money."
         actions={<button onClick={() => setForm({})} className="btn-primary text-xs">+ Add planned</button>}
       />
 
@@ -381,8 +380,8 @@ export function PlannedView({ onNavigate }) {
           <CardHead eyebrow={spare > 0.5 ? 'You have spare money' : 'Already covered'} title={<span id="pl-now" className="inline-flex items-center gap-1.5"><Sparkles className="w-4 h-4 text-income" aria-hidden="true" />You could do now</span>} />
           <p className="text-sm text-muted-foreground">
             {spare > 0.5
-              ? `${usd(spare)} is spare after bills, your plan’s set-asides and ${usd(planned.floorPerDay)} a day for essentials until payday. Most urgent first:`
-              : `Safe to spend already keeps money back for ${suggested.length === 1 ? 'this' : 'these'} until payday, so you can pay now and still cover bills and ${usd(planned.floorPerDay)} a day for essentials.`}
+              ? `${usd(spare)} is spare until payday, bills and essentials covered.`
+              : 'The money for this is already kept back. Bills and essentials stay covered.'}
           </p>
           <ul className="space-y-1.5">
             {suggested.map((p) => (
@@ -405,7 +404,7 @@ export function PlannedView({ onNavigate }) {
         <EmptyState
           icon="🗓️"
           title="Nothing planned yet"
-          description="Add something you’ll need to pay for, like a new windshield or a dentist visit. Give a rough cost or a range and how urgent it is, then save toward it or do it when money is spare."
+          description="A new windshield, a dentist visit: add a rough cost and save bit by bit."
           action={<button onClick={() => setForm({})} className="btn-primary">+ Add planned</button>}
         />
       ) : (

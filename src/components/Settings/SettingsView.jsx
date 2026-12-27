@@ -54,7 +54,6 @@ export function SettingsView({ onNavigate }) {
         <div className="flex items-end justify-between gap-3 px-1">
           <div>
             <h2 className="eyebrow !font-mono">Appearance</h2>
-            <p className="text-xs text-muted-foreground mt-1">Built into the app, so every style works offline.</p>
           </div>
         </div>
 

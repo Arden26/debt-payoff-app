@@ -6,6 +6,7 @@ import { useAgents } from '../../lib/agents.js';
 import { RecurringForm } from '../Shared/RecurringForm.jsx';
 import { EmptyState } from '../Shared/EmptyState.jsx';
 import { fmt, addDays, todayISO, daysUntil, monthlyEquivalent, FREQ_LABELS } from '../../utils/formatters.js';
+import { getCategoryConfig } from '../../utils/categoryConfig.js';
 import { detectRecurring } from '../../utils/insights.js';
 import { PageHeader, StatTile } from '../ui/layout.jsx';
 import { RowActions, SwipeRow } from '../ux/RowActions.jsx';
@@ -88,13 +89,12 @@ export function SubscriptionsView() {
     <div className="space-y-6">
       <PageHeader
         title="Recurring"
-        subtitle="Bills, subscriptions and regular income."
         actions={<button onClick={() => setShowForm(true)} className="btn-primary text-xs">+ Add</button>}
       />
 
       <div className="grid grid-cols-3 gap-3">
-        <StatTile label="Going out" value={fmt.currency(monthlyOut)} sub={`a month · ${fmt.currency(monthlyOut * 12)} a year`} tone="expense" />
-        <StatTile label="Coming in" value={fmt.currency(monthlyIn)} sub={`a month · ${fmt.currency(monthlyIn * 12)} a year`} tone="income" colorValue />
+        <StatTile label="Going out" value={fmt.currency(monthlyOut)} sub="a month" tone="expense" />
+        <StatTile label="Coming in" value={fmt.currency(monthlyIn)} sub="a month" tone="income" colorValue />
         <StatTile label="Difference" value={fmt.currency(monthlyIn - monthlyOut)} sub="a month" tone={monthlyIn - monthlyOut >= 0 ? 'income' : 'destructive'} colorValue />
       </div>
 
@@ -171,8 +171,8 @@ export function SubscriptionsView() {
                         </button>
                         )}
 
-                        <div className="w-9 h-9 rounded-xl flex items-center justify-center text-sm font-bold flex-shrink-0 text-white" style={{ backgroundColor: item.color }}>
-                          {item.name.slice(0, 2).toUpperCase()}
+                        <div className="w-9 h-9 rounded-full bg-muted flex items-center justify-center text-base flex-shrink-0" aria-hidden="true">
+                          {getCategoryConfig(item.category, type === 'income' ? 'income' : 'expense').icon}
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
@@ -227,7 +227,7 @@ export function SubscriptionsView() {
                           <div className={`text-sm font-semibold ${type === 'income' ? 'text-emerald-600' : 'text-slate-700'}`}>
                             {type === 'income' && amountVaries(item) ? (amountOf(item) ? `≈ ${fmt.currency(amountOf(item))}` : 'Varies') : fmt.currency(item.amount)}
                           </div>
-                          <div className="text-xs text-slate-400">{amountOf(item) ? `${fmt.currency(monthlyEquivalent(amountOf(item), item.frequency))}/mo` : 'varies'}</div>
+                          {item.frequency !== 'monthly' && amountOf(item) > 0 && <div className="text-xs text-slate-400">{fmt.currency(monthlyEquivalent(amountOf(item), item.frequency))}/mo</div>}
                         </div>
                         <RowActions what="subscription" onEdit={() => setEditing(item)} onDelete={() => remove({ type: 'DELETE_RECURRING', id: item.id }, `${item.name} deleted`)} className="ml-1 sr-only can-hover:not-sr-only" />
                         {/* On its own line, so both buttons sit side by side on a phone. */}

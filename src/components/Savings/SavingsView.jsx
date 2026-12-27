@@ -42,7 +42,7 @@ export function SavingsView() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Savings and cash" subtitle="Everything you have, and what it’s for." />
+      <PageHeader title="Savings and cash" />
 
       <MoneyCard />
       <Pockets />
@@ -53,7 +53,7 @@ export function SavingsView() {
       </div>
 
       {/* Summary */}
-      {state.savingsGoals.length > 0 && (
+      {state.savingsGoals.length > 1 && (
         <div className="grid grid-cols-3 gap-3">
           <StatTile label="Saved" value={fmt.currency(totalSaved)} tone="income" colorValue />
           <StatTile label="Target" value={fmt.currency(totalTarget)} tone="primary" />
@@ -66,7 +66,7 @@ export function SavingsView() {
         <EmptyState
           icon="🏦"
           title="No savings goals yet"
-          description="Set a goal for an emergency fund, vacation, car, or anything you're saving toward."
+          description="An emergency fund, a trip, a car: pick one and watch it fill."
           action={<button onClick={() => setShowForm(true)} className="btn-primary">+ Add Goal</button>}
         />
       ) : (

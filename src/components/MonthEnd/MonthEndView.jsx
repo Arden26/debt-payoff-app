@@ -342,7 +342,7 @@ export function MonthEndView({ onNavigate }) {
 
   return (
     <div className="space-y-5 max-w-2xl">
-      <PageHeader title="Monthly recap" subtitle="Check your balances against the bank, then see how the month went." />
+      <PageHeader title="Monthly recap" />
       <BalanceCheck go={go} />
       <Recap go={go} />
     </div>
