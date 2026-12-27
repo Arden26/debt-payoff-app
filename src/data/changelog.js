@@ -25,6 +25,14 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.41.1',
+    date: '2026-12-27',
+    title: 'Smoother page changes',
+    items: [
+      { icon: 'zap', title: 'No more stuck taps', text: 'If a page change ever stalls in Safari, it now finishes by itself within a second.' },
+    ],
+  },
+  {
     version: '1.41.0',
     date: '2026-12-27',
     title: 'Only what you can use',

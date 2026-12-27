@@ -516,11 +516,16 @@ function AppShell({ returned }) {
       if (document.documentElement.dataset.theme && document.startViewTransition && !reducedMotion()) {
         // Tapping tabs quickly skips the transition still running. That's expected, so its
         // promises' "Transition was skipped" rejections are not errors.
-        const vt = document.startViewTransition(go);
+        let went = false;
+        const once = () => { if (!went) { went = true; go(); } };
+        const vt = document.startViewTransition(once);
         const ignore = () => {};
         vt.ready?.catch(ignore);
         vt.finished?.catch(ignore);
         vt.updateCallbackDone?.catch(ignore);
+        // Safari can stall one, and no tap gets through until it ends. Then change the page without it.
+        const stalled = setTimeout(() => { vt.skipTransition(); if (current.current === next) once(); }, 1000);
+        vt.finished?.then(() => clearTimeout(stalled), ignore);
       } else go();
     };
     window.addEventListener('hashchange', onHash);
