@@ -14,15 +14,18 @@ const seenVersion = (page) => page.evaluate(() => localStorage.getItem('financeo
 
 /** The notice sits above the bottom tab bar (phones) and inside the screen. */
 async function expectDocked(page, loc, isMobile) {
-  await page.waitForTimeout(600); // let it finish rising in
-  const box = await loc.boundingBox();
-  const vh = page.viewportSize().height;
-  expect(box.y + box.height).toBeLessThanOrEqual(vh);
-  expect(box.y).toBeGreaterThan(vh / 2); // bottom half: never under the clock or notch
-  if (isMobile) {
-    const bar = await page.locator('nav[aria-label="Pages"]:visible').first().boundingBox();
-    if (bar && bar.y > vh / 2) expect(box.y + box.height).toBeLessThanOrEqual(bar.y + 1);
-  }
+  // It slides in: measure until it has settled.
+  await expect(async () => {
+    await page.waitForTimeout(600); // let it finish rising in
+    const box = await loc.boundingBox();
+    const vh = page.viewportSize().height;
+    expect(box.y + box.height).toBeLessThanOrEqual(vh);
+    expect(box.y).toBeGreaterThan(vh / 2); // bottom half: never under the clock or notch
+    if (isMobile) {
+      const bar = await page.locator('nav[aria-label="Pages"]:visible').first().boundingBox();
+      if (bar && bar.y > vh / 2) expect(box.y + box.height).toBeLessThanOrEqual(bar.y + 1);
+    }
+  }).toPass({ timeout: 5_000 });
 }
 
 for (const style of STYLES) {
