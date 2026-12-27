@@ -91,7 +91,7 @@ describe('What you can afford: "spare" matches "Left each month"', () => {
   });
 });
 
-describe('AI coach numbers come from the Plan page, so bills are not counted twice', () => {
+describe('The assistant’s spending numbers come from the Plan page, so bills are not counted twice', () => {
   const today = new Date(2026, 11, 20);
   const netflix = { id: 'r1', name: 'Netflix', amount: 15, frequency: 'monthly', category: 'Subscriptions', type: 'subscription', isActive: true };
   const state = {

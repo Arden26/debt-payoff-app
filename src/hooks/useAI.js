@@ -87,7 +87,7 @@ export function useAI() {
     if (!navigator.onLine) { setError('offline'); return null; }
     setLoading(true);
     setError(null);
-    track(action === 'chat' ? 'assistant:ask' : 'ai:coach');
+    track(action === 'chat' ? 'assistant:ask' : 'ai:categorize');
     try {
       if (after) await after; // the server is still reading ahead: asking now would only be turned away
       const started = Date.now();

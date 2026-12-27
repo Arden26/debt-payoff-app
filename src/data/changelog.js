@@ -25,6 +25,16 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.42.0',
+    date: '2026-12-27',
+    title: 'A coach you can trust',
+    items: [
+      { icon: 'sparkles', title: 'A new money coach', text: 'It’s short, uses your real numbers and is always up to date. No more tapping Update.' },
+      { icon: 'wallet', title: 'Real ways to save', text: 'It lists subscriptions you could cancel at their real price, and never a debt you owe.' },
+      { icon: 'zap', title: 'Ask where to cut', text: 'Ask the assistant “Where can I cut costs?” and the answer is there right away.' },
+    ],
+  },
+  {
     version: '1.41.2',
     date: '2026-12-27',
     title: 'Today’s spending, counted right',

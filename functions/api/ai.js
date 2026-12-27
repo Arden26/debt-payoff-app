@@ -1,9 +1,9 @@
 /**
  * POST /api/ai
- * Body: { action: 'coach' | 'categorize' | 'chat', snapshot?, items?, facts?, messages? }
+ * Body: { action: 'categorize' | 'chat', items?, facts?, messages? }
  * (chat messages from the person may carry `images`: [{ type, data (base64) }], at most 3.)
  *
- * Runs one of three fixed AI tasks on Cloudflare Workers AI, inside a hard daily neuron budget
+ * Runs one of two fixed AI tasks on Cloudflare Workers AI, inside a hard daily neuron budget
  * (see server/aiBudget.js). Responds 429 with { error: 'daily_budget' | 'session_limit' }
  * once the budget is used up, so the app can say "back tomorrow" instead of failing.
  *
@@ -25,10 +25,9 @@ import {
   MODELS, modelChain, estimateTokens, neuronsFor, hashScope, reserve, settle, prune, unreserveCall, SESSION_DAILY_CHATS, IMAGE_TOKENS,
 } from '../../server/aiBudget.js';
 import {
-  sanitizeSnapshot, coachMessages, validateCoach, COACH_SCHEMA,
   sanitizeItems, categorizeMessages, validateCategories, CATEGORIZE_SCHEMA,
   sanitizeFacts, sanitizeTurns, turnsHaveImages, chatMessages, validateChat, CHAT_SCHEMA,
-  claimsUnmadeChange, withUnchangedNote, splitFacts, recentTurns, BRIEF_CHAT_SCHEMA, compactFacts, partialReply, asksForChange,
+  claimsUnmadeChange, withoutBadAdvice, withUnchangedNote, splitFacts, recentTurns, BRIEF_CHAT_SCHEMA, compactFacts, partialReply, asksForChange,
 } from '../../server/aiPrompts.js';
 import { runHaikuChat, HAIKU_MODEL, HAIKU_DAILY_CHATS } from '../../server/claudeChat.js';
 import { runLocal, localFirst, localOnly, localMaxFacts, LOCAL_EXTRA_TOKENS } from '../../server/localAI.js';
@@ -120,7 +119,7 @@ async function tryLocal({ env, db, sessionId, action, chat, model, messages, sch
   try {
     const route = own ? { route: serverRoute(env) } : {};
     const result = await runLocal(env, chat?.localMessages ?? messages, chat?.own ? BRIEF_CHAT_SCHEMA : schema, {
-      temperature: action === 'coach' ? 0.4 : action === 'chat' ? 0.2 : 0,
+      temperature: action === 'chat' ? 0.2 : 0,
       // Smaller local models write more (Dec 8 test: 1 in 5 answers ran past 600 tokens), so give
       // them room; a cut-off answer still counts as a failure and falls back.
       maxTokens: own ? Math.min(OWN_MAX_TOKENS, model.maxTokens + LOCAL_EXTRA_TOKENS) : model.maxTokens + LOCAL_EXTRA_TOKENS,
@@ -141,9 +140,7 @@ async function tryLocal({ env, db, sessionId, action, chat, model, messages, sch
   }
   const name = `local:${used}`;
   if (action === 'chat') return json({ chat: output, model: name });
-  return json(action === 'coach'
-    ? { coach: output, model: name, remaining: Math.floor(slot.remaining ?? 0) }
-    : { categories: output });
+  return json({ categories: output });
 }
 
 /** Arden's choice (Dec 7 2026): a free model first. Set ASSISTANT_PRIMARY = "claude" (with a key) to flip it. */
@@ -260,16 +257,7 @@ async function answer({ env, waitUntil, data: ctx }, body, onPartial) {
   const cloud = await mayUse(env.USAGE_DB, env, ctx.account, 'cloud');
 
   let model, messages, schema, finish, chat = null;
-  if (action === 'coach') {
-    const snap = sanitizeSnapshot(body.snapshot);
-    if (!snap.income && !Object.keys(snap.needs).length && !Object.keys(snap.wants).length && !snap.debts.length) {
-      return json({ error: 'not_enough_data' }, 422);
-    }
-    model = MODELS.coach;
-    messages = coachMessages(snap);
-    schema = COACH_SCHEMA;
-    finish = (raw) => validateCoach(raw, snap);
-  } else if (action === 'categorize') {
+  if (action === 'categorize') {
     const items = sanitizeItems(body.items);
     if (!items.length) return json({ categories: {} });
     model = MODELS.categorize;
@@ -294,7 +282,7 @@ async function answer({ env, waitUntil, data: ctx }, body, onPartial) {
     // "Done, I added it" with nothing to tap isn't true: let another model answer, but keep it as
     // a last resort (heldAnswer).
     finish = (raw) => {
-      const out = validateChat(raw);
+      const out = withoutBadAdvice(validateChat(raw), rest, turns);
       if (!claimsUnmadeChange(out, turns)) return out;
       chat.held ??= out;
       return null;
@@ -334,7 +322,7 @@ async function answer({ env, waitUntil, data: ctx }, body, onPartial) {
   }
 
   const db = env.USAGE_DB;
-  // The assistant has its own daily count, so chatting doesn't use up the coach's.
+  // The assistant has its own daily count, so chatting doesn't use up the rest.
   const scope = await hashScope(chat ? `${sessionId}:chat` : sessionId);
   const task = chat ? (chat.photos ? 'vision' : 'chat') : action;
   const chain = modelChain(task);
@@ -369,7 +357,7 @@ async function answer({ env, waitUntil, data: ctx }, body, onPartial) {
     const call = () => env.AI.run(m.id, {
       messages: chat ? workersMessages(msgs) : msgs,
       max_tokens: m.maxTokens,
-      temperature: action === 'coach' ? 0.4 : action === 'chat' ? 0.2 : 0,
+      temperature: action === 'chat' ? 0.2 : 0,
       ...formatFor(m, schema),
       ...m.extra,
     });
@@ -397,7 +385,7 @@ async function answer({ env, waitUntil, data: ctx }, body, onPartial) {
     const settling = settle(db, reserved, actual).catch(() => {});
     waitUntil?.(settling);
     if (output) {
-      answered = { output, model: m, slot, reserved, actual };
+      answered = { output, model: m };
     } else {
       // Give the question back, so trying the next model doesn't count it twice.
       await unreserveCall(db, scope).catch(() => {});
@@ -417,11 +405,9 @@ async function answer({ env, waitUntil, data: ctx }, body, onPartial) {
     return json({ error: busy ? 'busy' : 'ai_error' }, busy ? 503 : 502);
   }
 
-  const { output, model: used, slot, reserved, actual } = answered;
+  const { output, model: used } = answered;
   if (action === 'chat') return json({ chat: output, model: used.id });
-  return json(action === 'coach'
-    ? { coach: output, model: used.id, remaining: Math.max(0, Math.floor(slot.remaining - (actual - reserved))) }
-    : { categories: output });
+  return json({ categories: output });
 }
 
 export function onRequestGet() {

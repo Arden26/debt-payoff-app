@@ -11,10 +11,6 @@ export const EXPENSE_CATEGORIES = [
   'Utilities', 'Personal', 'Education', 'Subscriptions', 'Debt Payment', 'Other',
 ];
 export const INCOME_CATEGORIES = ['Salary', 'Freelance', 'Investment', 'Gift', 'Refund', 'Other'];
-const STRATEGIES = ['avalanche', 'snowball', 'hybrid'];
-// 'custom' = the person chose the order themselves (debts are listed in that order).
-const CURRENT_STRATEGIES = [...STRATEGIES, 'custom'];
-const EFFORTS = ['easy', 'medium', 'hard'];
 
 // ── Input sanitising ───────────────────────────────────────────────────────────
 
@@ -27,138 +23,8 @@ export function cleanText(v, max = 40) {
     .slice(0, max);
 }
 
-export function cleanNum(v, max = 1e7) {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return 0;
-  return Math.round(Math.min(Math.max(n, 0), max) * 100) / 100;
-}
-
-function cleanMap(obj, maxKeys = 14) {
-  const out = {};
-  if (!obj || typeof obj !== 'object') return out;
-  for (const [k, v] of Object.entries(obj).slice(0, maxKeys)) {
-    const amt = cleanNum(v);
-    if (amt > 0) out[cleanText(k, 24)] = amt;
-  }
-  return out;
-}
-
 function cleanList(list, max, mapFn) {
   return (Array.isArray(list) ? list : []).slice(0, max).map(mapFn).filter(Boolean);
-}
-
-export function sanitizeSnapshot(s = {}) {
-  return {
-    income: cleanNum(s.income),
-    needs: cleanMap(s.needs),
-    wants: cleanMap(s.wants),
-    cashRemaining: Math.round(Number(s.cashRemaining) || 0),
-    topMerchants: cleanList(s.topMerchants, 12, (m) => m && ({
-      name: cleanText(m.name), category: cleanText(m.category, 24), monthly: cleanNum(m.monthly), count: cleanNum(m.count, 999),
-    })),
-    recurring: cleanList(s.recurring, 15, (m) => m && ({
-      name: cleanText(m.name), monthly: cleanNum(m.monthly), tracked: Boolean(m.tracked),
-    })),
-    debts: cleanList(s.debts, 10, (d) => d && ({
-      name: cleanText(d.name), balance: cleanNum(d.balance), apr: cleanNum(d.apr, 100), minPayment: cleanNum(d.minPayment),
-    })),
-    extraDebtPayment: cleanNum(s.extraDebtPayment),
-    strategy: CURRENT_STRATEGIES.includes(s.strategy) ? s.strategy : 'avalanche',
-    goals: cleanList(s.goals, 5, (g) => g && ({
-      name: cleanText(g.name), target: cleanNum(g.target), saved: cleanNum(g.saved),
-    })),
-  };
-}
-
-// ── Coach ──────────────────────────────────────────────────────────────────────
-
-export const COACH_SCHEMA = {
-  type: 'object',
-  properties: {
-    headline: { type: 'string' },
-    cuts: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          title: { type: 'string' },
-          category: { type: 'string' },
-          monthlySaving: { type: 'number' },
-          why: { type: 'string' },
-          effort: { type: 'string', enum: EFFORTS },
-        },
-        required: ['title', 'category', 'monthlySaving', 'why', 'effort'],
-      },
-    },
-    debt: {
-      type: 'object',
-      properties: {
-        strategy: { type: 'string', enum: STRATEGIES },
-        why: { type: 'string' },
-        steps: { type: 'array', items: { type: 'string' } },
-      },
-      required: ['strategy', 'why', 'steps'],
-    },
-    watchouts: { type: 'array', items: { type: 'string' } },
-  },
-  required: ['headline', 'cuts', 'debt', 'watchouts'],
-};
-
-export function coachMessages(snap) {
-  const system = [
-    'You are a frugal, practical personal-finance coach inside a budgeting app.',
-    'You get a JSON summary of one person\'s last 3 months (monthly averages in their currency).',
-    'Give specific, realistic suggestions based ONLY on the numbers provided. Never invent income, accounts or merchants.',
-    'Rules:',
-    '- cuts: 2 to 5 concrete actions, biggest realistic saving first. Prefer wants over needs; for needs suggest cheaper alternatives (e.g. meal prep, refinancing, switching plans).',
-    '- "recurring" lists repeating bills and subscriptions; tracked=false means the person may have forgotten it. Name specific merchants or subscriptions when relevant, e.g. cancel or pause one.',
-    '- monthlySaving must be a realistic monthly amount and never more than what is currently spent on that category or merchant.',
-    '- category must be one of the categories in the data.',
-    '- debt.strategy: avalanche (highest APR first) saves the most interest; snowball (smallest balance first) gives quick wins; hybrid balances both. Pick what fits these debts and explain in one sentence.',
-    '- debt.steps: 2 to 4 short ordered steps naming the debts.',
-    '- watchouts: 0 to 3 short risks (e.g. spending above income, no emergency savings, very high APR).',
-    '- Plain language, no jargon, each text under 160 characters. You are not a licensed advisor; do not recommend specific investments.',
-  ].join('\n');
-  return [
-    { role: 'system', content: system },
-    { role: 'user', content: JSON.stringify(snap) },
-  ];
-}
-
-/** Keep only well-formed, plausible advice. Savings are capped at what is actually spent. */
-export function validateCoach(raw, snap) {
-  const r = typeof raw === 'string' ? safeParse(raw) : raw;
-  if (!r || typeof r !== 'object') return null;
-
-  const spend = { ...snap.needs, ...snap.wants };
-  for (const m of snap.topMerchants) spend[m.category] = Math.max(spend[m.category] || 0, m.monthly);
-  const totalSpend = Object.values(spend).reduce((a, b) => a + b, 0);
-
-  const cuts = (Array.isArray(r.cuts) ? r.cuts : []).slice(0, 5).map((c) => {
-    const category = cleanText(c?.category, 24);
-    const cap = spend[category] ?? totalSpend;
-    const monthlySaving = Math.min(cleanNum(c?.monthlySaving), cap);
-    if (!c?.title || monthlySaving <= 0) return null;
-    return {
-      title: cleanText(c.title, 90),
-      category,
-      monthlySaving: Math.round(monthlySaving),
-      why: cleanText(c.why, 200),
-      effort: EFFORTS.includes(c.effort) ? c.effort : 'medium',
-    };
-  }).filter(Boolean);
-
-  const d = r.debt || {};
-  return {
-    headline: cleanText(r.headline, 160),
-    cuts,
-    debt: snap.debts.length ? {
-      strategy: STRATEGIES.includes(d.strategy) ? d.strategy : snap.strategy,
-      why: cleanText(d.why, 220),
-      steps: (Array.isArray(d.steps) ? d.steps : []).slice(0, 4).map((s) => cleanText(s, 180)).filter(Boolean),
-    } : null,
-    watchouts: (Array.isArray(r.watchouts) ? r.watchouts : []).slice(0, 3).map((s) => cleanText(s, 180)).filter(Boolean),
-  };
 }
 
 // ── Categorize ─────────────────────────────────────────────────────────────────
@@ -486,6 +352,7 @@ export function chatMessages(facts, turns, now = {}, { brief = false } = {}) {
     '- Quote the app\'s own calculations as they are (safeToSpend, payday, income plan, debt-free date, budgets); don\'t recompute those a different way. Sums, differences, averages and per-day amounts of their entries are fine.',
     `- Lead with the answer, then the 1 to 3 numbers behind it, then one short helpful next step if there is an obvious one. Plain, warm, no jargon. ${brief ? 'Usually 2 to 3 short sentences, under 400 characters' : 'Usually 2 to 5 sentences, under 900 characters'}. Short "- " bullet lines are fine for a breakdown; no tables, headings or bold.`,
     '- "moves" is the app\'s own ranked list of what matters most right now, worked out from their numbers (shortfalls, bills behind, starter fund, costly debt, rate cuts). When they ask for advice, what to focus on or what to do next, start from these, in that order, and don\'t contradict them.',
+    '- Cutting costs: "cuts" is the app\'s own list. canCancel are subscriptions they could cancel, with the real monthly price; askForLowerPrice are bills worth a call. Suggest only from those and from topSpendingMonthly. A debt, loan, card balance or pay-in-parts plan (Klarna, Affirm) is money they owe: it can\'t be cancelled, so never suggest cancelling or pausing one or count its payment as a saving. Never make up a cheaper price or a saving: only the company knows it.',
     '- "behind" lists bills that are past due: missed payments, how much is owed and since when (the same as Recurring shows). A debt with catchUpFor holds a bill\'s missed payments. Anything behind comes before what is merely due soon: when they ask what to pay, deal with it first and suggest calling that company about a payment plan.',
     '- When they tell you something the app doesn\'t show (a debt is behind or in collections, a bill was already paid, an amount changed), believe them and redo your advice with it. A debt that is behind or past due comes before anything that is merely due soon: say so plainly, and suggest calling that lender about a payment plan.',
     '- When they describe a plan of their own ("pay X, then use it for Y"), weigh THAT plan, as steps in order, before suggesting anything else: does every step finish before what it pays is due (nextDue, dueInDays), and does the money cover each step? Two things due the same day is fine when there are days left to do both. Start with a clear verdict: it works, it works if..., or it doesn\'t, with the dates and amounts that decide it, then what could spoil it.',
@@ -500,7 +367,7 @@ export function chatMessages(facts, turns, now = {}, { brief = false } = {}) {
     '- Activity: every income and spending entry; add with the + button, swipe a row to edit or delete, Undo after deleting. Bank sync or CSV import also land here.',
     '- Plan → Budget: monthly limits per category and how much is spent; suggested limits.',
     '- Debt: each debt (balance, APR, minimum, due day), payoff order (avalanche = highest rate first, snowball = smallest balance first, or their own order), debt-free date, extra payment per month, what-ifs for a windfall, lower-rate ideas, card utilization.',
-    '- Bills → Recurring: bills, subscriptions and recurring income (next date, how often); a debt\'s payment can be linked to the debt. Plan → Your plan: income split into bills, everyday, shopping, savings and debt, what they can afford, starter emergency fund, AI coach. Plan → Split: divide a paycheck. Weekly check-in: 5 minutes to review and confirm. Settings: style, main income (cash, bank or both: which income counts), reminders, bank, backup.',
+    '- Bills → Recurring: bills, subscriptions and recurring income (next date, how often); a debt\'s payment can be linked to the debt. Plan → Your plan: income split into bills, everyday, shopping, savings and debt, what they can afford, starter emergency fund, the money coach (what to do now and what could be cut, worked out by the app). Plan → Split: divide a paycheck. Weekly check-in: 5 minutes to review and confirm. Settings: style, main income (cash, bank or both: which income counts), reminders, bank, backup.',
     '- Bills → Planned expenses: one-off things coming up (a windshield, the dentist), each with a cost or range, an urgency (Urgent, Soon, Can wait, Nice to have), an optional date, and either saving toward it each paycheck or paying all at once when money is spare. Its set-asides are held back from Safe to spend; anything dated before payday is held in full. "planned" has them most urgent first: setAside, stillNeeded, perPaycheck, canDoNow, plus spareNow (money free after bills, set-asides and the essentials floor until payday) and suggestedNow (the ones spare money covers now, in order). When they ask what to do with spare money or what they can afford, use these: urgent ones and anything late come before extra debt payments; nice-to-haves come after the starter fund and bills.',
     '- Debt → Savings & cash page: all the money they have in one total (bank, cash they hold, pockets and savings), and pockets: money kept for something, such as cash for rent. "money" has it: use money.total for "how much do I have". Pockets and savings are not in Safe to spend; a pocket linked to a bill (forBill) already covers that much of it. Cash and pockets are added on that page, not by you.',
     '- The ✦ assistant (you): answers from their numbers and fills things in for them to confirm. Chats stay on their phone only and are wiped after they close it.',
@@ -590,6 +457,36 @@ export function validateChat(raw) {
   }).filter(Boolean);
   if (!reply && !proposals.length) return null;
   return { reply: reply || 'Here’s what I can add for you:', proposals };
+}
+
+/**
+ * Takes out sentences with advice that can't be true: cancelling something they owe ("Cancel Klarna
+ * to save $222", the old coach, Dec 2026), and a price for a cheaper plan that nobody gave. The prompt
+ * forbids both, but a small model doesn't always listen. Null when nothing else is left, so another
+ * model answers. `facts`: what the model was given; `turns`: the talk so far.
+ */
+export function withoutBadAdvice(chat, facts, turns = []) {
+  if (!chat) return chat;
+  const owed = (Array.isArray(facts?.debt?.debts) ? facts.debt.debts : [])
+    .map((d) => String(d?.name ?? '').replace(/\s*\(.*$/, '').trim()).filter((n) => n.length > 2)
+    .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const names = ['klarna', 'affirm', 'afterpay', ...owed].join('|');
+  const cancels = new RegExp(`\\b(?:cancel(?:l?ing)?|unsubscribe from|get rid of|pausing|pause)\\s+(?:(?:your|the|this|that|both|all)\\s+)?(?:[\\w’'&]+,?\\s+(?:and|or)\\s+)?(?:${names})\\b(?!\\s+(?:auto|app\\b))`, 'i');
+  const not = /\b(?:cannot|not|never|instead of)\b|n['’]t\b/i;
+  const known = new Set((JSON.stringify(facts ?? {}).match(/\d+(?:\.\d+)?/g) || []).map(Number));
+  const theirs = turns.filter((t) => t.role === 'user').some((t) => /\d/.test(t.content)); // a price they gave: sums with it are fine
+  const madeUp = (x) => !theirs && /\b(?:cheaper|switch(?:ing)?|negotiat\w*|lower (?:price|plan|bill))\b/i.test(x)
+    && (x.match(/\$\s?[\d,]+(?:\.\d+)?/g) || []).some((m) => !known.has(Number(m.replace(/[$,\s]/g, ''))));
+  const bad = (x) => {
+    const hit = cancels.exec(x);
+    return (hit && !not.test(x.slice(0, hit.index))) || madeUp(x);
+  };
+  const reply = chat.reply.split('\n')
+    .map((line) => ({ line, kept: line.split(/(?<=[.!?])\s+/).filter((x) => !bad(x)).join(' ') }))
+    .filter(({ line, kept }) => kept || !line.trim())
+    .map(({ kept }) => kept).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (!reply && !chat.proposals?.length) return null;
+  return { ...chat, reply: reply || 'Here’s what I can add for you:' };
 }
 
 // "Done! I added Netflix" with no proposal behind it: nothing was saved, so it isn't true.

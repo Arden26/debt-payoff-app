@@ -91,8 +91,8 @@ describe('assistant: Llama first, Haiku as backup', () => {
     expect(runHaikuChat).not.toHaveBeenCalled();
   });
 
-  it('never falls back for the coach', async () => {
-    const request = new Request('https://x/api/ai', { method: 'POST', body: JSON.stringify({ action: 'coach', snapshot: { income: 3000, debts: [] } }) });
+  it('never falls back to Haiku for sorting an import', async () => {
+    const request = new Request('https://x/api/ai', { method: 'POST', body: JSON.stringify({ action: 'categorize', items: [{ name: 'Cafe', type: 'expense' }] }) });
     const res = await onRequestPost({ request, env: { USAGE_DB: fakeD1(), AI: busyAI, ANTHROPIC_API_KEY: 'k' }, data: { account: { sessionId: 'session-123', email: 'owner@example.com', role: 'admin' } } });
     expect(res.status).toBe(503);
     expect(runHaikuChat).not.toHaveBeenCalled();
@@ -274,10 +274,9 @@ describe('backup models when the free model is busy (Dec 19 2026)', () => {
     expect(ids.every((id) => id.includes('scout'))).toBe(true);
   });
 
-  it('the coach and categorizing get backup models too', () => {
-    expect(modelChain('coach').length).toBeGreaterThan(1);
+  it('categorizing gets backup models too', () => {
     expect(modelChain('categorize').length).toBeGreaterThan(1);
-    for (const task of ['chat', 'vision', 'coach', 'categorize']) {
+    for (const task of ['chat', 'vision', 'categorize']) {
       for (const m of modelChain(task)) expect(m.id && m.inPerToken > 0 && m.outPerToken > 0 && m.maxTokens > 0).toBeTruthy();
     }
   });

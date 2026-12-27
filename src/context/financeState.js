@@ -30,7 +30,6 @@ export const INITIAL_STATE = {
   bankLinks: [],          // { itemId, institution, accounts, cursor, lastSync, status, health?, provider? } — Plaid / SimpleFIN connections (no tokens)
   bankInbox: [],          // bank deposits waiting to be confirmed as income (settings.reviewBankIncome)
   budgetCategories: DEFAULT_BUDGET_CATEGORIES,
-  aiCoach: null,          // { key, at, data } — last AI coach result, synced so every device shares it
   debtHistory: [],        // { month, at, total, byDebt } — each month's latest balances (utils/debtProgress.js)
   debtPlan: null,         // what the payoff plan expected when it started (utils/debtProgress.js)
   friendDebts: [],        // money between you and friends: { id, person, direction ('i_owe'|'owed_to_me'), amount, balance, date, note, status, payments[] } (utils/friendDebts.js)
@@ -586,9 +585,6 @@ export function reducer(state, action) {
         settings: { ...state.settings, keptDuplicates: [action.key, ...(state.settings.keptDuplicates || [])].slice(0, 500) },
       };
 
-    // AI coach result (cached so it isn't re-requested on every visit)
-    case 'SET_AI_COACH':
-      return { ...state, aiCoach: action.payload };
 
     // Settings
     case 'UPDATE_SETTINGS':

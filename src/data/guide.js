@@ -43,6 +43,7 @@ export const GUIDE = [
       'Your plan shows what you can afford and where spare money should go.',
       'The Flexible plan starts from your real bills and updates each time you log income.',
       'A good week, or spending under your limit, gives you a little extra to spend.',
+      'The money coach lists what to do first and the subscriptions you could cancel.',
       'The Split calculator divides a paycheck the way your plan says.',
     ],
   },
