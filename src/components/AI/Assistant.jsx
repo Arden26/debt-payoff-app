@@ -140,10 +140,15 @@ function AssistantSheet({ page, onClose }) {
   useEffect(() => {
     const el = inputRef.current;
     if (!el) return;
+    // Measuring shrinks the box for an instant, which lets the chat above slip off its newest
+    // message on every key: put it back where it was.
+    const list = listRef.current;
+    const at = list?.scrollTop;
     el.style.height = 'auto';
     const max = parseFloat(getComputedStyle(el).maxHeight) || 140;
     el.style.height = `${Math.min(el.scrollHeight, max)}px`;
     el.style.overflowY = el.scrollHeight > max + 1 ? 'auto' : 'hidden';
+    if (list && list.scrollTop !== at) list.scrollTop = at;
   }, [text]);
   useEffect(() => {
     const on = (e) => e.key === 'Escape' && close();
@@ -154,6 +159,9 @@ function AssistantSheet({ page, onClose }) {
   function close() {
     if (closing) return;
     setClosing(true);
+    // Put the keyboard away with the chat. Taking a field off the page while you're typing in it
+    // can leave iOS thinking the keyboard is still there.
+    inputRef.current?.blur();
     setTimeout(onClose, 200);
   }
 

@@ -168,11 +168,6 @@ function mergeSettings(base, local, remote) {
       out[k] = unionList(l[k], r[k]);
       continue;
     }
-    // Each day's saved spending limit is its own record: keep both devices' days.
-    if (k === 'dayLimits') {
-      out[k] = { ...r[k], ...l[k] };
-      continue;
-    }
     const lChanged = !same(l[k], b[k]);
     const v = base ? (lChanged ? l[k] : r[k]) : (k in l ? l[k] : r[k]);
     if (v !== undefined) out[k] = v;

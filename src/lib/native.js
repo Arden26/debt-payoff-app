@@ -142,6 +142,7 @@ const viewportFacts = () => {
     vh: Math.round(vv?.height ?? 0), vt: Math.round(vv?.offsetTop ?? 0), pt: Math.round(vv?.pageTop ?? 0),
     sy: Math.round(window.scrollY), hh: document.documentElement.offsetHeight, sw: window.screen?.width, sh: window.screen?.height,
     lock: pageLocks, app: isStandalone(), kb: kbHeight,
+    up: document.documentElement.classList.contains('kb-open'),
   };
 };
 
@@ -212,6 +213,34 @@ function watchKeyboard() {
     let shrankAt = 0;    // when the viewport last got noticeably shorter
     let lastH = vv.height;
 
+    // iOS can slide the whole app up behind a sheet while the keyboard is up, by as much as the
+    // keyboard's height, each time you type or drag. With the page pinned there is nothing up
+    // there to see, so send it straight home and leave the sheet alone meanwhile: chasing the
+    // slide and then coming back is what made the chat bob up and down. Only a slide iOS won't
+    // undo is followed, once, after it has had time to.
+    let settling = 0;
+    const pinned = () => pageLocks > 0 && document.body.style.position === 'fixed';
+    const setTop = () => {
+      const top = Math.max(0, Math.round(vv.offsetTop));
+      setVar('--vvt', isTouch() && top > 1 ? top : null);
+    };
+    const followSlide = () => {
+      if (!pinned() || window.scrollY === 0) {
+        clearTimeout(settling);
+        settling = 0;
+        setTop();
+        return;
+      }
+      window.scrollTo(0, 0);
+      if (!settling) {
+        settling = setTimeout(() => {
+          settling = 0;
+          setTop();
+          if (keyboardUp && vv.offsetTop > 1) reportStuck('nothing', viewportFacts()); // still slid while typing
+        }, 200);
+      }
+    };
+
     // With no keyboard a sheet is laid out by CSS alone, against the page itself. The two
     // variables are only set when iOS has the page out of place: shorter than the app really is
     // (the sheet then gets the real height) or slid up the screen (the sheet follows it down).
@@ -220,9 +249,8 @@ function watchKeyboard() {
       root.classList.remove('kb-open');
       setVar('--kb', 0);
       const full = fullHeight();
-      const top = Math.max(0, Math.round(vv.offsetTop));
       setVar('--vvh', isTouch() && full - window.innerHeight > 4 ? full : null);
-      setVar('--vvt', isTouch() && top > 1 ? top : null);
+      followSlide();
     };
 
     const update = (e) => {
@@ -236,10 +264,11 @@ function watchKeyboard() {
         if (h > lastH + 100) keyboardUp = false;
       }
       lastH = h;
-      const top = Math.max(0, Math.round(vv.offsetTop));
       // Measured against the app's real height, so it holds whether or not iOS also shrinks the
-      // page for the keyboard, and whatever it left behind last time.
-      const kb = Math.max(0, Math.round(fullHeight() - h - top));
+      // page for the keyboard, and whatever it left behind last time. How far the app is slid up
+      // (offsetTop) says nothing about the keyboard: taking it off made a slid app look like the
+      // keyboard had gone, and remembered keyboards far shorter than the real one.
+      const kb = Math.max(0, Math.round(fullHeight() - h));
       const active = document.activeElement;
       const typing = isTextField(active);
       if (typing && !keyboardUp && shrankAt > focusAt && kb > 120 && plausibleKb(kb)) keyboardUp = true;
@@ -249,17 +278,14 @@ function watchKeyboard() {
         close();
       } else {
         setVar('--kb', kb);
-        setVar('--vvt', top);
         setVar('--vvh', Math.round(h));
+        followSlide();
         root.classList.add('kb-open');
         if (opensKeyboard(active) && Math.abs(kb - kbHeight) > 2) {
           kbHeight = kb;
           try { localStorage.setItem(KB_KEY, String(kb)); } catch { /* fine */ }
         }
       }
-      // With the page locked behind a sheet there's nothing to scroll to: if iOS slid the page
-      // up anyway to show the field, put it back. The sheet already sits on top of the keyboard.
-      if (pageLocks > 0 && document.body.style.position === 'fixed' && window.scrollY !== 0) window.scrollTo(0, 0);
     };
     vv.addEventListener('resize', update);
     vv.addEventListener('scroll', update);
@@ -316,17 +342,34 @@ function watchKeyboard() {
       if (root.classList.contains('kb-open')) return;
       const full = fullHeight();
       const kb = plausibleKb(kbHeight) ? kbHeight : Math.round(full * 0.4);
-      const top = Math.max(0, Math.round(vv.offsetTop));
       if (full - kb < 200) return;
       guessUntil = Date.now() + 900;
       setVar('--kb', kb);
-      setVar('--vvt', top);
       setVar('--vvh', full - kb);
+      followSlide();
       root.classList.add('kb-open');
       setTimeout(update, 950);
     });
     update();
   }
+
+  // A message box that rides on the keyboard ([data-kb-dock]) never needs the page to move for it.
+  // Focused by a tap, iOS slides the app up to show it; focused by us with preventScroll, it
+  // doesn't. The tap itself is used up, or it would land on whatever has moved under the finger.
+  let tapAt = null;
+  document.addEventListener('touchstart', (e) => {
+    tapAt = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null;
+  }, { passive: true, capture: true });
+  document.addEventListener('touchend', (e) => {
+    const el = e.target;
+    const at = tapAt;
+    tapAt = null;
+    if (!at || !e.cancelable || !isIOS() || !opensKeyboard(el) || el === document.activeElement || !el.closest('[data-kb-dock]')) return;
+    const { clientX, clientY } = e.changedTouches[0];
+    if (Math.hypot(clientX - at.x, clientY - at.y) > 10 || Date.now() - at.t > 500) return; // a drag or a long press
+    e.preventDefault();
+    el.focus({ preventScroll: true });
+  }, { passive: false });
 
   // iOS scrolls the whole page to show a field it thinks the keyboard will cover. In a sheet that
   // is the "page lifts" jump: the sheet already moves itself above the keyboard, so hide the field
@@ -362,6 +405,36 @@ function watchKeyboard() {
  * doesn't stop iOS); on a computer hiding the scrollbar is enough. Counted, so sheets can stack.
  */
 let lockedY = 0;
+
+/**
+ * Pinning the page doesn't stop a finger: with the keyboard up iOS lets you drag the whole app up
+ * and down from any part of a sheet that doesn't scroll by itself (a chat's header, its message
+ * box, a short chat). While the page is locked, an up-or-down drag only ever scrolls a list.
+ */
+function holdPageStill() {
+  let start = null;
+  let hold = null; // decided on a drag's first move
+  const scrolls = (el) => {
+    for (let n = el; n instanceof Element && n !== document.body; n = n.parentElement) {
+      if (n.scrollHeight > n.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(n).overflowY)) return true;
+    }
+    return false;
+  };
+  document.addEventListener('touchstart', (e) => {
+    hold = null;
+    start = pageLocks > 0 && e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (!start || pageLocks === 0) return;
+    if (hold === null) {
+      const dx = Math.abs(e.touches[0].clientX - start.x);
+      const dy = Math.abs(e.touches[0].clientY - start.y);
+      hold = dy >= dx && !scrolls(e.target); // sideways rows and sliders keep working
+    }
+    if (hold && e.cancelable) e.preventDefault();
+  }, { passive: false });
+}
+
 function lockPage() {
   // A sheet is opening: if an earlier keyboard left the screen out of place, put it right now.
   sheetOpened();
@@ -418,6 +491,7 @@ export function installNative() {
   if (isIOS()) root.classList.add('ios');
   stopZoom();
   watchKeyboard();
+  if (isIOS()) holdPageStill();
   document.addEventListener('click', (e) => {
     const el = e.target instanceof Element ? e.target.closest(HAPTIC_TARGETS) : null;
     if (el && !el.disabled && el.getAttribute('aria-disabled') !== 'true') haptic();
