@@ -10,6 +10,7 @@ export const GUIDE = [
     tips: [
       'Safe to spend is what’s left after bills, debt payments and money you’ve set aside.',
       'The bar shows today’s spending against it. The chart shows past days; tap one for its numbers.',
+      'Bills, subscriptions, debt payments, bank fees and moves to savings don’t count as spending there.',
       'Debt payments lists what to pay from each paycheck, due-soon ones first.',
       'For yearly and quarterly bills, tap Add what I set aside to track what you’ve saved.',
       'If a due date passes with nothing logged, you’ll be asked “Did you pay this?”.',
