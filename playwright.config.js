@@ -7,6 +7,8 @@ import { defineConfig, devices } from '@playwright/test';
 // Set by the Mac mini release job, which shares its machine with other work: fewer tests at once,
 // two retries so a busy moment doesn't block a release, and always its own preview server.
 const MINI = Boolean(process.env.MINI_RELEASE);
+// E2E_PORT: another port, so a run on the Mac mini never meets the release job's own server.
+const PORT = Number(process.env.E2E_PORT) || 4173;
 
 export default defineConfig({
   testDir: 'e2e',
@@ -20,7 +22,7 @@ export default defineConfig({
   timeout: 60_000,
   expect: { timeout: 8_000 },
   use: {
-    baseURL: 'http://localhost:4173',
+    baseURL: `http://localhost:${PORT}`,
     timezoneId: 'America/Los_Angeles',
     locale: 'en-US',
     serviceWorkers: 'block',
@@ -34,8 +36,8 @@ export default defineConfig({
     { name: 'desktop', use: { viewport: { width: 1440, height: 900 } } },
   ],
   webServer: {
-    command: 'npx vite preview --port 4173 --strictPort',
-    url: 'http://localhost:4173',
+    command: `npx vite preview --port ${PORT} --strictPort`,
+    url: `http://localhost:${PORT}`,
     reuseExistingServer: !MINI && !process.env.CI,
     timeout: 60_000,
   },

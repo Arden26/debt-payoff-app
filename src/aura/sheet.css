@@ -166,7 +166,7 @@
   .ad-left { flex: 1.25; }
   .ad-right { flex: 1; justify-content: flex-end; }
   .ad-amount { justify-content: flex-start; font-size: 68px; padding-top: 6px; }
-  .ad-chips { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; }
+  .ad-chips { flex-wrap: wrap; overflow: visible; margin: -3px; padding: 3px; }
   .ad-done { clip-path: circle(0% at 78% 90%); }
   .ad-sheet.is-saved .ad-done { clip-path: circle(150% at 78% 90%); }
 }

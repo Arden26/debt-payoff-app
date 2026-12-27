@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { Modal } from '../Shared/Modal.jsx';
 import { cn } from '../../lib/utils.js';
 import { embedded } from '../../lib/embedded.js';
+import { inApp } from '../../lib/iosApp.js';
 
 /** 'ios' or 'android' when this is a phone or tablet browser tab; null once installed or on a computer. */
 export function installPlatform(nav = window.navigator) {
-  if (nav.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches) return null;
+  if (inApp() || nav.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches) return null;
   if (/android/i.test(nav.userAgent)) return 'android';
   // iPadOS calls itself a Mac, but has a touch screen.
   if (/iP(hone|ad|od)/.test(nav.userAgent) || (/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1)) return 'ios';

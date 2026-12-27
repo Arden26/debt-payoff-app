@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { THEMES, DEFAULT_THEME, layoutOf } from '../themes/themes.js';
 import { track } from '../lib/usage.js';
+import { appStatusBar } from '../lib/iosApp.js';
 
 /**
  * Appearance = a style (Aura or Pulse) + a mode (light, dark, or system).
@@ -53,6 +54,7 @@ export function applyTheme({ mode = storedMode(), style = storedStyle() } = {}) 
   root.dataset.theme = style;
   root.dataset.layout = layoutOf(style);
   root.classList.toggle('dark', dark);
+  appStatusBar(dark);
   // Match the status bar / title bar to the page background.
   const bg = getComputedStyle(root).getPropertyValue('--background').trim();
   if (bg) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', `rgb(${bg.split(' ').join(',')})`);

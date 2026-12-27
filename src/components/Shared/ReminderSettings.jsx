@@ -3,8 +3,12 @@ import { useFinance } from '../../context/FinanceContext.jsx';
 import { disablePush, enablePush, pushActiveHere, pushSupported, sendTestPush } from '../../lib/push.js';
 import { DEFAULT_REMINDER_HOUR, HOUR_CHOICES, hourLabel } from '../../utils/pushReminders.js';
 import { notify } from '../../lib/notify.js';
+import { inApp } from '../../lib/iosApp.js';
+import { appPermission, appRemindersOn, startAppReminders, stopAppReminders, testAppReminder } from '../../lib/appReminders.js';
 
-const SUPPORTED = typeof window !== 'undefined' && 'Notification' in window;
+// Our own iPhone app keeps its reminders on the phone (lib/appReminders.js), not Web Push.
+const APP = inApp();
+const SUPPORTED = APP || (typeof window !== 'undefined' && 'Notification' in window);
 
 // iOS Safari never exposes window.Notification in an ordinary browser tab —
 // it only becomes available once the site is added to the Home Screen
@@ -24,16 +28,17 @@ export function ReminderSettings({ inline = false }) {
   const { state, dispatch } = useFinance();
   const { notificationsEnabled, reminderDaysBefore } = state.settings;
   const reminderHour = Number.isInteger(state.settings.reminderHour) ? state.settings.reminderHour : DEFAULT_REMINDER_HOUR;
-  const [permission, setPermission] = useState(SUPPORTED ? Notification.permission : 'unsupported');
+  const [permission, setPermission] = useState(APP ? 'prompt' : SUPPORTED ? Notification.permission : 'unsupported');
   const [requesting, setRequesting] = useState(false);
   // 'on': reminders reach this device even when the app is closed. 'off': only while it's open.
-  const [push, setPush] = useState(() => (pushActiveHere() ? 'on' : 'off'));
+  const [push, setPush] = useState(() => (APP || pushActiveHere() ? 'on' : 'off'));
+  const [appOn, setAppOn] = useState(appRemindersOn);
   const [pushNote, setPushNote] = useState('');
   const [testing, setTesting] = useState(false);
 
   useEffect(() => {
     if (!SUPPORTED) return;
-    const sync = () => setPermission(Notification.permission);
+    const sync = () => (APP ? appPermission().then(setPermission) : setPermission(Notification.permission));
     sync();
     window.addEventListener('focus', sync);
     document.addEventListener('visibilitychange', sync);
@@ -43,7 +48,7 @@ export function ReminderSettings({ inline = false }) {
     };
   }, []);
 
-  const enabled = !!notificationsEnabled && permission === 'granted';
+  const enabled = (APP ? appOn : !!notificationsEnabled) && permission === 'granted';
 
   const setSetting = (payload) => dispatch({ type: 'UPDATE_SETTINGS', payload });
 
@@ -59,6 +64,16 @@ export function ReminderSettings({ inline = false }) {
 
   const handleToggle = async () => {
     if (!SUPPORTED) return;
+
+    if (APP) {
+      if (enabled) { setAppOn(false); stopAppReminders(); return; }
+      setRequesting(true);
+      const result = await startAppReminders(state);
+      setPermission(result);
+      setAppOn(result === 'granted');
+      setRequesting(false);
+      return;
+    }
 
     if (enabled) {
       setSetting({ notificationsEnabled: false });
@@ -83,7 +98,7 @@ export function ReminderSettings({ inline = false }) {
 
   const sendTest = async () => {
     setTesting(true);
-    const result = await sendTestPush();
+    const result = await (APP ? testAppReminder() : sendTestPush());
     setTesting(false);
     notify(result === 'ok'
       ? { id: 'reminder-test', title: 'Test reminder sent', text: 'It should pop up on this device in a few seconds.' }
@@ -141,7 +156,9 @@ export function ReminderSettings({ inline = false }) {
 
       {SUPPORTED && permission === 'denied' && (
         <p className="text-xs text-amber-600 bg-amber-50 rounded-lg px-2.5 py-1.5 mt-2">
-          Notifications are blocked for this site. Enable them in your browser's site settings to turn this on.
+          {APP
+            ? 'Notifications are off for FinanceOS. Turn them on in iPhone Settings → Apps → FinanceOS → Notifications.'
+            : 'Notifications are blocked for this site. Enable them in your browser\'s site settings to turn this on.'}
         </p>
       )}
 

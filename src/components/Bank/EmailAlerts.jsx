@@ -4,6 +4,7 @@ import { useFinance } from '../../context/FinanceContext.jsx';
 import { mailApi } from '../../hooks/useEmailAlerts.js';
 import { providerFor, isEmail } from '../../../server/mail/providers.js';
 import { notify } from '../../lib/notify.js';
+import { inApp } from '../../lib/iosApp.js';
 import { FoldRow } from '../Settings/FoldRow.jsx';
 
 const WHY = {
@@ -46,7 +47,9 @@ export function EmailAlerts() {
   if (!info) return null;
   const address = email.trim().toLowerCase();
   const provider = isEmail(address) ? providerFor(address) : null;
-  const useGoogle = provider?.id === 'gmail' && info.google;
+  // Google doesn't allow its sign-in inside an app's own pages; there Gmail uses an app password.
+  const googleHere = info.google && !inApp();
+  const useGoogle = provider?.id === 'gmail' && googleHere;
 
   const google = async () => {
     setBusy(true);
@@ -110,7 +113,7 @@ export function EmailAlerts() {
         <form onSubmit={connect} className="space-y-2">
           <input type="email" autoComplete="email" autoCapitalize="none" className="input w-full" placeholder="Your email address" aria-label="Your email address"
             value={email} onChange={(e) => { setEmail(e.target.value); setProblem(''); }} />
-          {info.google && !address && (
+          {googleHere && !address && (
             <button type="button" onClick={google} disabled={busy} className="btn-secondary w-full sm:w-auto">Continue with Google</button>
           )}
           {useGoogle && (

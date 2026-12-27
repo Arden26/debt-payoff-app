@@ -1,7 +1,7 @@
 /*
  * Feel like an iPhone app, in every style. The JavaScript half is lib/native.js, which sets
  * html.touch (a finger is the pointer), html.standalone (opened from the home screen),
- * html.kb-open (the on-screen keyboard is up), html.ios and --kb (the keyboard's height).
+ * html.in-app (our own iPhone app, ios/), html.kb-open (the on-screen keyboard is up), html.ios and --kb (the keyboard's height).
  * This file is imported after Tailwind so it wins over utility classes where it has to.
  */
 
@@ -157,6 +157,10 @@ html.kb-open :is(.ad-scrim, .mr-scrim, .au-more-scrim, .sheet-scrim) { padding-b
  */
 html.ios.kb-open :is(.sheet-panel > .overflow-y-auto, .ad-body) { padding-bottom: 64px; scroll-padding-bottom: 72px; }
 html.ios.kb-open [role='dialog'] :is(input, select, textarea) { scroll-margin-bottom: 72px; }
+/* Our own iPhone app hides that bar, so it needs no room, and shows no scroll bars. */
+html.in-app.kb-open :is(.sheet-panel > .overflow-y-auto, .ad-body) { padding-bottom: 16px; scroll-padding-bottom: 16px; }
+html.in-app.kb-open [role='dialog'] :is(input, select, textarea) { scroll-margin-bottom: 16px; }
+html.in-app *::-webkit-scrollbar { display: none; }
 /* Nothing behind a sheet scrolls or bounces while it's open. (On iOS the page is pinned in place
    instead; clipping the page there would also cut off a sheet whenever iOS reports the page as
    shorter than the screen.) */

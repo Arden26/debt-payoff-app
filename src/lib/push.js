@@ -6,6 +6,8 @@
  * permission prompt must come from a tap.
  */
 
+import { stopAppReminders } from './appReminders.js';
+
 const KEY = 'financeos_push_endpoint'; // this device's push address, once the server has it
 const REFRESH_KEY = 'financeos_push_refreshed';
 const REFRESH_MS = 24 * 3600 * 1000;
@@ -81,6 +83,7 @@ const sameBytes = (a, b) => a.length === b.length && a.every((v, i) => v === b[i
 
 /** Stops server reminders on this device. `server: false` when signed out already. */
 export async function disablePush({ server = true } = {}) {
+  stopAppReminders();
   let endpoint = null;
   try { endpoint = localStorage.getItem(KEY); localStorage.removeItem(KEY); localStorage.removeItem(REFRESH_KEY); } catch { /* private mode */ }
   const reg = await registration().catch(() => null);

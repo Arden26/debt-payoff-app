@@ -292,6 +292,8 @@ test('add sheet: category chips only slide sideways, never up and down', async (
     const chips = sheet.getByRole('listbox', { name: 'Category' });
     // Pick the last chip so the selected (slightly bigger) chip is in the row.
     await chips.getByRole('option').last().click();
+    // The picked chip grows with a small spring: measure it once that has finished.
+    await chips.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((x) => x.finished.catch(() => {}))));
     const m = await chips.evaluate((el) => {
       el.scrollTop = 40;
       const cs = getComputedStyle(el);
