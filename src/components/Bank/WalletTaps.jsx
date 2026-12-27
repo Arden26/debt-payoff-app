@@ -3,6 +3,7 @@ import { Copy, Loader2, SmartphoneNfc } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { walletApi } from '../../hooks/useWalletTaps.js';
 import { notify } from '../../lib/notify.js';
+import { inApp } from '../../lib/iosApp.js';
 import { FoldRow } from '../Settings/FoldRow.jsx';
 
 const SHORTCUT_URL = '/shortcuts/FinanceOS-Tap.shortcut';
@@ -128,7 +129,7 @@ export function WalletTaps() {
                 {hasFile ? (
                   <>
                     <p>Add the shortcut. When it asks for your key, paste it.</p>
-                    <a href={SHORTCUT_URL} className="btn-secondary inline-flex !py-1.5 !px-3 text-xs" download="FinanceOS Tap.shortcut">Add FinanceOS Tap</a>
+                    <a href={SHORTCUT_URL} className="btn-secondary inline-flex !py-1.5 !px-3 text-xs" {...(inApp() ? { target: '_blank' } : { download: 'FinanceOS Tap.shortcut' })}>Add FinanceOS Tap</a>
                   </>
                 ) : (
                   <p>

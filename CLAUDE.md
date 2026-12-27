@@ -55,3 +55,5 @@ Purely internal changes (tests, refactors, docs) need no bump.
   A problem caused by one specific control may stay inline next to that control.
 - The service worker (`src/sw.js`) must never cache `/version.json`.
 - Never hard-code the app version: use `APP_VERSION` from `src/lib/version.js`.
+- The iPhone app (`ios/`, docs/IOS_APP.md) opens the live site. App-only behaviour goes behind `inApp()`
+  (`src/lib/iosApp.js`); a change to `ios/` or Capacitor needs `scripts/ios-install.sh` on the Mac mini.

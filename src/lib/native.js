@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { APP_VERSION } from './version.js';
+import { appHaptic, inApp } from './iosApp.js';
+import { openTappedReminders } from './appReminders.js';
 
 /**
  * Make the web app behave like an iPhone app (see styles/native.css for the CSS half):
@@ -23,10 +25,12 @@ let switchLabel = null;
 /**
  * A light tap of the Taptic Engine. iOS has no vibration API, but since iOS 18 toggling a
  * native switch control plays the system haptic, and it works from a hidden one inside a tap.
- * Android uses navigator.vibrate. Silently does nothing anywhere else.
+ * Android uses navigator.vibrate, and our own iPhone app the real thing (kind: see appHaptic).
+ * Silently does nothing anywhere else.
  */
-export function haptic() {
+export function haptic(kind = 'tap') {
   try {
+    if (inApp()) { appHaptic(kind); return; }
     if (navigator.vibrate) { navigator.vibrate(8); return; }
     if (!isTouch() || isTextField(document.activeElement)) return; // never steal focus from a field
     if (!switchLabel) {
@@ -87,7 +91,7 @@ function stopContactAutofill() {
 const KB_KEY = 'fos.kbHeight';
 
 const isStandalone = () => typeof window !== 'undefined' &&
-  (window.navigator.standalone === true || Boolean(window.matchMedia?.('(display-mode: standalone)').matches));
+  (inApp() || window.navigator.standalone === true || Boolean(window.matchMedia?.('(display-mode: standalone)').matches));
 const isIPhone = () => typeof navigator !== 'undefined' && /iP(hone|od)/.test(navigator.userAgent);
 
 /*
@@ -120,8 +124,8 @@ const opensKeyboard = (el) =>
   !(el.tagName === 'INPUT' && /^(date|time|datetime-local|month|week)$/.test(el.type));
 const inOverlay = (el) => Boolean(el?.closest?.('[role="dialog"]'));
 // iOS 26 floats its form bar (previous, next, done) over the page just above the keys, so the
-// last 64pt above the keyboard are covered too.
-const KB_BAR = 64;
+// last 64pt above the keyboard are covered too. Our own iPhone app has no such bar.
+const KB_BAR = inApp() ? 0 : 64;
 
 /* ── A screen iOS left out of place ──────────────────────────────────────────────────────────
  * After the keyboard closes, an iPhone home-screen app can be left with a page that is too short
@@ -485,8 +489,9 @@ export function installNative() {
   if (installed || typeof window === 'undefined') return;
   installed = true;
   const root = document.documentElement;
-  const standalone = window.navigator.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches;
-  root.classList.toggle('standalone', Boolean(standalone));
+  root.classList.toggle('standalone', isStandalone());
+  root.classList.toggle('in-app', inApp()); // our own iPhone app (lib/iosApp.js)
+  if (inApp()) openTappedReminders();
   if (isTouch()) root.classList.add('touch');
   if (isIOS()) root.classList.add('ios');
   stopZoom();
@@ -494,7 +499,7 @@ export function installNative() {
   if (isIOS()) holdPageStill();
   document.addEventListener('click', (e) => {
     const el = e.target instanceof Element ? e.target.closest(HAPTIC_TARGETS) : null;
-    if (el && !el.disabled && el.getAttribute('aria-disabled') !== 'true') haptic();
+    if (el && !el.disabled && el.getAttribute('aria-disabled') !== 'true') haptic(el.matches('nav *, [role="tab"], [role="radio"], .seg-item, .ad-chip') ? 'select' : 'tap');
   }, true);
 }
 
