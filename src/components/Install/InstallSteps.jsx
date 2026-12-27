@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Modal } from '../Shared/Modal.jsx';
 import { cn } from '../../lib/utils.js';
+import { embedded } from '../../lib/embedded.js';
 
 /** 'ios' or 'android' when this is a phone or tablet browser tab; null once installed or on a computer. */
 export function installPlatform(nav = window.navigator) {
@@ -27,7 +28,7 @@ const STEPS = {
 /** A link that opens the Add to Home Screen steps. Shows nothing where it isn't needed. */
 export function InstallLink({ className, children = 'Add FinanceOS to your home screen' }) {
   const [open, setOpen] = useState(false);
-  const platform = installPlatform();
+  const platform = embedded() ? null : installPlatform(); // in a frame, Share would add the page around us
   if (!platform) return null;
   return (
     <>

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { disablePush } from '../lib/push.js';
+import { embedded } from '../lib/embedded.js';
 
 /**
  * Sign-in state. The session itself is an HttpOnly cookie the page can't read; this only keeps
@@ -129,6 +130,20 @@ export function AuthProvider({ children }) {
       });
     return () => { cancelled = true; };
   }, [signedIn, signedOut]);
+
+  // Shown inside Trailhead, signing in with it happens in another tab: look again on the way back.
+  useEffect(() => {
+    if (status !== 'signedOut' || !embedded()) return undefined;
+    let gone = false;
+    const look = async () => {
+      if (document.visibilityState !== 'visible') return;
+      const res = await fetch('/api/auth/me', { signal: AbortSignal.timeout(8000) }).catch(() => null);
+      const body = res?.ok ? await res.json().catch(() => null) : null;
+      if (!gone && body?.account) signedIn(body.account);
+    };
+    document.addEventListener('visibilitychange', look);
+    return () => { gone = true; document.removeEventListener('visibilitychange', look); };
+  }, [status, signedIn]);
 
   const submit = useCallback(async (action, fields) => {
     let res;

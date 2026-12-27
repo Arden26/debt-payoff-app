@@ -17,6 +17,8 @@ import { AgentApps } from './AgentApps.jsx';
 import { HolidaySection } from './HolidaySection.jsx';
 import { Switch } from './Switch.jsx';
 import { FoldRow } from './FoldRow.jsx';
+import { OpenOutside } from '../Shared/OpenOutside.jsx';
+import { embedded } from '../../lib/embedded.js';
 import { ReadAheadSwitch } from '../AI/ReadAheadSwitch.jsx';
 
 const MODES = [
@@ -38,6 +40,7 @@ export function SettingsView({ onNavigate }) {
   const { state, dispatch, dbStatus } = useFinance();
   const { mode, style, setMode, setStyle } = useTheme();
   const aiEnabled = Boolean(state.settings.aiEnabled);
+  const framed = embedded(); // some sections then open in their own tab (lib/embedded.js)
 
   return (
     <div className="space-y-8">
@@ -84,18 +87,24 @@ export function SettingsView({ onNavigate }) {
 
       {/* ── Reminders ──────────────────────────────────────────── */}
       <section>
-        <FoldRow className="card px-4 py-2" title="Payment reminders" value={remindersValue(state.settings)}>
-          <ReminderSettings inline />
-        </FoldRow>
+        {framed ? <OpenOutside className="card" title="Payment reminders" /> : (
+          <FoldRow className="card px-4 py-2" title="Payment reminders" value={remindersValue(state.settings)}>
+            <ReminderSettings inline />
+          </FoldRow>
+        )}
       </section>
 
       {/* ── Connections: banks, emails, Apple Pay, agent apps ─── */}
       <div className="space-y-3 empty:hidden">
         <h2 className="eyebrow !font-mono px-1">Connections</h2>
-        <BankConnections />
-        <EmailAlerts />
-        <WalletTaps />
-        <AgentApps />
+        {framed ? <OpenOutside className="card" title="Banks, bank emails and other connections" /> : (
+          <>
+            <BankConnections />
+            <EmailAlerts />
+            <WalletTaps />
+            <AgentApps />
+          </>
+        )}
       </div>
 
       {/* ── AI coach ───────────────────────────────────────────── */}
@@ -121,11 +130,13 @@ export function SettingsView({ onNavigate }) {
 
       {/* ── Backup & sync ──────────────────────────────────────── */}
       <section className="min-w-0">
-        <FoldRow className="card px-4 py-2" title="Backup & sync" value={`${SYNC_TEXT[dbStatus] ?? 'Saved on this device'} · export, restore, erase`}>
-          <div className="-mx-4 -mb-2 border-t border-border">
-            <DataPanel onClose={() => {}} full />
-          </div>
-        </FoldRow>
+        {framed ? <OpenOutside className="card" title="Backup & sync" /> : (
+          <FoldRow className="card px-4 py-2" title="Backup & sync" value={`${SYNC_TEXT[dbStatus] ?? 'Saved on this device'} · export, restore, erase`}>
+            <div className="-mx-4 -mb-2 border-t border-border">
+              <DataPanel onClose={() => {}} full />
+            </div>
+          </FoldRow>
+        )}
       </section>
       <WhatsNewButton />
 

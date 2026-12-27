@@ -22,6 +22,8 @@ import { TrailheadButton, TrailheadWelcome } from './components/Auth/TrailheadWe
 import { CombineSheet } from './components/Settings/CombineSheet.jsx';
 import { RETURN_NOTICES, takeReturn } from './lib/trailhead.js';
 import { InstallLink } from './components/Install/InstallSteps.jsx';
+import { OpenOutside } from './components/Shared/OpenOutside.jsx';
+import { embedded } from './lib/embedded.js';
 import { Button } from './components/ui/button.jsx';
 import { Input } from './components/ui/input.jsx';
 import { Card, CardContent } from './components/ui/card.jsx';
@@ -537,7 +539,8 @@ function AppShell({ returned }) {
     checkin:       <CheckInView onNavigate={(id) => navigate(id)} />,
     recap:         <MonthEndView onNavigate={(id) => navigate(id)} />,
     settings:      <SettingsView onNavigate={(id) => navigate(id)} />,
-    admin:         <Suspense fallback={null}><AdminView onBack={() => navigate('settings')} /></Suspense>,
+    admin:         embedded() ? <OpenOutside className="card" title="Admin panel" page="admin" />
+      : <Suspense fallback={null}><AdminView onBack={() => navigate('settings')} /></Suspense>,
   };
 
   function navigate(id) {
@@ -551,7 +554,7 @@ function AppShell({ returned }) {
   const props = { page: shown, navigate, quickAdd, setQuickAdd, views };
   const app = layout === 'pulse' ? <PulseApp {...props} />
     : <AuraApp {...props} />;
-  return <>{app}<Assistant page={shown} /><SaveBanner /><PaycheckPrompt /><WhatsNewOnUpdate />{combining && <CombineSheet onClose={() => setCombining(false)} />}<ConfirmSheet /><Notices /></>;
+  return <>{app}<Assistant page={shown} /><SaveBanner /><PaycheckPrompt /><WhatsNewOnUpdate />{combining && !embedded() && <CombineSheet onClose={() => setCombining(false)} />}<ConfirmSheet /><Notices /></>;
 }
 
 /** The app in the Aura style: its own frame, its own Today, Budget and Debt hero, its own add sheet. */

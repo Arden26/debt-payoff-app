@@ -6,6 +6,8 @@ import { GuideSheet } from '../Guide/GuideSheet.jsx';
 import { TrailheadRow } from './TrailheadRow.jsx';
 import { useAuth } from '../../hooks/useAuth.jsx';
 import { FoldRow } from './FoldRow.jsx';
+import { OpenOutside } from '../Shared/OpenOutside.jsx';
+import { embedded } from '../../lib/embedded.js';
 
 /**
  * Settings → Account: who's signed in, sign out, change password, sign out other devices,
@@ -17,6 +19,7 @@ export function AccountSection({ onNavigate }) {
   const isAdmin = account?.role === 'admin';
   const [feedback, setFeedback] = useState(false);
   const [guide, setGuide] = useState(false);
+  const framed = embedded(); // the sensitive rows then open in their own tab (lib/embedded.js)
 
   return (
     <section className="space-y-3">
@@ -39,18 +42,20 @@ export function AccountSection({ onNavigate }) {
             <LogOut className="w-3.5 h-3.5" /> Sign out
           </button>
         </div>
-        {!offline && <UsernameRow />}
-        <TrailheadRow />
-        {!offline && (
+        {!offline && !framed && <UsernameRow />}
+        {!framed && <TrailheadRow />}
+        {framed && <OpenOutside title="Password & security" />}
+        {!offline && !framed && (
           <FoldRow className="px-4 py-2" title="Password & security"
             value={account?.recovery === false ? 'Recovery code not set up yet' : 'Password, recovery code, other devices'}>
             <div className="-mx-4 -mb-2 border-t border-border divide-y divide-border"><SecurityRows /></div>
           </FoldRow>
         )}
-        {installPlatform() && (
+        {!framed && installPlatform() && (
           <div className="px-4 py-3 text-sm"><InstallLink /></div>
         )}
-        {account?.admin && (
+        {account?.admin && framed && <OpenOutside title="Admin panel" page="admin" />}
+        {account?.admin && !framed && (
           <RowLink
             Icon={ShieldCheck}
             title="Admin panel"

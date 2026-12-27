@@ -1,5 +1,6 @@
 # Security headers for every page and file Cloudflare Pages serves (API replies set their own).
 # - frame-ancestors 'none' / X-Frame-Options: no other site can load the app in a hidden frame.
+#   One exception, at the end: Arden's app hub, on one address.
 # - The CSP only lets the app load code from itself and Plaid's / Teller's Connect scripts, and
 #   only talk to itself, Plaid and Teller, so injected code couldn't send data anywhere else.
 #   script-src keeps 'unsafe-inline' for the theme script in index.html and because Plaid Link
@@ -16,3 +17,14 @@
 # Open apps ask this which build is live (src/lib/updates.js): never cache it anywhere.
 /version.json
   Cache-Control: no-store
+
+# Trailhead, Arden's app hub, may show the app inside itself (Arden, Dec 27 2026). Only that exact
+# site, and only on this address: both are under spotterlink.app, so the sign-in cookie works
+# there as it is. X-Frame-Options can't name a site, so it goes here; browsers follow the CSP.
+# The "!" lines take away the rules above first: two CSPs would both apply, and 'none' would win.
+# Keep this CSP the same as the one above apart from frame-ancestors (e2e/embedded.spec.js checks).
+# The admin panel and account security stay out of the frame: src/lib/embedded.js.
+https://financeos.spotterlink.app/*
+  ! Content-Security-Policy
+  ! X-Frame-Options
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.plaid.com https://cdn.teller.io; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://*.plaid.com https://*.teller.io; frame-src https://cdn.plaid.com https://teller.io https://*.teller.io; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self' https://trailhead.spotterlink.app
