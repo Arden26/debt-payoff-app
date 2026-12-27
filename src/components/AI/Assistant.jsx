@@ -94,6 +94,8 @@ function AssistantSheet({ page, onClose }) {
     return () => clearTimeout(t);
   }, [loading]);
   const [messages, setMessages] = useState(kept);
+  const [draft, setDraft] = useState(null); // the answer while it's being written: { id: the question's, text }
+  const writing = loading && draft?.text && messages.some((m) => m.id === draft.id) ? draft.text : '';
   const [text, setText] = useState('');
   const [photos, setPhotos] = useState([]); // waiting to be sent: { id, type, data, url }
   const [photoNote, setPhotoNote] = useState(null);
@@ -125,6 +127,15 @@ function AssistantSheet({ page, onClose }) {
     atBottom.current = start >= el.scrollHeight - el.clientHeight - 24;
     el.scrollTo({ top: Math.min(el.scrollHeight - el.clientHeight, start), behavior: messages.length > 1 ? 'smooth' : 'auto' });
   }, [messages.length, loading]); // eslint-disable-line react-hooks/exhaustive-deps
+  // While an answer is being written, follow it until its first line reaches the top.
+  useEffect(() => {
+    const el = listRef.current;
+    const bubble = el?.querySelector('.as-writing');
+    if (!writing || !bubble || !atBottom.current) return;
+    const top = el.scrollTop + bubble.getBoundingClientRect().top - el.getBoundingClientRect().top - 8;
+    el.scrollTop = Math.min(el.scrollHeight - el.clientHeight, top);
+    if (top < el.scrollHeight - el.clientHeight) atBottom.current = false;
+  }, [writing]);
   // Like Messages: when the keyboard comes up or the message box grows, the chat stays pinned to
   // the newest message instead of the page moving.
   useEffect(() => {
@@ -224,7 +235,7 @@ function AssistantSheet({ page, onClose }) {
         content: m.content || '',
         ...(m.images?.length ? { images: m.images.map(({ type, data }) => ({ type, data })) } : {}),
       })),
-    }, { retry: true, after: ahead && !images.length ? readingAhead() : null });
+    }, { retry: true, after: ahead && !images.length ? readingAhead() : null, onPartial: (t) => setDraft({ id: askedId, text: t }) });
     if (res?.chat) {
       const chat = withSpendingCard(res.chat, spent);
       reply({ content: chat.reply, proposals: chat.proposals.map((p) => ({ raw: p, status: 'new' })) });
@@ -325,7 +336,8 @@ function AssistantSheet({ page, onClose }) {
                 </div>
               )
           ))}
-          {loading && <div className="as-msg is-bot as-typing" aria-label="Thinking"><i /><i /><i />{slow && <span className="as-slow">Still thinking…</span>}</div>}
+          {writing && <div className="as-msg is-bot as-writing" aria-live="off"><p>{writing}</p></div>}
+          {loading && !writing && <div className="as-msg is-bot as-typing" aria-label="Thinking"><i /><i /><i />{slow && <span className="as-slow">Still thinking…</span>}</div>}
           {errText && (
             <div className="as-msg is-bot as-error" role="alert">
               {errText}

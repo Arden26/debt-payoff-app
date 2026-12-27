@@ -468,3 +468,45 @@ test('spending mentioned with a question is counted and offered to log, even if 
   expect(aiCalls).toHaveLength(1);
   expect(errors).toEqual([]);
 });
+
+test('an answer shows as it’s written, then its cards arrive (Dec 27 2026)', async ({ page, errors }) => {
+  const data = SCENARIOS.full();
+  data.settings.aiEnabled = true;
+  // A route can't answer in pieces, so the page's own fetch does.
+  await page.addInitScript(() => {
+    const real = window.fetch;
+    window.fetch = (url, init) => {
+      if (!String(url).includes('/api/ai')) return real(url, init);
+      window.askedToStream = JSON.parse(init.body).stream;
+      const enc = new TextEncoder();
+      return Promise.resolve(new Response(new ReadableStream({
+        start(c) { window.piece = (d) => (d ? c.enqueue(enc.encode(`${JSON.stringify(d)}\n`)) : c.close()); },
+      }), { headers: { 'Content-Type': 'application/x-ndjson' } }));
+    };
+  });
+  await openApp(page, { data });
+  const sheet = await openAssistant(page);
+  await sheet.getByLabel('Message the assistant').fill('Where does most of my money go?');
+  await sheet.getByRole('button', { name: 'Send' }).click();
+  await expect(sheet.getByLabel('Thinking')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.askedToStream)).toBe(true);
+
+  await page.evaluate(() => window.piece({ partial: 'Mostly on' }));
+  await expect(sheet.getByText('Mostly on')).toBeVisible();
+  await expect(sheet.getByLabel('Thinking')).toBeHidden();
+  // A long one is followed only until its first line reaches the top, so it can be read from the start.
+  const long = Array.from({ length: 60 }, (_, i) => `Line ${i + 1} of the answer.`).join('\n');
+  for (const n of [200, 700, 1500]) await page.evaluate((t) => window.piece({ partial: t }), long.slice(0, n));
+  await expect(sheet.locator('.as-writing')).toContainText('Line 50');
+  const gap = await sheet.locator('.as-writing').evaluate((el) => el.getBoundingClientRect().top - el.closest('.as-list').getBoundingClientRect().top);
+  expect(gap).toBeGreaterThanOrEqual(0);
+
+  // Another model takes over: back to the dots, then the finished answer once.
+  await page.evaluate(() => window.piece({ partial: '' }));
+  await expect(sheet.getByLabel('Thinking')).toBeVisible();
+  await page.evaluate(() => { window.piece({ status: 200, body: { chat: { reply: 'Mostly on rent.', proposals: [{ kind: 'set_budget', category: 'Food', amount: 300 }] } } }); window.piece(null); });
+  await expect(sheet.getByText('Mostly on rent.')).toHaveCount(1);
+  await expect(sheet.locator('.as-writing')).toHaveCount(0);
+  await expect(sheet.locator('.as-card')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});

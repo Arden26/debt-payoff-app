@@ -7,6 +7,9 @@
  * (see server/aiBudget.js). Responds 429 with { error: 'daily_budget' | 'session_limit' }
  * once the budget is used up, so the app can say "back tomorrow" instead of failing.
  *
+ * With `stream: true` a chat answer comes as lines of JSON: { partial } with the reply so far (''
+ * = start over, another model is answering) and last { status, body }, the usual response.
+ *
  * With ASSISTANT_PRIMARY = "local" (and the LOCAL_AI_* secrets), every task tries Ollama on Arden's
  * homelab first and falls back to Workers AI if it's offline (or fails closed with LOCAL_AI_FALLBACK
  * = "none"); see server/localAI.js.
@@ -25,7 +28,7 @@ import {
   sanitizeSnapshot, coachMessages, validateCoach, COACH_SCHEMA,
   sanitizeItems, categorizeMessages, validateCategories, CATEGORIZE_SCHEMA,
   sanitizeFacts, sanitizeTurns, turnsHaveImages, chatMessages, validateChat, CHAT_SCHEMA,
-  claimsUnmadeChange, withUnchangedNote, splitFacts, recentTurns,
+  claimsUnmadeChange, withUnchangedNote, splitFacts, recentTurns, BRIEF_CHAT_SCHEMA, partialReply, asksForChange,
 } from '../../server/aiPrompts.js';
 import { runHaikuChat, HAIKU_MODEL, HAIKU_DAILY_CHATS } from '../../server/claudeChat.js';
 import { runLocal, localFirst, localOnly, localMaxFacts, LOCAL_EXTRA_TOKENS } from '../../server/localAI.js';
@@ -76,7 +79,7 @@ async function readAhead(env, account, body) {
     const slot = await reserve(db, await hashScope(`${account.sessionId}:warm`), 0, { perSession: DAILY_WARMS });
     if (!slot.ok) return json({ warm: false });
     // The same system message the question will send, character for character.
-    const [system] = chatMessages(sanitizeFacts(splitFacts(body.facts).rest, localMaxFacts(env)), []);
+    const [system] = chatMessages(sanitizeFacts(splitFacts(body.facts).rest, localMaxFacts(env)), [], {}, { brief: true });
     const { ms } = await warmServer(env, system);
     return json({ warm: true, ms });
   } catch {
@@ -113,13 +116,15 @@ async function tryLocal({ env, db, sessionId, action, chat, model, messages, sch
   let output = null;
   let used = null;
   try {
-    const route = (await serverOn(env, db)) ? { route: serverRoute(env) } : {};
-    const result = await runLocal(env, chat?.localMessages ?? messages, schema, {
+    const own = chat?.own ?? await serverOn(env, db);
+    const route = own ? { route: serverRoute(env) } : {};
+    const result = await runLocal(env, chat?.localMessages ?? messages, chat?.own ? BRIEF_CHAT_SCHEMA : schema, {
       temperature: action === 'coach' ? 0.4 : action === 'chat' ? 0.2 : 0,
       // Smaller local models write more (Dec 8 test: 1 in 5 answers ran past 600 tokens), so give
       // them room; a cut-off answer still counts as a failure and falls back.
       maxTokens: model.maxTokens + LOCAL_EXTRA_TOKENS,
       ...route,
+      onText: chat?.onText,
     });
     output = finish(result.text);
     used = result.model;
@@ -129,6 +134,7 @@ async function tryLocal({ env, db, sessionId, action, chat, model, messages, sch
   if (!output) {
     // Give the call back, so falling back to Workers AI doesn't count the question twice.
     if (counted) await unreserveCall(db, scope).catch(() => {});
+    chat?.onRestart?.();
     return null;
   }
   const name = `local:${used}`;
@@ -192,8 +198,41 @@ const formatFor = (m, schema) => {
   return { response_format: { type: 'json_schema', json_schema: schema } };
 };
 
-export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
-  const started = Date.now();
+/** The reply so far goes out at most this often. */
+const PARTIAL_EVERY_MS = 200;
+
+/** The answer as lines of JSON, so its first words show while the rest is still being written. */
+function streamed(context, body) {
+  const { readable, writable } = new TransformStream();
+  const writer = writable.getWriter();
+  const encoder = new TextEncoder();
+  // Once the person has gone, writes fail: nothing to do about it.
+  const line = (data) => writer.write(encoder.encode(`${JSON.stringify(data)}\n`)).catch(() => {});
+  let shown = '';
+  let at = 0;
+  const onPartial = (partial) => {
+    if (partial === shown || (partial && Date.now() - at < PARTIAL_EVERY_MS)) return;
+    shown = partial;
+    at = Date.now();
+    line({ partial });
+  };
+  const work = (async () => {
+    let end;
+    try {
+      const res = await answer(context, body, onPartial);
+      end = { status: res.status, body: await res.json() };
+    } catch {
+      end = { status: 502, body: { error: 'ai_error' } };
+    }
+    await line(end);
+    await writer.close().catch(() => {});
+  })();
+  context.waitUntil?.(work);
+  return new Response(readable, { headers: { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' } });
+}
+
+export async function onRequestPost(context) {
+  const { request, env } = context;
   if (!env.AI || !env.USAGE_DB) return json({ error: 'not_configured' }, 503);
 
   const text = await request.text();
@@ -201,6 +240,11 @@ export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
   let body;
   try { body = JSON.parse(text); } catch { return json({ error: 'bad_json' }, 400); }
 
+  return body?.action === 'chat' && body.stream === true ? streamed(context, body) : answer(context, body);
+}
+
+async function answer({ env, waitUntil, data: ctx }, body, onPartial) {
+  const started = Date.now();
   const { action } = body || {};
   const sessionId = ctx.account.sessionId;
   if (typeof sessionId !== 'string' || sessionId.length < 6 || sessionId.length > 128) {
@@ -246,7 +290,15 @@ export async function onRequestPost({ request, env, waitUntil, data: ctx }) {
     };
     chat = { env, db: env.USAGE_DB, sessionId, messages, finish, photos, triedHaiku: false };
     // The homelab reads a shorter version of the facts: prompt length is most of its wait.
-    if (localFirst(env) && !photos) chat.localMessages = chatMessages(sanitizeFacts(rest, localMaxFacts(env)), recentTurns(turns, LOCAL_MAX_TALK), now);
+    if (localFirst(env) && !photos) {
+      chat.own = await serverOn(env, env.USAGE_DB);
+      chat.localMessages = chatMessages(sanitizeFacts(rest, localMaxFacts(env)), recentTurns(turns, LOCAL_MAX_TALK), now, { brief: chat.own });
+      // "I added it" is checked before it's shown, so a request for a change waits for the whole answer.
+      if (onPartial && !asksForChange(turns)) {
+        chat.onText = (text) => onPartial(partialReply(text));
+        chat.onRestart = () => onPartial('');
+      }
+    }
   } else {
     return json({ error: 'bad_action' }, 400);
   }

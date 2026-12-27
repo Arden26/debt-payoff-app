@@ -90,13 +90,14 @@ const homelabRoute = (env) => ({
  * tunnel only lets /v1/models and /v1/chat/completions through) with structured output. Streams
  * the reply, so response headers arrive with the first token and long answers aren't cut off by
  * a proxy. `messages` are { role, content } (photos are never sent here). Returns
- * { text, model, usage: { prompt_tokens, completion_tokens } } or throws.
+ * { text, model, usage: { prompt_tokens, completion_tokens } } or throws. `onText` gets everything
+ * written so far, each time more arrives.
  *
  * The context window isn't settable per request on this endpoint: the homelab serves a model
  * (default "financeos") created from a Modelfile with num_ctx 12288, since the assistant's facts
  * need ~9k tokens and Ollama's default would silently cut them.
  */
-export async function runLocal(env, messages, schema, { temperature = 0.2, maxTokens = 900, fetchImpl = fetch, route = homelabRoute(env) } = {}) {
+export async function runLocal(env, messages, schema, { temperature = 0.2, maxTokens = 900, fetchImpl = fetch, route = homelabRoute(env), onText } = {}) {
   const { base, model, headers } = route;
   if (!base) throw new Error('local_not_configured');
   const total = num(env.LOCAL_AI_TIMEOUT_MS, LOCAL_TIMEOUT_MS, 5_000, 300_000);
@@ -139,6 +140,7 @@ export async function runLocal(env, messages, schema, { temperature = 0.2, maxTo
     const piece = choice?.delta?.content ?? '';
     if (piece && firstTimer) { clearTimeout(firstTimer); firstTimer = null; }
     text += piece;
+    if (piece) onText?.(text);
     if (choice?.finish_reason) {
       if (choice.finish_reason === 'length') throw new Error('local_too_long');
       finished = true;

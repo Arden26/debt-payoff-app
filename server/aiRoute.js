@@ -13,7 +13,7 @@
  * chat opens (warmServer). Only for people who turned on "Faster answers", and never to a cloud AI.
  */
 import { localConfigured, runLocal } from './localAI.js';
-import { chatMessages, validateChat, CHAT_SCHEMA } from './aiPrompts.js';
+import { chatMessages, validateChat, BRIEF_CHAT_SCHEMA } from './aiPrompts.js';
 
 const DEFAULT_URL = 'https://agentos-ai.spotterlink.app';
 /** Reading ahead takes 15-30 s; hanging up stops it, so give it room. */
@@ -89,12 +89,12 @@ const TEST_FACTS = {
 export async function testServer(env, db, { fetchImpl = fetch, now = Date.now() } = {}) {
   const result = { ok: false, step: 'read' };
   try {
-    const messages = chatMessages(TEST_FACTS, [{ role: 'user', content: 'What is the balance on my Sample Visa?' }]);
+    const messages = chatMessages(TEST_FACTS, [{ role: 'user', content: 'What is the balance on my Sample Visa?' }], {}, { brief: true });
     const warm = await warmServer(env, messages[0], { fetchImpl });
     result.warmMs = warm.ms;
     result.step = 'ask';
     const started = Date.now();
-    const answer = await runLocal(env, messages, CHAT_SCHEMA, { maxTokens: 1500, fetchImpl, route: serverRoute(env) });
+    const answer = await runLocal(env, messages, BRIEF_CHAT_SCHEMA, { maxTokens: 1500, fetchImpl, route: serverRoute(env) });
     result.askMs = Date.now() - started;
     result.model = warm.model;
     result.step = 'check';
