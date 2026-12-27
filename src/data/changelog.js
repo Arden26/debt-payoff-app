@@ -25,6 +25,15 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.38.0',
+    date: '2026-12-27',
+    title: 'No more long menu',
+    items: [
+      { icon: 'zap', title: 'Five tabs, no list', text: 'Today, Activity, Bills, Plan and Debt. Related pages sit side by side at the top.' },
+      { icon: 'phone', title: 'Three big tiles', text: 'Settings, check-in and recap are behind the square button at the top.' },
+    ],
+  },
+  {
     version: '1.37.0',
     date: '2026-12-26',
     title: 'Fixes itself sooner',
