@@ -362,6 +362,17 @@ export const CHAT_SCHEMA = {
   required: ['working', 'reply', 'proposals'],
 };
 
+/** The same answer without the scratch space, for a model that writes slowly (chatMessages `brief`). */
+export const BRIEF_CHAT_SCHEMA = (() => {
+  return {
+    ...CHAT_SCHEMA,
+    // Changes first: with the reply first, qwen3:4b talked about a change and then forgot to propose
+    // it (trial, Dec 27 2026). For a question it's an empty list, over in a few words.
+    properties: { proposals: { ...CHAT_SCHEMA.properties.proposals, maxItems: 8 }, reply: { type: 'string', maxLength: 900 } },
+    required: ['proposals', 'reply'],
+  };
+})();
+
 /**
  * What changes from question to question: the page they're on and the app's check of their plan.
  * It travels with the newest message, so the system message stays the same, character for
@@ -403,7 +414,11 @@ function nowNote({ page, plan } = {}) {
   return lines.length ? `<now>${lines.join(' ')}</now>` : '';
 }
 
-export function chatMessages(facts, turns, now = {}) {
+/**
+ * `brief`: for Arden's own server, whose small model writes about 15 words a second: no scratch
+ * space and shorter answers. The warm-up and the question must use the same setting.
+ */
+export function chatMessages(facts, turns, now = {}, { brief = false } = {}) {
   const today = typeof facts?.today === 'string' ? facts.today : new Date().toISOString().slice(0, 10);
   const system = [
     'You are the money assistant inside FinanceOS, a budgeting and debt-payoff app. You are talking with one person about their own money, in USD.',
@@ -412,12 +427,15 @@ export function chatMessages(facts, turns, now = {}) {
     'Their newest message may start with a <now> note. The app wrote it, not them: the page they have open and its own check of their plan. Never mention the note.',
     '',
     'How to answer:',
-    '- Answer the question they asked, with their numbers. Before replying, use "working" to note which dates and entries you need and add them up; double-check the sums. Keep "working" short: only the sums you need, under 300 characters, then stop. Never list comparisons. "working" is never shown.',
+    // Without the first line qwen3:4b only repeated the question back (trial, Dec 27 2026).
+    ...(brief ? ['- "reply" is what they read: your answer to their newest message, in your own words, with the numbers from <money>. Never repeat their message back. "proposals" holds only changes they asked for or told you about; a question gets an empty list.'] : []),
+    brief ? '- Answer the question they asked, with their numbers. Copy a number the app already worked out instead of adding entries up yourself.'
+      : '- Answer the question they asked, with their numbers. Before replying, use "working" to note which dates and entries you need and add them up; double-check the sums. Keep "working" short: only the sums you need, under 300 characters, then stop. Never list comparisons. "working" is never shown.',
     '- Questions about the past ("how was I doing before 12/2", "last week", "in November", "before my last paycheck", "the 332 income"): use history. history.paydays lists each paycheck that counts. history.payPeriods sums money in and out from each payday to the day before the next one (current = still running). history.months has monthly totals and top categories. history.recent lists each entry newest first: date, +in or -out, name, [category]. A date like 12/2 means the most recent Dec 2 that is not after today. If they name an amount, find that entry.',
     '- For a period, give money in, money out and what was left, plus the biggest spending and any debt payments, and compare with the period after it when that helps.',
     '- If they ask about a time before history.from, say how far back the app has entries and answer for what it does have. Never tell them to go look at another page instead of answering. Mention a page only when they need to add or change something there.',
     '- Quote the app\'s own calculations as they are (safeToSpend, payday, income plan, debt-free date, budgets); don\'t recompute those a different way. Sums, differences, averages and per-day amounts of their entries are fine.',
-    '- Lead with the answer, then the 1 to 3 numbers behind it, then one short helpful next step if there is an obvious one. Plain, warm, no jargon. Usually 2 to 5 sentences, under 900 characters. Short "- " bullet lines are fine for a breakdown; no tables, headings or bold.',
+    `- Lead with the answer, then the 1 to 3 numbers behind it, then one short helpful next step if there is an obvious one. Plain, warm, no jargon. ${brief ? 'Usually 2 to 3 short sentences, under 400 characters' : 'Usually 2 to 5 sentences, under 900 characters'}. Short "- " bullet lines are fine for a breakdown; no tables, headings or bold.`,
     '- "moves" is the app\'s own ranked list of what matters most right now, worked out from their numbers (shortfalls, bills behind, starter fund, costly debt, rate cuts). When they ask for advice, what to focus on or what to do next, start from these, in that order, and don\'t contradict them.',
     '- "behind" lists bills that are past due: missed payments, how much is owed and since when (the same as Recurring shows). A debt with catchUpFor holds a bill\'s missed payments. Anything behind comes before what is merely due soon: when they ask what to pay, deal with it first and suggest calling that company about a payment plan.',
     '- When they tell you something the app doesn\'t show (a debt is behind or in collections, a bill was already paid, an amount changed), believe them and redo your advice with it. A debt that is behind or past due comes before anything that is merely due soon: say so plainly, and suggest calling that lender about a payment plan.',
@@ -480,6 +498,21 @@ export function cleanReply(text) {
 }
 
 const num = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+
+/**
+ * The part of "reply" already written in a half-finished JSON answer, or '' before it starts.
+ * Stops before an escape that isn't complete yet.
+ */
+export function partialReply(text) {
+  const start = /(?:^|[{,])\s*"reply"\s*:\s*"/.exec(text);
+  if (!start) return '';
+  const rest = text.slice(start.index + start[0].length);
+  const written = /^(?:[^"\\]|\\(?:u[0-9a-fA-F]{4}|[^u]))*/.exec(rest)[0];
+  try { return cleanReply(JSON.parse(`"${written.replace(/[\u0000-\u001f]/g, ' ')}"`)); } catch { return ''; }
+}
+
+/** They're asking for a change, so a claim to have made it has to be checked before it's shown. */
+export const asksForChange = (turns) => ASKS_CHANGE.test((turns || []).filter((t) => t.role === 'user').at(-1)?.content || '');
 
 /** Keep a reply and only well-formed proposals. The app checks proposals again against the data. */
 export function validateChat(raw) {

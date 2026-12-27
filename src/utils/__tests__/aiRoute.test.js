@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { serverReady, serverStatus, testServer, switchServerOff } from '../../../server/aiRoute.js';
-import { chatMessages, splitFacts, recentTurns, cleanReply } from '../../../server/aiPrompts.js';
+import { chatMessages, splitFacts, recentTurns, cleanReply, partialReply } from '../../../server/aiPrompts.js';
 import { buildAssistantFacts } from '../assistant.js';
 import { onRequestPost } from '../../../functions/api/ai.js';
 import { onRequest as admin } from '../../../functions/api/admin.js';
@@ -159,6 +159,70 @@ describe('switched on', () => {
     expect(r.body.chat.reply).toBe('Cloud answer.');
     expect(globalThis.fetch.mock.calls.map(([u]) => u)).toEqual([`${NEW}/v1/chat/completions`]);
   });
+});
+
+describe('the answer shows while it’s being written (Dec 27 2026)', () => {
+  /** The server's answer, a few characters at a time. */
+  const slowly = (answer, finish = 'stop') => vi.fn(async () => {
+    const text = JSON.stringify(answer);
+    const parts = text.match(/.{1,12}/gs);
+    return new Response(new ReadableStream({
+      async start(c) {
+        const send = (d) => c.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(d)}\n\n`));
+        for (const content of parts) { send({ choices: [{ delta: { content } }] }); await new Promise((r) => setTimeout(r, 30)); }
+        send({ choices: [{ delta: {}, finish_reason: finish }] });
+        c.close();
+      },
+    }), { headers: { 'Content-Type': 'text/event-stream' } });
+  });
+  async function pieces(body) {
+    const request = new Request('https://x/api/ai', { method: 'POST', body: JSON.stringify({ ...body, stream: true }) });
+    const res = await onRequestPost({ request, env: { USAGE_DB: fakeD1({ on: true }), AI: { run: aiRun }, ...ENV }, data: { account: OWNER } });
+    expect(res.headers.get('content-type')).toContain('ndjson');
+    return (await res.text()).trim().split('\n').map((l) => JSON.parse(l));
+  }
+  const reply = 'You have $857.45 in all: $477.45 to spend and $380 in savings, so rent is still short.';
+
+  it('sends the reply so far, then the whole answer', async () => {
+    globalThis.fetch = slowly({ reply, proposals: [] });
+    const lines = await pieces(ask);
+    const parts = lines.slice(0, -1).map((l) => l.partial);
+    expect(parts.length).toBeGreaterThan(0);
+    for (const p of parts) expect(reply.startsWith(p)).toBe(true);
+    expect(lines.at(-1)).toMatchObject({ status: 200, body: { chat: { reply, proposals: [] } } });
+  });
+  it('asks for no scratch space, which nobody sees and takes as long as the answer', async () => {
+    globalThis.fetch = slowly({ reply, proposals: [] });
+    await pieces(ask);
+    const { response_format: f, messages } = sent(0).body;
+    expect(Object.keys(f.json_schema.schema.properties)).toEqual(['proposals', 'reply']);
+    expect(messages[0].content).not.toContain('"working"');
+  });
+  it('starts over when the server’s answer can’t be used and the cloud answers', async () => {
+    globalThis.fetch = slowly({ reply, proposals: [] }, 'length');
+    const lines = await pieces(ask);
+    expect(lines.at(-2)).toEqual({ partial: '' });
+    expect(lines.at(-1).body.chat.reply).toBe('Cloud answer.');
+  });
+  it('a change is checked before anything shows', async () => {
+    globalThis.fetch = slowly({ reply: 'Done, I added Hulu for you.', proposals: [] });
+    const lines = await pieces({ ...ask, messages: [{ role: 'user', content: 'Add Hulu, $17.99 a month' }] });
+    expect(lines).toHaveLength(1);
+    expect(lines[0].body.chat.reply).toBe('Cloud answer.');
+  });
+  it('errors keep their status', async () => {
+    const lines = await pieces({ ...ask, messages: [] });
+    expect(lines).toEqual([{ status: 400, body: { error: 'bad_messages' } }]);
+  });
+  it.each([
+    ['{"rep', ''],
+    ['{"reply":"You ha', 'You ha'],
+    ['{"reply": "Line\\nnext \\', 'Line\nnext'],
+    ['{"reply":"Say \\"hi\\" \\u20', 'Say "hi"'],
+    ['{"reply":"All of it.","proposals":[{"name":"x"', 'All of it.'],
+    ['{"proposals":[],"reply":"First', 'First'],
+    ['{"working":"the \\"reply\\": \\"no\\"","reply":"Yes', 'Yes'],
+  ])('reads half-written JSON: %s', (text, out) => { expect(partialReply(text)).toBe(out); });
 });
 
 describe('test and switch on', () => {
