@@ -35,6 +35,15 @@ export const CHANGELOG = [
     ],
   },
   {
+    version: '1.43.1',
+    date: '2026-12-27',
+    title: 'At home in Trailhead',
+    items: [
+      { icon: 'palette', title: 'Colours that match', text: 'The bar at the top of your screen, and Trailhead’s menu, now follow your light or dark look.' },
+      { icon: 'shield', title: 'Easier code saving', text: 'If copying your recovery code is blocked, it’s selected for you to copy by hand.' },
+    ],
+  },
+  {
     version: '1.43.0',
     date: '2026-12-27',
     title: 'Clearer Plan, Debt and Bills',

@@ -45,6 +45,14 @@ function getSnapshot() {
   return snapshot;
 }
 
+/** Match the status bar / title bar (and Trailhead's menu) to the page background. */
+function barColor() {
+  const bg = getComputedStyle(document.documentElement).getPropertyValue('--background').trim();
+  if (bg) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', `rgb(${bg.split(' ').join(',')})`);
+  // The app can start before its styles arrive (seen in Safari's engine): look again once they have.
+  else if (document.readyState !== 'complete') window.addEventListener('load', barColor, { once: true });
+}
+
 /** Apply the saved (or given) appearance to <html> and the browser chrome. */
 export function applyTheme({ mode = storedMode(), style = storedStyle() } = {}) {
   write(MODE_KEY, mode);
@@ -55,9 +63,7 @@ export function applyTheme({ mode = storedMode(), style = storedStyle() } = {}) 
   root.dataset.layout = layoutOf(style);
   root.classList.toggle('dark', dark);
   appStatusBar(dark);
-  // Match the status bar / title bar to the page background.
-  const bg = getComputedStyle(root).getPropertyValue('--background').trim();
-  if (bg) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', `rgb(${bg.split(' ').join(',')})`);
+  barColor();
   listeners.forEach((l) => l());
 }
 

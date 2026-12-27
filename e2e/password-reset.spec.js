@@ -96,6 +96,11 @@ test('the recovery code sets a new password and shows the next code once', async
   await page.getByRole('button', { name: /Save and sign in/ }).click();
   await expect(page.getByTestId('recovery-code')).toHaveText('NEW2-CODE-HERE-ABCD');
   expect(calls.at(-1)).toEqual(['recover', { login: 'tester', code: 'GOOD-CODE', password: 'a-brand-new-password' }]);
+  // Copying can be blocked (inside Trailhead, right after signing in): the code is selected to copy by hand.
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('blocked')) } }));
+  await page.getByRole('button', { name: 'Copy code' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Couldn’t copy it here' })).toBeVisible();
+  expect(await page.evaluate(() => window.getSelection().toString().trim())).toBe('NEW2-CODE-HERE-ABCD');
   await page.getByRole('button', { name: 'I saved it' }).click();
   await expect(page.getByTestId('recovery-code')).toHaveCount(0);
   expect(errors).toEqual([]);
