@@ -110,21 +110,21 @@ export function SettingsView({ onNavigate }) {
         )}
       </div>
 
-      {/* ── AI coach ───────────────────────────────────────────── */}
+      {/* ── AI help ────────────────────────────────────────────── */}
       <section className="space-y-3">
-        <h2 className="eyebrow !font-mono px-1">AI money coach</h2>
+        <h2 className="eyebrow !font-mono px-1">AI help</h2>
         <div className="card p-4 flex items-start gap-4">
           <Sparkles className="w-5 h-5 text-attention shrink-0 mt-0.5" />
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-foreground">Suggestions to cut costs and pay off debt</p>
+            <p className="text-sm font-semibold text-foreground">Answers in its own words, and import sorting</p>
             <p className="text-xs text-muted-foreground mt-1">
-              Sends a summary (category totals, top merchants, debts) to the app owner’s private server{cloud ? ', or Cloudflare Workers AI,' : ''} when you ask
-              for a plan or auto-categorize an import. Off means nothing is ever sent.
+              Sends a summary of your money to the app owner’s private server{cloud ? ', or Cloudflare Workers AI,' : ''} when you ask the
+              assistant something, or merchant names when you sort an import. Off means nothing is ever sent. The money coach on Plan doesn’t use it.
             </p>
           </div>
           <Switch
             checked={aiEnabled}
-            label="AI money coach"
+            label="AI help"
             onChange={(v) => dispatch({ type: 'UPDATE_SETTINGS', payload: { aiEnabled: v } })}
           />
         </div>

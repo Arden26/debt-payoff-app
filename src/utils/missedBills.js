@@ -98,6 +98,7 @@ export function recurringPaymentTxn(item, date, id, debtId = billDebtIds(item)[0
     recurringId: item.id, // so totals can tell it's this bill and not count it twice
     recurringDue: date, // the due date it paid: deleting it makes that date due again
     ...(item.type === 'income' && item.incomeSource ? { incomeSource: item.incomeSource } : {}),
+    ...(item.type !== 'income' && item.payWith === 'cash' ? { paymentMethod: 'cash' } : {}),
     ...(debtId ? { debtId } : {}),
   };
 }

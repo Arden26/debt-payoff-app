@@ -25,11 +25,41 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
-    version: '1.42.0',
+    version: '1.44.0',
     date: '2026-12-27',
     title: 'Catches more glitches',
     items: [
       { icon: 'search', title: 'Spots more screen faults', text: 'Cards touching, text behind the clock, big gaps and stuck highlights now get noticed.' },
+    ],
+  },
+  {
+    version: '1.43.1',
+    date: '2026-12-27',
+    title: 'At home in Trailhead',
+    items: [
+      { icon: 'palette', title: 'Colours that match', text: 'The bar at the top of your screen, and Trailhead’s menu, now follow your light or dark look.' },
+      { icon: 'shield', title: 'Easier code saving', text: 'If copying your recovery code is blocked, it’s selected for you to copy by hand.' },
+    ],
+  },
+  {
+    version: '1.43.0',
+    date: '2026-12-27',
+    title: 'Clearer Plan, Debt and Bills',
+    items: [
+      { icon: 'sparkles', title: 'Real tabs on Plan and Debt', text: 'Each page is now three short tabs instead of one long scroll, and the tab you tap is the one you see.' },
+      { icon: 'wallet', title: 'Paid with cash or card', text: 'Say how you pay each bill. Cash bills come out of the cash you hold, and Bills shows if you have enough.' },
+      { icon: 'chart', title: 'More bars, less reading', text: 'Your month, spending cuts and healthy debt are easy to see now. Tap for the details when you want them.' },
+      { icon: 'phone', title: 'Tidier on iPhone', text: 'Text no longer runs under the clock, cards have room between them, and the empty chart is fixed.' },
+    ],
+  },
+  {
+    version: '1.42.0',
+    date: '2026-12-27',
+    title: 'A coach you can trust',
+    items: [
+      { icon: 'sparkles', title: 'A new money coach', text: 'It’s short, uses your real numbers and is always up to date. No more tapping Update.' },
+      { icon: 'wallet', title: 'Real ways to save', text: 'It lists subscriptions you could cancel at their real price, and never a debt you owe.' },
+      { icon: 'zap', title: 'Ask where to cut', text: 'Ask the assistant “Where can I cut costs?” and the answer is there right away.' },
     ],
   },
   {

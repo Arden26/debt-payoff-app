@@ -135,9 +135,9 @@ export function detectRecurring(transactions, recurringItems = [], today = new D
   return found.sort((a, b) => b.monthly - a.monthly);
 }
 
-// ── AI coach snapshot ──────────────────────────────────────────────────────────
+// ── Spending snapshot ──────────────────────────────────────────────────────────
 
-/** Essentials, for the coach's needs vs wants. */
+/** Essentials, for needs vs wants. */
 const NEEDS_CATS = new Set(['Housing', 'Food', 'Transport', 'Healthcare', 'Utilities']);
 
 const round = (n) => Math.round(n || 0);
@@ -146,7 +146,7 @@ const roundMap = (obj) => Object.fromEntries(
 );
 
 /**
- * A compact, anonymous summary for the AI coach: monthly averages, top merchants and debts.
+ * A compact summary for the assistant's facts: monthly averages, top merchants and debts.
  * No raw transactions, dates, notes or the sync code leave the device.
  */
 export function buildSnapshot(state, today = new Date()) {
@@ -202,24 +202,7 @@ export function buildSnapshot(state, today = new Date()) {
   };
 }
 
-export function hasEnoughForCoach(snapshot) {
-  return snapshot.income > 0 || Object.keys(snapshot.needs).length > 0
-    || Object.keys(snapshot.wants).length > 0 || snapshot.debts.length > 0;
-}
-
-/**
- * Fingerprint of the snapshot with amounts bucketed, so small day-to-day changes don't
- * make cached advice look stale (and don't invite another AI call).
- */
-export function snapshotKey(snapshot) {
-  const bucket = (n) => Math.round(n / 25) * 25;
-  const text = JSON.stringify(snapshot, (k, v) => (typeof v === 'number' && k !== 'apr' ? bucket(v) : v));
-  let h = 5381;
-  for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0;
-  return (h >>> 0).toString(36);
-}
-
-// ── Impact of the coach's suggestions (deterministic, never from the model) ────
+// ── What more money toward debt does ───────────────────────────────────────────
 
 /** Months and interest saved if `extra` more per month went to debt. */
 export function payoffImpact(debts, budget, strategy, extra) {
@@ -230,16 +213,5 @@ export function payoffImpact(debts, budget, strategy, extra) {
   return {
     monthsSaved: Math.max(0, base.payoffMonths - better.payoffMonths),
     interestSaved: Math.max(0, Math.round(base.totalInterest - better.totalInterest)),
-  };
-}
-
-export function strategyImpact(debts, budget, from, to) {
-  if (!debts?.length || from === to) return null;
-  const a = simulatePayoff(debts, budget, from);
-  const b = simulatePayoff(debts, budget, to);
-  if (!a || !b) return null;
-  return {
-    interestSaved: Math.round(a.totalInterest - b.totalInterest),
-    monthsSaved: a.payoffMonths - b.payoffMonths,
   };
 }

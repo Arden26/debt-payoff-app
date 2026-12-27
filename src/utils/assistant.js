@@ -11,6 +11,7 @@ import { todaySpend } from './dailySpend.js';
 import { buildFreedom } from './freedom.js';
 import { simulatePayoff, aprOn, STRATEGY_LABELS } from './debtCalc.js';
 import { debtBudget, buildSnapshot } from './insights.js';
+import { cutsForAi } from './cuts.js';
 import { debtPaymentSummary, effectiveBudgetLimit, DEBT_CATEGORY } from './debtLink.js';
 import { getUpcomingReminders } from './reminders.js';
 import { countedIncome } from './incomeSource.js';
@@ -212,6 +213,7 @@ export function buildAssistantFacts(state, { today = new Date(), page } = {}) {
       suggestedNow: freedom.planned.suggest.map((id) => clean(freedom.planned.items.find((p) => p.id === id)?.name, 40)),
       recentlyDone: freedom.planned.done.slice(0, 5).map((d) => ({ name: clean(d.name, 40), paid: r2(d.paid), on: d.doneAt })),
     } : null,
+    cuts: safely(() => cutsForAi(state, { today: day }), {}),
     topSpendingMonthly: (snapshot?.topMerchants || []).slice(0, 8).map((m) => ({ name: m.name, category: m.category, monthly: m.monthly })),
     onHandSetOn: state.settings?.onHand?.at ? iso(state.settings.onHand.at) : null,
     settings: {

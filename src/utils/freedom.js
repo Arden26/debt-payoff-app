@@ -5,6 +5,7 @@ import { debtBudget } from './insights.js';
 import { simulatePayoff, getPriorityOrder, aprOn, hasPromo, STRATEGIES } from './debtCalc.js';
 import { isDebtPayment } from './debtLink.js';
 import { billDebtIds, billShares, monthlyMin } from './billDebts.js';
+import { isOwed } from './owed.js';
 import { debtDueDates, debtSchedule, usualMonthlyOut, FREQ_TEXT } from './debtSchedule.js';
 import { billAsides } from './billAside.js';
 import { pocketList, pocketPart, cashOf, coverBills, checkingAccounts, savingsAccounts, accountMoney, typedOnHand, haveSource } from './pockets.js';
@@ -142,7 +143,7 @@ export function billsBetween(state, from, to) {
   for (const r of state?.recurringItems || []) {
     if (!r.isActive || r.type === 'income' || !r.nextDate) continue;
     const paid = billDebtIds(r);
-    const kind = paid.length ? 'debt' : r.type === 'subscription' ? 'subscription' : 'bill';
+    const kind = paid.length ? 'debt' : r.type === 'subscription' && !isOwed(r, state.debts) ? 'subscription' : 'bill';
     const link = paid.length ? { debtId: paid[0], ...(paid.length > 1 ? { debtIds: paid } : {}) } : { debtId: r.debtId };
     let d = r.nextDate;
     // Not marked paid and already past: due now (once, however many periods it's behind).
@@ -404,19 +405,19 @@ function shortfallOptions({ state, bills, parts, fund, pay, applied, planned }) 
   const out = [];
   // Planned expenses first: nothing is owed on them yet.
   if (planned && !planned.skipped && planned.savingTotal > 0.5) {
-    out.push({ key: 'planned', amount: planned.savingTotal, title: 'Skip saving for planned expenses this paycheck', detail: `${planned.saving.map((x) => x.name).join(', ')} wait${planned.saving.length === 1 ? 's' : ''} a paycheck. Pick it back up on payday.` });
+    out.push({ key: 'planned', amount: planned.savingTotal, title: 'Skip saving for planned expenses this paycheck', detail: `${planned.saving.map((x) => x.name).join(', ')} wait${planned.saving.length === 1 ? 's' : ''} a paycheck.` });
   }
   for (const d of planned?.due || []) {
     if (d.deferred) continue;
-    out.push({ key: d.key, amount: d.amount, title: `Do ${d.name} after payday`, detail: `It’s planned for ${niceDay(d.date)}. If it can wait a few days, payday covers it.` });
+    out.push({ key: d.key, amount: d.amount, title: `Do ${d.name} after payday`, detail: `Planned for ${niceDay(d.date)}.` });
   }
   if (parts && parts.debtExtra > 0.5 && !applied.has('extra')) {
     out.push(fund.holdingExtra
-      ? { key: 'extra', amount: parts.debtExtra, title: 'Pause the starter fund this paycheck', detail: 'Its share waits until next payday. Your debt minimums still get paid.' }
-      : { key: 'extra', amount: parts.debtExtra, title: 'Pay only minimums this paycheck', detail: 'The extra you put on debt waits until next payday. Minimums still get paid on time, so no fees and no credit hit.' });
+      ? { key: 'extra', amount: parts.debtExtra, title: 'Pause the starter fund this paycheck', detail: 'Debt minimums still get paid.' }
+      : { key: 'extra', amount: parts.debtExtra, title: 'Pay only minimums this paycheck', detail: 'Still on time, so no fees.' });
   }
   if (parts && parts.savings > 0.5 && !applied.has('savings')) {
-    out.push({ key: 'savings', amount: parts.savings, title: 'Skip savings this paycheck', detail: 'Pick it back up next payday.' });
+    out.push({ key: 'savings', amount: parts.savings, title: 'Skip savings this paycheck', detail: 'Back on next payday.' });
   }
   for (const b of bills) {
     if (b.kind !== 'debt' || !b.recurringId || !b.debtId) continue;
@@ -430,7 +431,7 @@ function shortfallOptions({ state, bills, parts, fund, pay, applied, planned }) 
   }
   for (const b of bills) {
     if (b.kind !== 'subscription' || applied.has(`defer:${b.id}`) || netOf(b) < 0.5) continue;
-    out.push({ key: `defer:${b.id}`, amount: netOf(b), title: `Pause ${b.name}`, detail: `Due ${niceDay(b.date)}. Pause or skip it this month and turn it back on after payday.` });
+    out.push({ key: `defer:${b.id}`, amount: netOf(b), title: `Pause ${b.name}`, detail: `Due ${niceDay(b.date)}.` });
   }
   if (pay) {
     const late = bills

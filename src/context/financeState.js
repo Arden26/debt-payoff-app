@@ -23,14 +23,13 @@ import { linkRecurringToDebts, linkRecurringPayments, undoRecurringPayment, setB
 
 export const INITIAL_STATE = {
   transactions: [],       // { id, type, name, amount, date, category, notes, debtId?, debtApplied?, incomeSource? ('cash' | 'bank') }
-  recurringItems: [],     // { id, name, amount, frequency, nextDate, category, type, color, isActive } + income: payMode ('log'|'ask'|'info'), amountVaries, logFrom, loggedThrough (utils/comingIn.js)
+  recurringItems: [],     // { id, name, amount, frequency, nextDate, category, type, color, isActive, payWith? ('cash' | 'card') } + income: payMode ('log'|'ask'|'info'), amountVaries, logFrom, loggedThrough (utils/comingIn.js)
   savingsGoals: [],       // { id, name, targetAmount, currentAmount, deadline, color, icon }
   plannedExpenses: [],    // { id, name, low, high, urgency, date?, how ('save'|'cash'), saved, perPaycheck?, category, notes, doneAt?, paid? } (utils/freedom.js)
   debts: [],              // { id, name, balance, apr, minPayment, dueDay, bankAccountId?, klarnaKey? }
   bankLinks: [],          // { itemId, institution, accounts, cursor, lastSync, status, health?, provider? } — Plaid / SimpleFIN connections (no tokens)
   bankInbox: [],          // bank deposits waiting to be confirmed as income (settings.reviewBankIncome)
   budgetCategories: DEFAULT_BUDGET_CATEGORIES,
-  aiCoach: null,          // { key, at, data } — last AI coach result, synced so every device shares it
   debtHistory: [],        // { month, at, total, byDebt } — each month's latest balances (utils/debtProgress.js)
   debtPlan: null,         // what the payoff plan expected when it started (utils/debtProgress.js)
   friendDebts: [],        // money between you and friends: { id, person, direction ('i_owe'|'owed_to_me'), amount, balance, date, note, status, payments[] } (utils/friendDebts.js)
@@ -586,9 +585,6 @@ export function reducer(state, action) {
         settings: { ...state.settings, keptDuplicates: [action.key, ...(state.settings.keptDuplicates || [])].slice(0, 500) },
       };
 
-    // AI coach result (cached so it isn't re-requested on every visit)
-    case 'SET_AI_COACH':
-      return { ...state, aiCoach: action.payload };
 
     // Settings
     case 'UPDATE_SETTINGS':

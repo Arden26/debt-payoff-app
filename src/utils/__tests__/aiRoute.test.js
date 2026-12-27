@@ -330,11 +330,10 @@ describe('without cloud AI, nothing reaches the cloud', () => {
     expect(aiRun).not.toHaveBeenCalled();
   });
 
-  it('refuses photos, coach and category guesses that would need the cloud', async () => {
+  it('refuses photos and category guesses that would need the cloud', async () => {
     down();
     expect((await api(photo, { account: FRIEND })).body).toEqual({ error: 'photos_not_on' });
     expect((await api({ action: 'categorize', items: [{ name: 'Cafe', type: 'expense' }] }, { account: FRIEND })).status).toBe(503);
-    expect((await api({ action: 'coach', snapshot: { income: 3000 } }, { account: FRIEND })).status).toBe(503);
     expect((await api({ action: 'categorize', items: [{ name: 'Cafe', type: 'expense' }] }, { account: FRIEND, env: {} })).body).toEqual({ error: 'cloud_not_allowed' });
     expect(aiRun).not.toHaveBeenCalled();
   });

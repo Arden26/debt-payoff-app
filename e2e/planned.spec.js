@@ -47,7 +47,7 @@ for (const style of STYLES) {
     await expect(page.getByText('Dentist cleaning').first()).toBeVisible();
     await page.evaluate(() => { window.location.hash = '/plan'; });
     await expect(page.getByRole('heading', { name: 'Planned expenses' })).toBeVisible();
-    await expect(page.getByText(/3 planned, \$1,295–\$1,895/)).toBeVisible();
+    await expect(page.getByText(/3 planned · \$1,295–\$1,895/)).toBeVisible();
     await page.evaluate(() => { window.location.hash = '/planned'; });
     await expect(page.getByRole('article', { name: 'Windshield' })).toBeVisible();
     await expect(page.getByRole('article', { name: 'New laptop' })).toBeVisible();

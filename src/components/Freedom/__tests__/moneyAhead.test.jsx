@@ -22,19 +22,18 @@ vi.mock('../useFreedom.js', async (orig) => ({
   useFreedom: () => buildFreedom(state, { today: TODAY }),
 }));
 
-const { ForecastCard, SafeToSpendCard, MoneyAhead } = await import('../MoneyAhead.jsx');
+const { ForecastCard, SafeToSpendCard } = await import('../MoneyAhead.jsx');
 
 describe('Money ahead cards (the Plan page Safe to spend opens)', () => {
   it('render with what you have now set (was a blank screen: onHand is not defined)', () => {
     expect(buildFreedom(state, { today: TODAY }).forecast.ready).toBe(true);
     expect(() => renderToString(<ForecastCard />)).not.toThrow();
     expect(() => renderToString(<SafeToSpendCard />)).not.toThrow();
-    expect(() => renderToString(<MoneyAhead />)).not.toThrow();
   });
 
   it('says an overdue bill is overdue instead of "call before today"', () => {
     const html = renderToString(<SafeToSpendCard />);
-    expect(html).toContain('was due');
+    expect(html).toContain('Was due');
     expect(html).not.toMatch(/Call Car loan before/);
   });
 });

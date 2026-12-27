@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   normalizeMerchant, buildMerchantMemory, recallCategory, detectRecurring,
-  buildSnapshot, snapshotKey, debtBudget, payoffImpact, strategyImpact,
+  buildSnapshot, debtBudget, payoffImpact,
 } from '../insights.js';
 
 const TODAY = new Date(2026, 10, 30); // Nov 30 2026, local time
@@ -94,9 +94,6 @@ describe('impact math', () => {
     expect(impact.monthsSaved).toBeGreaterThan(0);
     expect(impact.interestSaved).toBeGreaterThan(0);
   });
-  it('avalanche never costs more interest than snowball', () => {
-    expect(strategyImpact(debts, 250, 'snowball', 'avalanche').interestSaved).toBeGreaterThanOrEqual(0);
-  });
 });
 
 describe('buildSnapshot', () => {
@@ -120,11 +117,5 @@ describe('buildSnapshot', () => {
     expect(snap.debts).toEqual([{ name: 'Visa', balance: 2800, apr: 22.9, minPayment: 85 }]);
     expect(snap.recurring).toContainEqual({ name: 'Spotify', monthly: 12, tracked: true });
     expect(snap.strategy).toBe('snowball');
-  });
-
-  it('has a stable key that ignores small changes', () => {
-    const nudged = { ...snap, cashRemaining: snap.cashRemaining + 3 };
-    expect(snapshotKey(nudged)).toBe(snapshotKey(snap));
-    expect(snapshotKey({ ...snap, cashRemaining: snap.cashRemaining + 500 })).not.toBe(snapshotKey(snap));
   });
 });

@@ -4,7 +4,7 @@
  * money data should stay on their own machines).
  *
  * Turned on only when every LOCAL_AI_* secret below is set AND ASSISTANT_PRIMARY = "local".
- * Then the coach, CSV categorizing and the assistant (text) try the homelab first. If it's
+ * Then CSV categorizing and the assistant (text) try the homelab first. If it's
  * offline, slow or gives an unusable answer, functions/api/ai.js falls back to Workers AI as
  * before, unless LOCAL_AI_FALLBACK = "none", which keeps everything on the homelab and shows
  * "your homelab isn't answering" instead.

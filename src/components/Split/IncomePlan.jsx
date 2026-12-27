@@ -1,8 +1,9 @@
-import { useMemo, useRef } from 'react';
+import { useMemo } from 'react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { Card, CardContent } from '../ui/card.jsx';
 import { CardHead, PageHeader, StatTile } from '../ui/layout.jsx';
 import { fmt } from '../../utils/formatters.js';
+import { getCategoryConfig } from '../../utils/categoryConfig.js';
 import { choosePlan } from '../../utils/splitCalc.js';
 import { buildIncomePlan, INCOME_WEEKS } from '../../utils/incomePlan.js';
 import { CoachCard } from '../AI/CoachCard.jsx';
@@ -11,10 +12,11 @@ import { simulatePayoff, formatMonths } from '../../utils/debtCalc.js';
 import { debtBudget } from '../../utils/insights.js';
 import { TREAT_MAX } from '../../utils/flexPlan.js';
 import { cn } from '../../lib/utils.js';
-import { MoneyAhead } from '../Freedom/MoneyAhead.jsx';
+import { SafeToSpendCard, ForecastCard, StarterFundCard } from '../Freedom/MoneyAhead.jsx';
 import { useFreedom } from '../Freedom/useFreedom.js';
 import { PlannedSummary } from '../Planned/PlannedView.jsx';
-import { JumpNav } from '../ux/JumpNav.jsx';
+import { SectionTabs } from '../ux/SectionTabs.jsx';
+import { Why } from '../ux/Why.jsx';
 import { Collapsible } from '../ux/Collapsible.jsx';
 
 /** Dot / bar colour for each split category tone. */
@@ -61,7 +63,7 @@ function NoIncome() {
 }
 
 /** One "now vs healthy limit" bar. */
-function Meter({ label, now, max, ok, note }) {
+function Meter({ label, now, max, ok }) {
   const pct = max > 0 ? Math.min(100, (now / max) * 100) : now > 0 ? 100 : 0;
   return (
     <div className="space-y-1.5">
@@ -69,14 +71,13 @@ function Meter({ label, now, max, ok, note }) {
         <span className="text-foreground">{label}</span>
         <span className="tabular-nums text-right whitespace-nowrap">
           <span className={cn('font-semibold', ok ? 'text-foreground' : 'text-expense')}>{fmt.currency(now)}</span>
-          <span className="text-muted-foreground"> / {fmt.currency(max)}</span>
         </span>
       </div>
       <div className="h-2 rounded-full bg-muted overflow-hidden">
         <div className={cn('h-full rounded-full transition-all', ok ? 'bg-income' : 'bg-expense')} style={{ width: `${pct}%` }} />
       </div>
       <div className="flex justify-between gap-3 text-xs text-muted-foreground">
-        <span>{note}</span>
+        <span>Healthy limit {fmt.currency(max)}</span>
         <span className={cn('shrink-0', !ok && 'text-expense font-semibold')}>
           {ok ? `${fmt.currency(max - now)} under` : `${fmt.currency(now - max)} over`}
         </span>
@@ -89,18 +90,16 @@ function DebtMeters({ health }) {
   return (
     <div className="space-y-4">
       <Meter
-        label={health.logged ? 'You pay each month' : 'Your payments each month'}
+        label="You pay each month"
         now={health.payments}
         max={health.maxPayments}
         ok={health.paymentsOk}
-        note={`${health.logged ? 'Average of what you logged' : 'Minimums + extra'} · healthy limit ${fmt.currency(health.maxPayments)}`}
       />
       <Meter
         label="You owe in total"
         now={health.balance}
         max={health.maxBalance}
         ok={health.balanceOk}
-        note={`Healthy limit ${fmt.currency(health.maxBalance)}`}
       />
     </div>
   );
@@ -109,44 +108,40 @@ function DebtMeters({ health }) {
 /** "Your month": average income, where it went, and what's left. */
 function MonthOverview({ o }) {
   const rows = [
-    { label: 'Bills', sub: 'rent, utilities, transport, subscriptions…', amount: o.bills, tone: 'expense' },
-    { label: 'Day-to-day', sub: 'food and everything else', amount: o.everyday, tone: 'primary' },
-    { label: 'Shopping & fun', sub: 'shopping, entertainment, personal', amount: o.shopping, tone: 'attention' },
-    { label: 'Debt payments', sub: o.debtLogged ? 'what you logged' : 'minimums + extra (nothing logged yet)', amount: o.debt, tone: 'debt' },
-    { label: 'Savings', sub: 'added to goals', amount: o.savings, tone: 'income' },
+    { label: 'Bills', amount: o.bills, tone: 'expense' },
+    { label: 'Day-to-day', amount: o.everyday, tone: 'primary' },
+    { label: 'Shopping & fun', amount: o.shopping, tone: 'attention' },
+    { label: 'Debt payments', amount: o.debt, tone: 'debt' },
+    { label: 'Savings', amount: o.savings, tone: 'income' },
   ].filter((r) => r.amount > 0.5 || r.label === 'Debt payments');
   const short = o.left < 0;
+  const most = Math.max(o.income, ...rows.map((r) => r.amount), 1);
   return (
-    <Collapsible eyebrow="What actually happened · monthly average" title="Your month" tone={short ? 'bad' : undefined}
-      value={`${fmt.currency(Math.abs(o.left))} ${short ? 'short' : 'left'} each month`}>
-      <div className="space-y-4">
-        <div className="flex items-baseline justify-between gap-3 text-sm">
-          <span className="text-foreground font-semibold">Income</span>
-          <span className="font-semibold tabular-nums text-income">{fmt.currency(o.income)}</span>
-        </div>
-        <ul className="space-y-2.5">
-          {rows.map((r) => (
-            <li key={r.label} className="flex items-baseline gap-2 text-sm">
-              <span className={cn('w-2 h-2 rounded-full shrink-0 self-center', SPLIT_DOT[r.tone])} />
-              <span className="min-w-0">
-                <span className="text-foreground">{r.label}</span>
-                <span className="block text-xs text-muted-foreground">{r.sub}</span>
-              </span>
-              <span className="ml-auto tabular-nums text-foreground whitespace-nowrap">− {fmt.currency(r.amount)}</span>
+    <Card>
+      <CardContent className="pt-5 space-y-4">
+        <CardHead title="Your month" />
+        <p className={cn('font-display text-3xl leading-none tabular-nums', short ? 'text-expense' : 'text-income')}>
+          {fmt.currency(Math.abs(o.left))} <span className="text-base">{short ? 'short' : 'left'}</span>
+        </p>
+        <ul className="space-y-3" aria-label="Average month">
+          {[{ label: 'Income', amount: o.income, tone: 'income' }, ...rows].map((r) => (
+            <li key={r.label} className="space-y-1">
+              <div className="flex items-baseline justify-between gap-3 text-sm">
+                <span className={cn(r.label === 'Income' && 'font-semibold')}>{r.label}</span>
+                <span className="tabular-nums font-semibold">{fmt.currency(r.amount)}</span>
+              </div>
+              <div className="h-2 rounded-full bg-muted overflow-hidden" aria-hidden="true">
+                <div className={cn('h-full rounded-full', SPLIT_DOT[r.tone])} style={{ width: `${Math.max(r.amount > 0 ? 2 : 0, Math.min(100, (r.amount / most) * 100))}%` }} />
+              </div>
             </li>
           ))}
         </ul>
-        <div className={cn('flex items-baseline justify-between gap-3 pt-3 border-t border-border text-sm font-semibold', short ? 'text-expense' : 'text-income')}>
-          <span>{short ? 'Short each month' : 'Left each month'}</span>
-          <span className="tabular-nums">{short ? '− ' : ''}{fmt.currency(Math.abs(o.left))}</span>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          {short
-            ? 'You’ve been spending more than you bring in. The gap usually comes from savings, credit or money you had before.'
-            : 'This is what’s free after everything above. The suggestions below say where it would help most.'}
-        </p>
-      </div>
-    </Collapsible>
+        <Why label="What’s in these">
+          <p>A usual month, averaged from what you’ve logged. Bills are rent, utilities, transport and subscriptions. Day-to-day is food and everything else.{o.debtLogged ? '' : ' Nothing is logged for debt yet, so that’s your minimums plus extra.'}</p>
+          {short && <p>You’ve been spending more than you bring in. The gap usually comes from savings, credit or money you had before.</p>}
+        </Why>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -180,7 +175,7 @@ function NextSteps({ p }) {
   return (
     <Card>
       <CardContent className="pt-5 space-y-4">
-        <CardHead eyebrow="What to do next" title={o.left < 0 ? 'Close the gap, then pay debt faster' : 'Where your spare money should go'} />
+        <CardHead title={o.left < 0 ? 'Close the gap' : 'Your spare money'} />
 
         {plan.allocations.length > 0 && (
           <div className="space-y-2">
@@ -220,31 +215,29 @@ function NextSteps({ p }) {
 
         {cuts.length > 0 && (
           <div className="space-y-2">
-            <div className="eyebrow">{o.left < 0 ? 'Cut these first' : 'To pay debt faster, cut these'}</div>
+            {o.left < 0 ? (
+              <div className="space-y-1.5">
+                <p className="text-sm"><b className="tabular-nums">{fmt.currency(totalCut)}</b> of the <b className="tabular-nums">{fmt.currency(-o.left)}</b> gap</p>
+                <div className="h-2.5 rounded-full bg-muted overflow-hidden" role="img" aria-label={`These cuts close ${Math.min(100, Math.round((totalCut / -o.left) * 100))}% of the gap`}>
+                  <div className="h-full rounded-full bg-income" style={{ width: `${Math.max(2, Math.min(100, (totalCut / -o.left) * 100))}%` }} />
+                </div>
+              </div>
+            ) : <div className="eyebrow">Cut these to pay debt faster</div>}
             <ul className="divide-y divide-border">
               {cuts.map((c) => (
-                <li key={c.category} className="flex items-start justify-between gap-3 py-2">
-                  <div className="min-w-0">
-                    <div className="text-sm text-foreground">{c.category}</div>
-                    <div className="text-xs text-muted-foreground">
-                      You spend {fmt.currency(c.currentAvg)} a month. Spend {fmt.currency(c.currentAvg - c.cutAmount)} instead.
-                    </div>
+                <li key={c.category} className="flex items-center gap-3 py-2.5">
+                  <span className="w-9 h-9 rounded-full bg-muted grid place-items-center text-base shrink-0" aria-hidden="true">{getCategoryConfig(c.category, 'expense').icon}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm text-foreground truncate">{c.category}</div>
+                    <div className="text-xs text-muted-foreground tabular-nums">{fmt.currency(c.currentAvg)} → {fmt.currency(c.currentAvg - c.cutAmount)} a month</div>
                   </div>
                   <div className="text-right shrink-0">
-                    <div className="text-sm font-semibold tabular-nums">−{fmt.currency(c.cutAmount)}/mo</div>
-                    {c.monthsSaved > 0 && (
-                      <div className="text-xs text-income">debt-free {formatMonths(c.monthsSaved)} sooner</div>
-                    )}
+                    <div className="text-sm font-semibold tabular-nums">−{fmt.currency(c.cutAmount)}</div>
+                    {c.monthsSaved > 0 && <div className="text-xs text-income">{formatMonths(c.monthsSaved)} sooner</div>}
                   </div>
                 </li>
               ))}
             </ul>
-            <p className="text-xs text-muted-foreground">
-              Together that’s {fmt.currency(totalCut)} a month.
-              {o.left < 0
-                ? ` It closes ${totalCut >= -o.left ? 'the whole' : `${Math.round((totalCut / -o.left) * 100)}% of the`} ${fmt.currency(-o.left)} gap.`
-                : ' Add it to your extra debt payment on Debt payoff to see the new payoff date.'}
-            </p>
           </div>
         )}
 
@@ -293,7 +286,7 @@ function BudgetTable({ p, setPlanId }) {
   const chosenByYou = p.plan.id !== p.recommendedId;
   const flex = p.plan.flexible ? p.plan : null;
   return (
-    <Collapsible eyebrow="What to aim for" title="Suggested budget" value={chosenByYou ? `Your plan: ${p.plan.label}` : `${p.plan.label} suggested`}>
+    <Collapsible title="Suggested budget" value={chosenByYou ? `Your plan: ${p.plan.label}` : `${p.plan.label} suggested`}>
       <div className="space-y-4">
         <p className="text-sm text-muted-foreground -mt-1">
           {flex
@@ -369,12 +362,12 @@ function BudgetTable({ p, setPlanId }) {
           </ul>
         )}
         {flex && <SpendMore avg={p.avg} />}
-        <ul className="text-xs text-muted-foreground space-y-1 list-disc pl-4">
+        <Why><ul className="space-y-1 list-disc pl-4">
           <li>The plan shares out {fmt.currency(p.planMonthly)} a month ({fmt.currency(p.planWeekly)} a week), the income it plans on.</li>
           {p.month.required > 0 && !flex && <li>Your debt minimums ({fmt.currency(p.paid.minimums)} a month) are set aside first because they’re due either way. The percentages split what’s left.</li>}
           <li>Each amount is rounded down to $5, so up to a few dollars ({fmt.currency(p.month.leftover)} this month) isn’t assigned.</li>
           {p.hasSpending && <li>“Spent/mo” is your monthly average over the same weeks. Red means above the plan.</li>}
-        </ul>
+        </ul></Why>
         {p.month.short > 0 && (
           <p className="text-xs text-expense">Your debt minimums are {fmt.currency(p.month.short)} a month more than this plans on.</p>
         )}
@@ -394,71 +387,70 @@ export function PlanView() {
   const p = useIncomePlan();
   const setPlanId = (id) => dispatch({ type: 'UPDATE_SETTINGS', payload: choosePlan(state.settings, id, p.recommendedId) });
 
-  const root = useRef(null);
   return (
-    <div className="space-y-6" ref={root}>
-      <PageHeader
-        title="Your plan"
-        subtitle="What you can afford, healthy debt and what to do next, worked out from the income, spending and debt payments you’ve logged in the last 13 weeks. It updates as you log more."
-      />
+    <div className="space-y-5">
+      <PageHeader title="Your plan" />
 
-      <JumpNav rootRef={root} deps={[p.ready]} />
-
-      {/* Between now and payday: safe to spend today, the cash-flow forecast, the starter fund. */}
-      <MoneyAhead />
-
-      {/* Things coming up: a windshield, the dentist (utils/freedom.js → plannedExpenses). */}
-      <div data-jump="Planned"><PlannedSummary onOpen={() => { window.location.hash = '/planned'; }} /></div>
-
-      {!p.ready ? <><NoIncome /><CoachCard /></> : (
-        <>
-          <div className="space-y-2" data-jump="Income">
-            <div className="grid grid-cols-2 gap-3">
-              <StatTile label="You earn (average)" value={`${fmt.currency(p.avg.weekly)}/wk`} sub={`${fmt.currency(p.avg.monthly)} a month on average`} tone="income" />
-              <StatTile
-                label="Plan on"
-                value={`${fmt.currency(p.planWeekly)}/wk`}
-                sub={`${fmt.currency(p.planMonthly)} a month`}
-                tone={p.steadiness.label === 'steady' ? 'income' : 'attention'}
-                colorValue
-              />
+      <SectionTabs page="plan" label="Plan sections" sections={[
+        { id: 'payday', label: 'Until payday', content: (
+          <div className="grid gap-4 md:gap-5 md:grid-cols-2 items-start">
+            <SafeToSpendCard />
+            <div className="grid gap-4 md:gap-5 min-w-0">
+              <ForecastCard />
+              {/* Things coming up: a windshield, the dentist (utils/freedom.js → plannedExpenses). */}
+              <PlannedSummary onOpen={() => { window.location.hash = '/planned'; }} />
+              <StarterFundCard />
             </div>
-            <p className="text-xs text-muted-foreground"><b className="text-foreground font-semibold">{STEADINESS[p.steadiness.label]}.</b> {p.planOnText}</p>
-            <p className={cn('text-xs', p.avg.partial ? 'text-attention' : 'text-muted-foreground')}>
-              {coverage(p.avg)}{p.avg.partial && '. It gets more accurate as you log more weeks.'}
-            </p>
           </div>
-
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 items-start">
-            <div data-jump="Month" className="contents"><MonthOverview o={p.overview} /></div>
-            <div data-jump="Budget" className="contents"><BudgetTable p={p} setPlanId={setPlanId} /></div>
+        ) },
+        { id: 'month', label: 'Your month', content: !p.ready ? <NoIncome /> : (
+          <div className="grid gap-4 md:gap-5 lg:grid-cols-2 items-start">
+            <MonthOverview o={p.overview} />
+            <div className="grid gap-4 md:gap-5 min-w-0">
+              <div className="grid grid-cols-2 gap-3">
+                <StatTile label="You earn" value={`${fmt.currency(p.avg.weekly)}/wk`} sub={`${fmt.currency(p.avg.monthly)} a month`} tone="income" />
+                <StatTile
+                  label="Plan on"
+                  value={`${fmt.currency(p.planWeekly)}/wk`}
+                  sub={STEADINESS[p.steadiness.label]}
+                  tone={p.steadiness.label === 'steady' ? 'income' : 'attention'}
+                  colorValue
+                />
+              </div>
+              {p.avg.partial && <p className="text-xs text-attention">{coverage(p.avg)}. It gets more accurate as you log more weeks.</p>}
+              <BudgetTable p={p} setPlanId={setPlanId} />
+              <Why label="Why these numbers">
+                <ul className="space-y-1.5 list-disc pl-4">
+                  <li>{p.planOnText}</li>
+                  {p.why.map((line) => <li key={line}>{line}</li>)}
+                </ul>
+              </Why>
+            </div>
           </div>
-
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 items-start">
-            <Card data-jump="Debt">
-              <CardContent className="pt-5 space-y-4">
-                <CardHead eyebrow="For your income" title="Healthy debt" />
-                <DebtMeters health={p.health} />
-                {!p.health.hasDebts && <p className="text-xs text-muted-foreground">No debts in the app right now.</p>}
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  Healthy means payments of up to 10% of the income this plans on, and owing no more than you could clear in
-                  2 years at that rate. The common 20/10 rule on your full average allows {fmt.currency(p.health.outerPayments)} a month
-                  and {fmt.currency(p.health.outerBalance)} in total. A guide, not financial advice.
-                </p>
-              </CardContent>
-            </Card>
-            <div data-jump="Next steps" className="contents"><NextSteps p={p} /></div>
+        ) },
+        { id: 'next', label: 'Next steps', content: !p.ready ? <><NoIncome /><CoachCard /></> : (
+          <div className="grid gap-4 md:gap-5 lg:grid-cols-2 items-start">
+            <NextSteps p={p} />
+            <div className="grid gap-4 md:gap-5 min-w-0">
+              <CoachCard />
+              <Card>
+                <CardContent className="pt-5 space-y-4">
+                  <CardHead title="Healthy debt" />
+                  <DebtMeters health={p.health} />
+                  {!p.health.hasDebts && <p className="text-xs text-muted-foreground">No debts in the app right now.</p>}
+                  <Why label="What’s healthy?">
+                    <p>
+                      Payments of up to 10% of the income this plans on, and owing no more than you could clear in 2 years at
+                      that rate. The common 20/10 rule on your full average allows {fmt.currency(p.health.outerPayments)} a month
+                      and {fmt.currency(p.health.outerBalance)} in total. A guide, not financial advice.
+                    </p>
+                  </Why>
+                </CardContent>
+              </Card>
+            </div>
           </div>
-
-          <div data-jump="AI coach" className="contents"><CoachCard /></div>
-
-          <Collapsible eyebrow="How it’s worked out" title="Why these numbers">
-            <ul className="space-y-2 text-sm text-muted-foreground list-disc pl-5 marker:text-muted-foreground/50">
-              {p.why.map((line) => <li key={line}>{line}</li>)}
-            </ul>
-          </Collapsible>
-        </>
-      )}
+        ) },
+      ]} />
     </div>
   );
 }
