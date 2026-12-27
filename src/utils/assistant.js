@@ -7,6 +7,7 @@
  * getUpcomingReminders, effectiveBudgetLimit). The AI only ever reads these "facts"; it never does
  * its own maths on raw transactions, so its answers match what the app shows.
  */
+import { todaySpend } from './dailySpend.js';
 import { buildFreedom } from './freedom.js';
 import { simulatePayoff, aprOn, STRATEGY_LABELS } from './debtCalc.js';
 import { debtBudget, buildSnapshot } from './insights.js';
@@ -83,6 +84,7 @@ export function buildAssistantFacts(state, { today = new Date(), page } = {}) {
 
   const safe = freedom?.safe && freedom.safe.status !== 'none' ? freedom.safe : null;
   const snapshot = safely(() => buildSnapshot(state, day));
+  const now = safe ? safely(() => todaySpend(state, { today: todayIso })) : null;
 
   return {
     today: todayIso,
@@ -102,13 +104,16 @@ export function buildAssistantFacts(state, { today = new Date(), page } = {}) {
       debt: r0(plan.overview.debt),
       leftEachMonth: r0(plan.overview.left),
     } : null,
-    safeToSpend: safe ? {
-      perDay: r2(safe.perDay),
-      total: r2(safe.total),
-      days: safe.days,
-      label: safe.label,
+    // The day's limit, its total and label are from before today's spending, as on Today.
+    safeToSpend: safe && now ? {
+      todayLimit: now.limit,
+      spentToday: now.spent,
+      leftToday: now.left,
+      total: r2(now.safe.total),
+      days: now.safe.days,
+      label: now.safe.label,
       status: safe.status,
-      essentialsOnly: Boolean(safe.essentialsOnly),
+      essentialsOnly: Boolean(now.safe.essentialsOnly),
       billsBeforePayday: r2(safe.billsTotal),
       shortBy: safe.short ? r2(safe.short.gap) : 0,
     } : null,
@@ -346,7 +351,8 @@ export function localAnswer(id, facts) {
     const s = facts.safeToSpend;
     if (!s) return facts.income ? 'I can’t tell when your next payday is yet. Log a paycheck or add your pay as a recurring income and I can work it out.' : 'Log some income first (or set your money on hand on the Plan page) and I can work out what’s safe to spend.';
     const until = facts.payday?.date ? ` until payday on ${shortDate(facts.payday.date)}` : ` for the next ${s.days} days`;
-    let text = `${s.label}: ${cents(s.perDay)} a day${until}, ${money(s.total)} in all.`;
+    let text = `${s.label}: ${cents(s.todayLimit)} a day${until}, ${money(s.total)} in all.`;
+    if (s.spentToday > 0) text += ` Today you’ve spent ${cents(s.spentToday)}, ${s.leftToday < 0 ? `${cents(-s.leftToday)} over` : `${cents(s.leftToday)} left`}.`;
     if (s.billsBeforePayday > 0) text += ` That already keeps ${money(s.billsBeforePayday)} back for bills due before then.`;
     if (s.shortBy > 0) text += ` You’re ${money(s.shortBy)} short before payday, so the Plan page shows which changes would cover it.`;
     return text;

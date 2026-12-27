@@ -9,7 +9,7 @@ import { RowActions } from '../ux/RowActions.jsx';
 import { IncomeSourcePicker } from '../Shared/TransactionForm.jsx';
 import { useUndo } from '../../hooks/useUndo.js';
 import { useFreedom, usd } from '../Freedom/useFreedom.js';
-import { safeToSpend } from '../../utils/freedom.js';
+import { todaySpend } from '../../utils/dailySpend.js';
 import { FREQ_LABELS, todayISO, addDays } from '../../utils/formatters.js';
 import { defaultIncomeSource, incomeMode } from '../../utils/incomeSource.js';
 import { incomeAverage } from '../../utils/incomePlan.js';
@@ -258,7 +258,7 @@ function ExpectedCard({ e, freedom, today, onEdit, onDelete, onReceive }) {
   const { state } = useFinance();
   const amount = parseFloat(e.amount) || 0;
   const plan = useMemo(() => whereToPut(state, amount, { freedom, target: e.target, today }), [state, amount, freedom, e.target, today]);
-  const safe = useMemo(() => safeWith(freedom, amount, safeToSpend, state, today), [freedom, amount, state, today]);
+  const safe = useMemo(() => safeWith(amount, todaySpend, state, today), [amount, state, today]);
   const days = e.date ? Math.round((new Date(`${e.date}T00:00:00`) - new Date(`${today}T00:00:00`)) / 86400000) : null;
   const beforePayday = e.date && freedom.payday && e.date < freedom.payday.date;
   return (

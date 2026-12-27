@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { todayLimit, dailyHistory, withDayLimit } from '../dailySpend.js';
+import { todayLimit, todaySpend, dailyHistory, withDayLimit } from '../dailySpend.js';
+import { safeWith } from '../comingIn.js';
 
 const today = '2026-12-07';
 const base = (tx = [], extra = {}) => ({
@@ -43,5 +44,16 @@ describe('daily history', () => {
   it('saves a changed limit and drops old days', () => {
     expect(withDayLimit({ [today]: 40 }, today, 40.2)).toBeNull();
     expect(withDayLimit({ '2026-01-01': 9 }, today, 40)).toEqual({ [today]: 40 });
+  });
+});
+
+describe('one number everywhere', () => {
+  it('the limit, what is left and the coming-in preview agree', () => {
+    const state = base([spend(40)]);
+    const now = todaySpend(state, { today });
+    expect(now).toMatchObject({ spent: 40, left: Math.round((now.limit - 40) * 100) / 100 });
+    expect(now.safe.total / now.safe.days).toBeCloseTo(now.limit, 1);
+    expect(safeWith(70, todaySpend, state, today).now).toBe(now.limit);
+    expect(safeWith(70, todaySpend, state, today).after).toBeGreaterThan(now.limit);
   });
 });

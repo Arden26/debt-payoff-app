@@ -5,7 +5,7 @@ import { PageHeader, CardHead } from '../ui/layout.jsx';
 import { cn } from '../../lib/utils.js';
 import { completeCheckIn } from '../../utils/freedom.js';
 import { haptic } from '../../lib/native.js';
-import { useFreedom, usd, dayName } from './useFreedom.js';
+import { useFreedom, useTodaySpend, usd, dayName } from './useFreedom.js';
 
 /**
  * 6. The weekly 5-minute check-in: categories to check, payments to confirm, how the week went,
@@ -29,6 +29,7 @@ function Step({ n, title, done, children }) {
 export function CheckInView({ onNavigate }) {
   const { state, dispatch } = useFinance();
   const { checkIn, safe, starter } = useFreedom();
+  const now = useTodaySpend();
   const [answered, setAnswered] = useState({});
   const [finished, setFinished] = useState(false);
   const go = (id) => onNavigate?.(id);
@@ -107,7 +108,7 @@ export function CheckInView({ onNavigate }) {
           </div>
         </div>
         {safe.status !== 'none' && (
-          <p className="text-sm text-muted-foreground">{safe.label}: <b className="text-foreground tabular-nums">{usd(safe.perDay)}</b>{safe.payday ? ` a day until ${dayName(safe.payday.date)}` : ''}.</p>
+          <p className="text-sm text-muted-foreground">{now.safe.label || safe.label}: <b className="text-foreground tabular-nums">{usd(now.limit ?? safe.perDay)}</b>{now.spent > 0 ? `, ${usd(now.spent)} spent, ${now.left < 0 ? `${usd(-now.left)} over` : `${usd(now.left)} left`}` : safe.payday ? ` a day until ${dayName(safe.payday.date)}` : ''}.</p>
         )}
         {starter.goal && !starter.full && <p className="text-sm text-muted-foreground">Starter fund: {usd(starter.saved)} of {usd(starter.target)}.</p>}
       </Step>
