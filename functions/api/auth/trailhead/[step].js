@@ -20,7 +20,7 @@
  */
 import {
   DEVICE_COOKIE, accountFromRequest, checkCurrentPassword, checkLogin, createSession, deviceCookie, ensureAuthSchema,
-  hashToken, isLockedOut, isOwner, readCookie, recordFailure, rememberDevice, sessionCookie,
+  hashToken, isKnownDevice, isLockedOut, isOwner, readCookie, recordFailure, rememberDevice, sessionCookie,
 } from '../../../../server/auth.js';
 import {
   addLink, beginFlow, clearStep, finishFlow, freshSignIn, linkFor, readStep, removeLink, startStep, takeStep, trailheadOn, updateStep,
@@ -98,6 +98,10 @@ async function callback({ request, env, db, ip }) {
   }
 
   if (link) {
+    // The owner's account runs the app, so a Trailhead password alone isn't enough: only a browser
+    // that has signed in to it before gets the one tap. A new one needs the password first.
+    const user = await db.prepare('SELECT id, email, role FROM users WHERE id = ?1').bind(link.user_id).first();
+    if (isOwner(env, user) && !(await isKnownDevice(db, user.id, readCookie(request, DEVICE_COOKIE)))) return back('device');
     await recordAuthEvent(db, link.user_id, 'login');
     return back('in', await sessionFor(db, request, link.user_id));
   }
@@ -111,11 +115,13 @@ async function callback({ request, env, db, ip }) {
 /** An account's own proof: its password or recovery code. Trailhead's sign-in alone could be someone holding an unlocked phone. */
 async function proves(db, userId, proof, ip) {
   if (typeof proof !== 'string' || !proof.trim()) return 'wrong_proof';
-  const bad = await checkCurrentPassword(db, userId, proof, ip);
-  if (bad !== 'wrong_password') return bad;
+  // The code first: a right one must not count as a wrong password.
+  if (await isLockedOut(db, [`user:${userId}`, `ip:${ip}`])) return 'locked';
   await ensureRecoverySchema(db);
   const row = await db.prepare('SELECT 1 AS ok FROM recovery_codes WHERE user_id = ?1 AND code_hash = ?2').bind(userId, await hashToken(normalizeCode(proof))).first();
-  return row ? null : 'wrong_proof';
+  if (row) return null;
+  const bad = await checkCurrentPassword(db, userId, proof, ip);
+  return bad === 'wrong_password' ? 'wrong_proof' : bad;
 }
 
 export async function onRequest({ request, env, params }) {

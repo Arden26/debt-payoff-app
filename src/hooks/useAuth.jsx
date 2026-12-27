@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { disablePush } from '../lib/push.js';
+import { notify } from '../lib/notify.js';
 
 /**
  * Sign-in state. The session itself is an HttpOnly cookie the page can't read; this only keeps
@@ -147,6 +148,17 @@ export function AuthProvider({ children }) {
     if (!res.ok) return ERRORS[data.error] || 'Something went wrong. Please try again.';
     if (data.requested) return REQUESTED;
     if (data.recovery) setRecoveryCode(data.recovery);
+    // Whoever had the old password could have connected their own Trailhead, which still opens the account.
+    if (data.account?.trailhead?.linked && (action === 'recover' || (action === 'reset' && fields.token))) {
+      notify({
+        id: 'trailhead-check',
+        title: 'Trailhead can still sign in here',
+        text: 'If that isn’t your Trailhead, disconnect it in Settings.',
+        tone: 'info',
+        duration: 0,
+        action: { label: 'Check', onClick: () => { window.location.hash = '/settings'; } },
+      });
+    }
     if (action === 'signup') { try { localStorage.setItem('financeos_tour', '1'); } catch { /* no tour then */ } }
     // The invite is used up now: take it out of the address bar and history.
     if (action === 'signup' && fields.invite) {

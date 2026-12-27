@@ -55,7 +55,11 @@ account. Then every session, remembered device and reset link ends, and the reco
 Ten refusals in 15 minutes lock it. "Not connected" and "the owner's account" give the same answer.
 
 **Never for the owner's account:** it can reset everyone else's password, so a stolen Trailhead password
-would otherwise become a lasting takeover. The owner uses the recovery code.
+would otherwise become a lasting takeover. The owner uses the recovery code. For the same reason the
+owner's one-tap sign-in works only in a browser that has signed in with the password before, and the
+admin panel makes no reset link for the owner's own account.
+
+Every password change or reset also drops the steps under way for that account (`endSteps`).
 
 ## Combining two accounts
 

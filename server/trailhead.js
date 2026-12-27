@@ -91,6 +91,15 @@ export async function takeStep(db, request, kind, now = Date.now()) {
   return row ? JSON.parse(row.data) : null;
 }
 
+/**
+ * Drops everything under way for this account. Called whenever its password changes: a step begun
+ * with the old password, or a second reset, must not outlive it.
+ */
+export async function endSteps(db, userId) {
+  await ensureTrailheadSchema(db);
+  await db.prepare('DELETE FROM trailhead_steps WHERE instr(data, ?1) > 0').bind(JSON.stringify(userId)).run();
+}
+
 export async function updateStep(db, request, kind, data) {
   await db.prepare('UPDATE trailhead_steps SET data = ?3 WHERE token_hash = ?1 AND kind = ?2').bind(await stepHash(request, kind), kind, JSON.stringify(data)).run();
 }

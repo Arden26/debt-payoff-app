@@ -655,6 +655,7 @@ function InviteLinks({ links, post }) {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'invite_link' }),
       });
       const out = await res.json().catch(() => ({}));
+      if (out.error === 'owner_account') { setError('Your own account uses its recovery code instead.'); return; }
       if (!res.ok || !out.url) throw new Error();
       setUrl(out.url);
       haptic();

@@ -29,6 +29,7 @@ export const RETURN_ERRORS = {
   denied: 'Trailhead didn’t let you in, or you cancelled. You can still sign in with your password.',
   blocked: 'Trailhead says this account can’t use FinanceOS.',
   error: 'Trailhead didn’t answer properly. Try again, or sign in with your password.',
+  device: 'Sign in with your FinanceOS password this once. After that, Trailhead works on this device.',
   waiting: 'Your request to join is still waiting for approval.',
   noreset: 'That Trailhead sign-in can’t change a password here. Use your recovery code.',
   stale: 'Trailhead didn’t ask you to sign in again, so your password wasn’t changed. Try again.',

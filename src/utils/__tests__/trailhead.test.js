@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { onRequest as authRoute } from '../../../functions/api/auth/[action].js';
 import { onRequest as stepRoute } from '../../../functions/api/auth/trailhead/[step].js';
 import { ISSUER, forgetKeys, freshSignIn, reportStatus, verifyIdToken } from '../../../server/trailhead.js';
+import { onRequest as adminRoute } from '../../../functions/api/admin.js';
 import { approveRequest, setSignupMode } from '../../../server/signupAccess.js';
 import { purgeOldMerges } from '../../../server/accountMerge.js';
 import { listBackups } from '../../../server/backups.js';
@@ -368,6 +369,146 @@ withDb('forgot password through Trailhead', () => {
     expect(await trip(b)).toBe('reset');
     expect((await choose(b)).status).toBe(200);
     expect(await canUse('mee', NEW)).toBe(true);
+  });
+});
+
+withDb('what the security review asked for', () => {
+  const NEW = 'a-brand-new-one';
+  const fresh = () => Math.floor(Date.now() / 1000);
+  const db = () => env.USAGE_DB;
+  const count = async (table) => (await db().prepare(`SELECT COUNT(*) AS n FROM ${table}`).first()).n;
+  async function readyToChoose(b) {
+    const { to } = await b.get('trailhead/start?for=reset');
+    person.auth_time = fresh();
+    expect(await b.trip(to)).toBe('reset');
+  }
+  const choose = (b) => b.post('reset', { trailhead: true, password: NEW });
+
+  it('the owner’s one tap needs a browser that used the password before', async () => {
+    const boss = await signUp('owner@example.com', 'boss');
+    await connect(boss);
+    const thief = browser();
+    expect(await thief.trip()).toBe('device');
+    expect((await thief.get('me')).status).toBe(401);
+    await boss.post('logout');
+    expect(await boss.trip()).toBe('in');
+    await thief.post('login', { login: 'boss', password: PW });
+    await thief.post('logout');
+    expect(await thief.trip()).toBe('in');
+  });
+
+  it('the admin panel makes no reset link for the owner', async () => {
+    await signUp('owner@example.com', 'boss');
+    await signUp('a@x.test', 'aaa');
+    const ask = (email) => adminRoute({
+      request: new Request(`${ORIGIN}/api/admin`, { method: 'POST', body: JSON.stringify({ action: 'reset_link', email }) }),
+      env, data: { account: { email: 'owner@example.com', role: 'admin' } },
+    });
+    expect((await ask('owner@example.com')).status).toBe(403);
+    expect((await ask('a@x.test')).status).toBe(200);
+  });
+
+  for (const how of ['trailhead', 'recovery code', 'password change', 'reset link']) {
+    it(`a merge begun with the old password dies with it (${how})`, async () => {
+      const victim = await signUp('a@x.test', 'aaa');
+      await connect(victim);
+      const thief = await signUp('t@x.test', 'ttt');
+      expect((await thief.post('trailhead/merge_other', { proof: PW, login: 'aaa', password: PW })).status).toBe(200);
+      const waiting = browser();
+      await readyToChoose(waiting);
+      const b = browser();
+      let res;
+      if (how === 'trailhead') { await readyToChoose(b); res = await choose(b); }
+      if (how === 'recovery code') res = await b.post('recover', { login: 'aaa', code: victim.recovery, password: NEW });
+      if (how === 'password change') res = await victim.post('password', { current: PW, password: NEW });
+      if (how === 'reset link') {
+        const { createResetToken } = await import('../../../server/passwordReset.js');
+        const { id } = await db().prepare("SELECT id FROM users WHERE username = 'aaa'").first();
+        res = await b.post('reset', { token: await createResetToken(db(), id, 60000), password: NEW });
+      }
+      expect(res.status).toBe(200);
+      expect((await thief.post('trailhead/merge_preview')).body.error).toBe('merge_gone');
+      expect((await waiting.post('reset', { trailhead: true, password: 'the-second-reset' })).body.error).toBe('trailhead_expired');
+    });
+  }
+
+  it('a step works once, even for a browser that keeps its cookie', async () => {
+    const a = await signUp('a@x.test', 'aaa');
+    await connect(a);
+    const b = browser();
+    const { to } = await b.get('trailhead/start?for=reset');
+    const flow = b.jar.get('fos_th');
+    person.auth_time = fresh();
+    expect(await b.trip(to)).toBe('reset');
+    b.jar.set('fos_th', flow);
+    expect(await b.trip(to)).toBe('expired');
+    const step = b.jar.get('fos_th_next');
+    expect((await choose(b)).status).toBe(200);
+    b.jar.set('fos_th_next', step);
+    expect((await choose(b)).body.error).toBe('trailhead_expired');
+  });
+
+  it('a step is only good for its own kind, and for ten minutes', async () => {
+    const a = await signUp('a@x.test', 'aaa');
+    await connect(a);
+    const b = browser();
+    await readyToChoose(b);
+    await db().prepare("UPDATE trailhead_steps SET kind = 'merge' WHERE kind = 'reset'").run();
+    expect((await choose(b)).body.error).toBe('trailhead_expired');
+    const c = browser();
+    await readyToChoose(c);
+    const left = (await db().prepare("SELECT expires_at FROM trailhead_steps WHERE kind = 'reset'").first()).expires_at - Date.now();
+    expect(left).toBeLessThanOrEqual(600000);
+    await db().prepare('UPDATE trailhead_steps SET expires_at = ?1').bind(Date.now() - 1).run();
+    expect((await choose(c)).body.error).toBe('trailhead_expired');
+  });
+
+  it('checks for the owner again at the last step', async () => {
+    const a = await signUp('a@x.test', 'aaa');
+    await connect(a);
+    const b = browser();
+    await readyToChoose(b);
+    env.ADMIN_EMAIL = 'a@x.test';
+    expect((await choose(b)).body.error).toBe('trailhead_expired');
+  });
+
+  it('locks by address and by Trailhead account, each on its own', async () => {
+    const a = await signUp('a@x.test', 'aaa');
+    await connect(a);
+    const win = Math.floor(Date.now() / 900000);
+    for (const key of ['ip:local', 'trailhead_reset:th-1']) {
+      await db().prepare('DELETE FROM auth_attempts').run();
+      await db().prepare('INSERT INTO auth_attempts (key, win, count) VALUES (?1, ?2, 10)').bind(key, win).run();
+      const b = browser();
+      const { to } = await b.get('trailhead/start?for=reset');
+      person.auth_time = fresh();
+      expect(await b.trip(to)).toBe('locked');
+    }
+    await db().prepare('DELETE FROM auth_attempts').run();
+    const c = browser();
+    await readyToChoose(c);
+    await db().prepare("INSERT INTO auth_attempts (key, win, count) VALUES ('ip:local', ?1, 10)").bind(win).run();
+    expect((await choose(c)).status).toBe(429);
+  });
+
+  it('forgets remembered devices and reset links too', async () => {
+    const a = await signUp('a@x.test', 'aaa');
+    await connect(a);
+    const { createResetToken } = await import('../../../server/passwordReset.js');
+    const { id } = await db().prepare('SELECT id FROM users').first();
+    await createResetToken(db(), id, 60000);
+    const b = browser();
+    await readyToChoose(b);
+    expect((await choose(b)).status).toBe(200);
+    expect(await count('password_resets')).toBe(0);
+    expect(await count('known_devices')).toBe(1); // this browser
+    expect(await count('auth_sessions')).toBe(1);
+  });
+
+  it('a right recovery code never counts as a wrong try', async () => {
+    const a = await signUp('a@x.test', 'aaa');
+    await signUp('b@x.test', 'bbb');
+    for (let i = 0; i < 12; i++) expect((await a.post('trailhead/merge_other', { proof: a.recovery, login: 'bbb', password: PW })).status).toBe(200);
   });
 });
 

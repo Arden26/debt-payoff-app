@@ -46,7 +46,7 @@ import {
 import {
   OPEN_SIGNUPS_PER_DAY, REQUESTS_PER_IP, addRequest, createAccount, getSignupMode, hasPassword, isWaiting, listRequests, reservedEmail, trailheadPw,
 } from '../../../server/signupAccess.js';
-import { addLink, clearStep, ensureTrailheadSchema, linkFor, noticeOn, readStep, reportStatus, takeStep, trailheadOn, trailheadReady } from '../../../server/trailhead.js';
+import { addLink, clearStep, endSteps, ensureTrailheadSchema, linkFor, noticeOn, readStep, reportStatus, takeStep, trailheadOn, trailheadReady } from '../../../server/trailhead.js';
 import { mergedInto, purgeOldMerges } from '../../../server/accountMerge.js';
 import { notifyOwner } from '../../../server/push.js';
 import { checkInviteLink, redeemInviteLink, restoreInviteLink } from '../../../server/inviteLinks.js';
@@ -153,6 +153,7 @@ export async function onRequest({ request, env, params, waitUntil }) {
     const bad = await checkCurrentPassword(db, account.userId, body?.current, ip);
     if (bad) return json({ error: bad }, bad === 'locked' ? 429 : 403);
     await setPassword(db, account.userId, body.password);
+    await endSteps(db, account.userId);
     const ended = await endOtherSessions(db, request, account.userId);
     return json({ ok: true, ended });
   }
@@ -245,6 +246,7 @@ export async function onRequest({ request, env, params, waitUntil }) {
         ? await db.prepare('SELECT id, email, username, role, session_id FROM users WHERE id = ?1').bind(step.userId).first() : null;
       if (!user || isOwner(env, user)) { await recordFailure(db, keys); return json({ error: 'trailhead_expired' }, 400); }
       await resetAccount(db, user.id, password);
+      await endSteps(db, user.id);
       await recordAuthEvent(db, user.id, 'login');
       return signIn(user, { recovery: await newRecoveryCode(db, user.id) }, [clearStep('reset')]);
     }
@@ -253,6 +255,7 @@ export async function onRequest({ request, env, params, waitUntil }) {
     const user = await redeemResetToken(db, body.token, password);
     if (!user) { await recordFailure(db, keys); return json({ error: 'bad_link' }, 400); }
     await db.prepare('DELETE FROM known_devices WHERE user_id = ?1').bind(user.id).run();
+    await endSteps(db, user.id);
     await recordAuthEvent(db, user.id, 'login');
     return signIn(user);
   }
@@ -269,6 +272,7 @@ export async function onRequest({ request, env, params, waitUntil }) {
       && !(found && await isKnownDevice(db, found.id, device))) return json({ error: 'locked' }, 429);
     const user = found ? await redeemRecoveryCode(db, found.id, body.code, password) : null;
     if (!user) { await recordFailure(db, keys); return json({ error: 'bad_code' }, 400); }
+    await endSteps(db, user.id);
     await recordAuthEvent(db, user.id, 'login');
     return signIn(user, { recovery: await newRecoveryCode(db, user.id) });
   }
