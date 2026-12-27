@@ -304,7 +304,9 @@ async function answer({ env, waitUntil, data: ctx }, body, onPartial) {
   }
 
   // Arden's homelab first when it's set up (ASSISTANT_PRIMARY = "local"); photos stay on the cloud models.
-  if (localFirst(env) && !chat?.photos) {
+  // Someone who picked the cloud AI skips it, unless everything has to stay on the homelab.
+  const skipLocal = body.engine === 'cloud' && !localOnly(env);
+  if (localFirst(env) && !chat?.photos && !skipLocal) {
     const local = await tryLocal({ env, db: env.USAGE_DB, sessionId, action, chat, model, messages, schema, finish });
     if (local) return local;
     if (localOnly(env)) return (await heldAnswer(chat)) ?? json({ error: 'homelab_offline' }, 503);

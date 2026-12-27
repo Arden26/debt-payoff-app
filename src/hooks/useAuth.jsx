@@ -22,6 +22,7 @@ export const LS_CLEAR_ON_SIGNOUT = [
   'financeos_push_refreshed',
   'financeos_tour',
   'financeos_recovery_nudged', // the next account on this device gets its own reminder
+  'financeos_ai_engine', // which AI answers on this device (src/hooks/useAiEngine.js)
   LS_ACCOUNT,
 ];
 /** Fired on sign-out so in-memory things (the assistant chat) forget too. */

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Sparkles, X, ArrowUp, Check, Plus, Loader2, ImagePlus, Trash2 } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
-import { useAuth, SIGNED_OUT_EVENT } from '../../hooks/useAuth.jsx';
+import { SIGNED_OUT_EVENT } from '../../hooks/useAuth.jsx';
 import { useAI, aiErrorMessage } from '../../hooks/useAI.js';
 import { useSwipeToClose, usePageLock, haptic } from '../../lib/native.js';
 import { showUndo } from '../../lib/undo.js';
@@ -12,6 +12,8 @@ import {
 } from '../../utils/assistant.js';
 import { thinkLocally, movesForAi, planForAi, BRAIN_QUESTIONS } from '../../utils/brain.js';
 import { spendingIn, withSpending, withSpendingCard } from '../../utils/spendingReport.js';
+import { AiPicker } from './AiPicker.jsx';
+import { useAiEngine } from '../../hooks/useAiEngine.js';
 import { ReadAheadSwitch, useReadAhead } from './ReadAheadSwitch.jsx';
 import { readAhead, readingAhead, forgetReadAhead } from '../../lib/readAhead.js';
 import './assistant.css';
@@ -27,6 +29,8 @@ import './assistant.css';
  * - Anything else goes to the AI with a summary of your numbers and recent activity.
  * - For people who turn on "Faster answers", that summary goes to the owner's AI server as soon as
  *   the chat opens and after a change (ReadAheadSwitch.jsx, lib/readAhead.js).
+ * - Which AI that is: AiPicker.jsx. With Apple's, everything stays on the iPhone, and what was said
+ *   there isn't sent along if they switch to another AI later in the chat (`onPhone`).
  * - Photos (receipts, bills, statements) can be attached; they're shrunk on the phone, sent with
  *   that message only, and kept in memory for this chat (never saved or synced).
  * - Suggested changes are cards: nothing is saved (or removed) until you tap Add / Save / Remove,
@@ -62,8 +66,14 @@ function expireIfOld() {
   clearTimeout(wipeTimer);
 }
 
-/** Only the owner, and people the owner gave access in the admin panel (the server checks too). */
-export const useAssistantAllowed = () => Boolean(useAuth().account?.ai);
+/**
+ * The owner, people the owner gave access in the admin panel (the server checks too), and anyone
+ * whose iPhone can answer by itself: that costs nothing and sends nothing.
+ */
+export function useAssistantAllowed() {
+  const { choices, appleReady } = useAiEngine();
+  return choices.server || choices.cloud || appleReady;
+}
 
 /** The ✦ button each style puts in its header. */
 export function AskButton({ className, size = 18, label = false }) {
@@ -99,10 +109,6 @@ function AssistantSheet({ page, onClose }) {
   const [text, setText] = useState('');
   const [photos, setPhotos] = useState([]); // waiting to be sent: { id, type, data, url }
   const [photoNote, setPhotoNote] = useState(null);
-  // Photos are read by cloud AI, so only those allowed it get the button. An account saved on the
-  // phone before this setting existed counts as allowed only for the owner.
-  const { account } = useAuth();
-  const canPhoto = Boolean(account?.cloud ?? account?.admin);
   const fileRef = useRef(null);
   const [closing, setClosing] = useState(false);
   const listRef = useRef(null);
@@ -111,6 +117,10 @@ function AssistantSheet({ page, onClose }) {
   const sheetRef = useSwipeToClose(() => close());
   usePageLock();
   const aiOn = Boolean(state.settings.aiEnabled);
+  const { chatEngine, choices, own } = useAiEngine();
+  // Photos are read by a cloud AI, for those allowed one, or on the iPhone with Apple's AI. An account
+  // saved on the phone before this setting existed counts as allowed only for the owner.
+  const canPhoto = chatEngine === 'apple' || choices.cloud;
   const { on: ahead } = useReadAhead();
   // `state` is new after every change, so this runs when the chat opens and once edits settle.
   useEffect(() => {
@@ -197,7 +207,7 @@ function AssistantSheet({ page, onClose }) {
     }
   }
 
-  async function ask(question, quickId, brainId) {
+  async function ask(question, quickId, brainId, engine = chatEngine) {
     const q = String(question || '').trim();
     const sending = quickId ? [] : photos;
     if ((!q && !sending.length) || loading) return;
@@ -206,12 +216,13 @@ function AssistantSheet({ page, onClose }) {
     setPhotoNote(null);
     if (sending.length) setPhotos([]);
     const images = sending.map(({ type, data, url }) => ({ type, data, url }));
-    const userMsg = { role: 'user', content: q, ...(images.length ? { images } : {}) };
+    const onPhone = engine === 'apple' ? { onPhone: true } : {};
+    const userMsg = { role: 'user', content: q, ...(images.length ? { images } : {}), ...onPhone };
     const history = [...messages, userMsg];
     const askedId = `${Date.now()}-${Math.random()}`;
     add({ id: askedId, ...userMsg });
     // New chat may delete the question before its answer is ready; then the answer goes too.
-    const reply = (msg) => setMessages((m) => (m.some((x) => x.id === askedId) ? [...m, { id: `${Date.now()}-${Math.random()}`, role: 'assistant', ...msg }] : m));
+    const reply = (msg) => setMessages((m) => (m.some((x) => x.id === askedId) ? [...m, { id: `${Date.now()}-${Math.random()}`, role: 'assistant', ...onPhone, ...msg }] : m));
     const earlier = messages.filter((m) => m.role === 'user' && m.content).map((m) => m.content);
     // Decisions first: worked out on this phone, no AI, nothing sent anywhere.
     // Spending they mention on the way is counted in the answer and offered as a card to log.
@@ -238,7 +249,7 @@ function AssistantSheet({ page, onClose }) {
       setTimeout(() => reply({ content: counted(decided.text, () => thinkLocally(local.q, state, { earlier })?.text), local: true, brain: decided, proposals: [...card, ...(decided.proposals || []).map((p) => ({ raw: p, status: 'new' }))] }), 120);
       return;
     }
-    const facts = { ...buildAssistantFacts(state, { page }), moves: movesForAi(state), plan: planForAi([...earlier, q], state) };
+    const facts = { ...buildAssistantFacts(state, { page }), moves: movesForAi(state), plan: planForAi([...(engine === 'apple' ? earlier : messages.filter((m) => m.role === 'user' && m.content && !m.onPhone).map((m) => m.content)), q], state) };
 
     const quick = images.length ? null : quickId ?? matchQuick(local.q);
     if (quick) {
@@ -251,12 +262,12 @@ function AssistantSheet({ page, onClose }) {
     if (images.length) track('assistant:photo');
     const res = await run('chat', {
       facts,
-      messages: history.filter((m) => (m.content || m.images?.length) && !m.needsAi).map((m) => ({
+      messages: history.filter((m) => (m.content || m.images?.length) && !m.needsAi && (engine === 'apple' || !m.onPhone)).map((m) => ({
         role: m.role,
         content: m.content || '',
         ...(m.images?.length ? { images: m.images.map(({ type, data }) => ({ type, data })) } : {}),
       })),
-    }, { retry: true, after: ahead && !images.length ? readingAhead() : null, onPartial: (t) => setDraft({ id: askedId, text: t }) });
+    }, { engine, works: (p) => Boolean(prepareProposal(p, state)), retry: true, after: ahead && engine === 'server' && !images.length ? readingAhead() : null, onPartial: (t) => setDraft({ id: askedId, text: t }) });
     if (res?.chat) {
       const chat = withSpendingCard(res.chat, spent);
       reply({ content: chat.reply, proposals: chat.proposals.map((p) => ({ raw: p, status: 'new' })) });
@@ -296,15 +307,21 @@ function AssistantSheet({ page, onClose }) {
   askRef.current = ask;
 
   // "Try again" after an error: send the last question again, photos included.
-  function tryAgain() {
+  function tryAgain(engine) {
     const lastQ = messages.at(-1)?.role === 'user' ? messages.at(-1) : null;
     clearError();
     if (!lastQ) return;
     setMessages((list) => list.filter((m) => m.id !== lastQ.id));
     if (lastQ.images?.length) setPhotos(lastQ.images.map((p, i) => ({ id: `${lastQ.id}-${i}`, ...p })));
-    setTimeout(() => askRef.current(lastQ.content), 0);
+    setTimeout(() => askRef.current(lastQ.content, undefined, undefined, engine), 0);
   }
-  const canRetry = ['busy', 'ai_error', 'budget_unavailable', 'homelab_offline', 'server_offline'].includes(error) && messages.at(-1)?.role === 'user';
+  const unanswered = messages.at(-1)?.role === 'user';
+  const canRetry = ['busy', 'ai_error', 'budget_unavailable', 'homelab_offline', 'server_offline', 'apple_failed', 'apple_busy'].includes(error) && unanswered;
+  // Apple's AI couldn't: another one they may use, only if they tap it.
+  const elsewhere = error?.startsWith('apple_') && unanswered
+    ? messages.at(-1).images?.length ? (choices.cloud ? 'cloud' : null) : choices.server ? 'server' : choices.cloud ? 'cloud' : null
+    : null;
+  const elsewhereName = elsewhere === 'cloud' ? 'the cloud AI' : own ? 'your AI server' : 'the FinanceOS AI server';
 
   const empty = messages.length === 0;
   const errText = error ? aiErrorMessage(error === 'session_limit' ? 'chat_limit' : error) : null;
@@ -324,7 +341,8 @@ function AssistantSheet({ page, onClose }) {
             <div className="as-intro">
               <p className="as-hello">Ask about your money, or tell me what to add.</p>
               <p className="as-eg">“How did I do between my last two paychecks?” “Add my Chase card, $2,400 at 24.99%, $75 minimum due on the 15th.” “I cancelled Hulu, remove it.” “Can I afford $200 on shoes this week?”{canPhoto ? ' Or send a photo of a receipt, bill or statement.' : ''}</p>
-              <p className="as-note">I answer from your numbers and history in the app. Nothing changes until you tap Add, Save or Remove.{aiOn ? ` Typed questions${canPhoto ? ' and photos' : ''} are sent with a summary of your money and recent activity to the AI.` : ''} Chats stay on this phone only and are deleted 25 minutes after you close them (or now, with New chat).</p>
+              <p className="as-note">I answer from your numbers and history in the app. Nothing changes until you tap Add, Save or Remove.{!aiOn ? '' : chatEngine === 'apple' ? ' Apple’s AI answers typed questions on this iPhone, and nothing is sent.' : ` Typed questions${canPhoto ? ' and photos' : ''} are sent with a summary of your money and recent activity to the AI.`} Chats stay on this phone only and are deleted 25 minutes after you close them (or now, with New chat).</p>
+              <AiPicker chat />
               <ReadAheadSwitch />
             </div>
           )}
@@ -342,7 +360,7 @@ function AssistantSheet({ page, onClose }) {
               )
               : m.needsAi ? (
                 <div key={m.id} className="as-msg is-bot">
-                  <p>To answer that I need the AI, which is off. Turning it on sends a summary of your numbers and recent activity (no notes or bank logins), {canPhoto ? 'and any photo you attach, ' : ''}to the AI when you ask something. The quick questions below work without it.</p>
+                  <p>To answer that I need the AI, which is off. {chatEngine === 'apple' ? 'You picked Apple’s AI, so it works on this iPhone and nothing is sent.' : `Turning it on sends a summary of your numbers and recent activity (no notes or bank logins)${canPhoto ? ', and any photo you attach,' : ''} to the AI when you ask something.`} The quick questions below work without it.</p>
                   <button className="as-turn-on" onClick={turnOnAi}><Sparkles size={15} /> Turn on AI and ask</button>
                 </div>
               ) : (
@@ -362,7 +380,13 @@ function AssistantSheet({ page, onClose }) {
           {errText && (
             <div className="as-msg is-bot as-error" role="alert">
               {errText}
-              {canRetry && <button className="as-retry" onClick={tryAgain}>Try again</button>}
+              {canRetry && <button className="as-retry" onClick={() => tryAgain()}>Try again</button>}
+              {elsewhere && (
+                <>
+                  <button className="as-retry" onClick={() => tryAgain(elsewhere)}>Ask {elsewhereName} this once</button>
+                  <span className="as-note">That sends this question with a summary of your money.</span>
+                </>
+              )}
             </div>
           )}
         </div>

@@ -1,4 +1,6 @@
 import { useCallback, useState } from 'react';
+import { APPLE_WHY, askApple } from '../lib/appleAi.js';
+import { useAiEngine } from './useAiEngine.js';
 import { track } from '../lib/usage.js';
 
 const MESSAGES = {
@@ -14,10 +16,16 @@ const MESSAGES = {
   cloud_not_allowed: 'AI help isn’t turned on for your account.',
   photos_not_on: 'Photos aren’t turned on for your account.',
   photos_need_cloud: 'Photos need a cloud AI, and this app is set to use only your homelab.',
+  apple_refused: 'Apple’s AI won’t answer that one. Try wording it differently.',
+  apple_busy: 'Your iPhone is busy right now. Try again in a moment.',
+  apple_failed: 'Apple’s AI couldn’t answer that on this iPhone.',
+  apple_no_text: 'Apple’s AI in this app reads printed words in photos, and I couldn’t find any in that one. Try a closer, sharper photo.',
   chat_limit: 'You’ve asked the assistant a lot today. It’s back tomorrow; the quick questions still work.',
 };
 
 export function aiErrorMessage(code) {
+  const why = code?.startsWith('apple_') && APPLE_WHY[code.slice(6)];
+  if (why) return `This device is set to Apple’s AI, which can’t answer here. ${why} Or pick another AI in Settings.`;
   return MESSAGES[code] ?? 'Something went wrong with the AI. Try again later.';
 }
 
@@ -50,13 +58,13 @@ async function readPieces(res, onPartial) {
   return end;
 }
 
-async function callOnce(action, payload, onPartial) {
+async function callOnce(action, payload, onPartial, engine) {
   onPartial?.('');
   try {
     const res = await fetch('/api/ai', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, ...payload, ...(onPartial ? { stream: true } : {}) }),
+      body: JSON.stringify({ action, ...payload, ...(engine === 'cloud' ? { engine } : {}), ...(onPartial ? { stream: true } : {}) }),
       // Long enough for the homelab (up to ~100 s on its CPU) plus a cloud fallback after it.
       signal: AbortSignal.timeout(150000),
     });
@@ -77,31 +85,38 @@ async function callOnce(action, payload, onPartial) {
  * `retry: true` (the assistant) tries once more after a short wait when the AI was busy or a
  * connection dropped, so a moment of "busy" doesn't end the conversation. `after`: a promise to
  * wait for first (it must never reject). `onPartial` gets the reply so far while it's being written
- * ('' = start over).
+ * ('' = start over). `engine` asks another AI just this once; `works` is for Apple's (lib/appleAi.js).
  */
 export function useAI() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  const run = useCallback(async (action, payload, { retry = false, after = null, onPartial, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) => {
-    if (!navigator.onLine) { setError('offline'); return null; }
+  const { engine: usual, chatEngine } = useAiEngine();
+
+  const run = useCallback(async (action, payload, { engine = action === 'chat' ? chatEngine : usual, works, retry = false, after = null, onPartial, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) => {
+    if (engine !== 'apple' && !navigator.onLine) { setError('offline'); return null; }
     setLoading(true);
     setError(null);
     track(action === 'chat' ? 'assistant:ask' : 'ai:categorize');
     try {
+      if (engine === 'apple') {
+        const out = await askApple(action, payload, { works });
+        if (out.error) { setError(out.error); return null; }
+        return out.body;
+      }
       if (after) await after; // the server is still reading ahead: asking now would only be turned away
       const started = Date.now();
-      let out = await callOnce(action, payload, onPartial);
+      let out = await callOnce(action, payload, onPartial, engine);
       if (retry && out.error && RETRYABLE.has(out.error) && Date.now() - started < RETRY_WITHIN_MS && navigator.onLine) {
         await sleep(RETRY_DELAY_MS);
-        out = await callOnce(action, payload, onPartial);
+        out = await callOnce(action, payload, onPartial, engine);
       }
       if (out.error) { setError(out.error === 'network' ? 'ai_error' : out.error); return null; }
       return out.body;
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [usual, chatEngine]);
 
   return { run, loading, error, clearError: () => setError(null) };
 }

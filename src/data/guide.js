@@ -72,6 +72,7 @@ export const GUIDE = [
       'Tap ✦ to ask about your money or add things by typing. Nothing saves until you say so.',
       'Tell it a plan, like paying a card and then using it for a bill. It checks dates, room and cost.',
       'Answers appear as they’re written. Changes to your data show once they’re ready to check.',
+      'Settings → Which AI answers: a server, or Apple’s AI on your iPhone, which sends nothing anywhere.',
       'Faster answers, when offered, sends your summary when you open the chat. It’s off until you turn it on.',
     ],
   },

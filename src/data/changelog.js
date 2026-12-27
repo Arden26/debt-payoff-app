@@ -25,6 +25,15 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.46.0',
+    date: '2026-12-27',
+    title: 'AI that stays on your iPhone',
+    items: [
+      { icon: 'phone', title: 'Apple’s AI, as a choice', text: 'In the iPhone app, let Apple Intelligence answer. Your numbers never leave the phone.' },
+      { icon: 'sparkles', title: 'Pick which AI answers', text: 'Choose in Settings or the assistant. It’s never switched to another one behind your back.' },
+    ],
+  },
+  {
     version: '1.45.0',
     date: '2026-12-27',
     title: 'Catches more glitches',

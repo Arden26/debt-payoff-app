@@ -20,6 +20,8 @@ import { Switch } from './Switch.jsx';
 import { FoldRow } from './FoldRow.jsx';
 import { OpenOutside } from '../Shared/OpenOutside.jsx';
 import { embedded } from '../../lib/embedded.js';
+import { AiPicker } from '../AI/AiPicker.jsx';
+import { useAiEngine } from '../../hooks/useAiEngine.js';
 import { ReadAheadSwitch } from '../AI/ReadAheadSwitch.jsx';
 
 const MODES = [
@@ -40,6 +42,7 @@ function remindersValue({ notificationsEnabled, reminderDaysBefore }) {
 export function SettingsView({ onNavigate }) {
   const { state, dispatch, dbStatus } = useFinance();
   const { mode, style, setMode, setStyle } = useTheme();
+  const { engine: aiEngine } = useAiEngine();
   const aiEnabled = Boolean(state.settings.aiEnabled);
   const { account } = useAuth();
   const cloud = Boolean(account?.cloud ?? account?.admin);
@@ -117,8 +120,12 @@ export function SettingsView({ onNavigate }) {
           <div className="flex-1 min-w-0">
             <p className="text-sm font-semibold text-foreground">Answers in its own words, and import sorting</p>
             <p className="text-xs text-muted-foreground mt-1">
-              Sends a summary of your money to the app owner’s private server{cloud ? ', or Cloudflare Workers AI,' : ''} when you ask the
-              assistant something, or merchant names when you sort an import. Off means nothing is ever sent. The money coach on Plan doesn’t use it.
+              {aiEngine === 'apple'
+                ? 'Worked out on your iPhone when you ask the assistant something or sort an import. Nothing is sent to an AI.'
+                : aiEngine === 'cloud'
+                  ? 'Sends a summary of your money to a cloud AI when you ask the assistant something, or merchant names when you sort an import. Off means nothing is ever sent.'
+                  : `Sends a summary of your money to the app owner’s private server${cloud ? ', or Cloudflare Workers AI,' : ''} when you ask the assistant something, or merchant names when you sort an import. Off means nothing is ever sent.`}
+              {' '}The money coach on Plan doesn’t use it.
             </p>
           </div>
           <Switch
@@ -127,6 +134,7 @@ export function SettingsView({ onNavigate }) {
             onChange={(v) => dispatch({ type: 'UPDATE_SETTINGS', payload: { aiEnabled: v } })}
           />
         </div>
+        <AiPicker className="card px-4 pt-4 pb-1" />
         <ReadAheadSwitch className="card p-4" />
       </section>
 
