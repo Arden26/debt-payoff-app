@@ -90,6 +90,7 @@ export const GUIDE = [
     id: 'email', page: 'settings', title: 'Bank emails',
     tips: [
       'Turn on transaction alerts at your bank, then connect your email in Settings.',
+      'Email is read every few minutes, even with the app closed. With Payment reminders on, you’re told about each alert.',
       'Purchases show up from the alert. When the bank sync brings the same one, it isn’t counted twice.',
     ],
   },

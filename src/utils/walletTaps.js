@@ -12,6 +12,7 @@
  * Bank alert emails (server/mail) come through here too, with source 'email', and follow the same
  * rules. One purchase can be heard about by tap, email, bank and by hand: whichever comes first
  * makes the entry, and the others only mark it (walletTapId, or alsoSeen for a second one).
+ * A reversal email takes back an unconfirmed purchase; a refund comes in as income.
  */
 import { toISODate } from './formatters.js';
 import { buildMerchantMemory, normalizeMerchant, recallCategory } from './insights.js';
@@ -81,11 +82,24 @@ export function applyWalletTaps(state, taps, newId) {
   const fresh = [];
   const ids = [];
   let matched = 0;
+  let removed = 0;
   for (const tap of [...list].sort((a, b) => (a.at || 0) - (b.at || 0))) {
     ids.push(tap.id);
     if (known.has(tap.id)) continue;
     known.add(tap.id);
     const source = sourceOf(tap);
+    if (tap.type === 'reversal') {
+      // Only what no bank line has confirmed: the bank removes its own reversed charges.
+      const gone = (t) => isCaptured(t) && !t.bankTxnId && t.type === 'expense' && Math.abs((Number(t.amount) || 0) - Number(tap.amount)) < 0.005
+        && Math.abs(Date.parse(t.date) - (tap.at || Date.now())) <= 7 * 86400000;
+      const i = fresh.findIndex(gone);
+      if (i >= 0) fresh.splice(i, 1);
+      else {
+        const j = transactions.findIndex(gone);
+        if (j >= 0) { transactions.splice(j, 1); removed += 1; }
+      }
+      continue;
+    }
     const type = tap.type === 'income' ? 'income' : 'expense';
     const name = String(tap.merchant || '').trim() || (source === 'email' ? 'Bank alert' : 'Apple Pay');
     const txn = {
@@ -93,7 +107,7 @@ export function applyWalletTaps(state, taps, newId) {
       name,
       amount: Math.round(Number(tap.amount) * 100) / 100,
       date: toISODate(new Date(tap.at || Date.now())),
-      category: recallCategory(memory, name, type) || keywordCategory(name, type)?.category || 'Other',
+      category: tap.refund ? 'Refund' : recallCategory(memory, name, type) || keywordCategory(name, type)?.category || 'Other',
       notes: '',
       source,
       walletTapId: tap.id,
@@ -114,10 +128,10 @@ export function applyWalletTaps(state, taps, newId) {
       continue;
     }
     // Deposits the person wants to check first wait for the bank's copy.
-    if (type === 'income' && reviewIncome) continue;
+    if (type === 'income' && !tap.refund && reviewIncome) continue;
     fresh.push({ ...txn, id: newId() });
   }
-  if (!fresh.length && !matched) return { state, added: 0, matched: 0, ids };
+  if (!fresh.length && !matched && !removed) return { state, added: 0, matched: 0, ids };
   transactions = [...fresh.reverse(), ...transactions];
   return { state: { ...state, transactions }, added: fresh.length, matched, ids };
 }
