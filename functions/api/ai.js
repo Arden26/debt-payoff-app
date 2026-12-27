@@ -28,7 +28,7 @@ import {
   sanitizeSnapshot, coachMessages, validateCoach, COACH_SCHEMA,
   sanitizeItems, categorizeMessages, validateCategories, CATEGORIZE_SCHEMA,
   sanitizeFacts, sanitizeTurns, turnsHaveImages, chatMessages, validateChat, CHAT_SCHEMA,
-  claimsUnmadeChange, withUnchangedNote, splitFacts, recentTurns, BRIEF_CHAT_SCHEMA, partialReply, asksForChange,
+  claimsUnmadeChange, withUnchangedNote, splitFacts, recentTurns, BRIEF_CHAT_SCHEMA, compactFacts, partialReply, asksForChange,
 } from '../../server/aiPrompts.js';
 import { runHaikuChat, HAIKU_MODEL, HAIKU_DAILY_CHATS } from '../../server/claudeChat.js';
 import { runLocal, localFirst, localOnly, localMaxFacts, LOCAL_EXTRA_TOKENS } from '../../server/localAI.js';
@@ -79,7 +79,7 @@ async function readAhead(env, account, body) {
     const slot = await reserve(db, await hashScope(`${account.sessionId}:warm`), 0, { perSession: DAILY_WARMS });
     if (!slot.ok) return json({ warm: false });
     // The same system message the question will send, character for character.
-    const [system] = chatMessages(sanitizeFacts(splitFacts(body.facts).rest, localMaxFacts(env)), [], {}, { brief: true });
+    const [system] = chatMessages(compactFacts(sanitizeFacts(splitFacts(body.facts).rest, localMaxFacts(env))), [], {}, { brief: true });
     const { ms } = await warmServer(env, system);
     return json({ warm: true, ms });
   } catch {
@@ -294,7 +294,8 @@ async function answer({ env, waitUntil, data: ctx }, body, onPartial) {
     // The homelab reads a shorter version of the facts: prompt length is most of its wait.
     if (localFirst(env) && !photos) {
       chat.own = await serverOn(env, env.USAGE_DB);
-      chat.localMessages = chatMessages(sanitizeFacts(rest, localMaxFacts(env)), recentTurns(turns, LOCAL_MAX_TALK), now, { brief: chat.own });
+      const facts = sanitizeFacts(rest, localMaxFacts(env));
+      chat.localMessages = chatMessages(chat.own ? compactFacts(facts) : facts, recentTurns(turns, LOCAL_MAX_TALK), now, { brief: chat.own });
       // "I added it" is checked before it's shown, so a request for a change waits for the whole answer.
       if (onPartial && !asksForChange(turns)) {
         chat.onText = (text) => onPartial(partialReply(text));

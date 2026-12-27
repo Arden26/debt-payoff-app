@@ -25,6 +25,15 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.40.1',
+    date: '2026-12-27',
+    title: 'Quicker with everyday things',
+    items: [
+      { icon: 'wallet', title: 'Log spending in a snap', text: 'Tell the assistant “I spent $12 at Target” and the Add button shows right away.' },
+      { icon: 'zap', title: 'Less waiting', text: 'The AI has less to read, so answers can start and finish sooner.' },
+    ],
+  },
+  {
     version: '1.40.0',
     date: '2026-12-27',
     title: 'A plan that moves with you',

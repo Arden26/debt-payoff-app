@@ -219,6 +219,15 @@ function AssistantSheet({ page, onClose }) {
       : content !== without() ? `${content}\n\nThat counts the ${spent.said}. Tap Add to log it.`
         : `${content}\n\nTap Add to log the ${spent.said}.`);
     const card = spent?.rest ? [{ raw: spent.proposal, status: 'new' }] : [];
+    // Nothing but spending: offered to log at once, no AI needed.
+    if (spent && !spent.rest) {
+      track('assistant:brain');
+      const today = (s) => localAnswer('safe', buildAssistantFacts(s, { page }));
+      const after = today(withSpending(state, spent));
+      const counts = after && after !== today(state); // money on hand may already have it taken off
+      setTimeout(() => reply({ content: `Got it, ${spent.said}. Tap Add to log it.${counts ? `\n\nWith that counted: ${after}` : ''}`, local: true, proposals: [{ raw: spent.proposal, status: 'new' }] }), 120);
+      return;
+    }
     const decided = images.length || (quickId && !brainId) ? null : thinkLocally(local.q, local.state, { earlier });
     if (decided) {
       track('assistant:brain');
