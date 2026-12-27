@@ -3,14 +3,16 @@ import { useFinance } from '../../context/FinanceContext.jsx';
 import { Card, CardContent } from '../ui/card.jsx';
 import { CardHead, PageHeader, StatTile } from '../ui/layout.jsx';
 import { fmt } from '../../utils/formatters.js';
-import { BREAKDOWNS, choosePlan } from '../../utils/splitCalc.js';
+import { choosePlan } from '../../utils/splitCalc.js';
 import { buildIncomePlan, INCOME_WEEKS } from '../../utils/incomePlan.js';
 import { CoachCard } from '../AI/CoachCard.jsx';
 import { generatePersonalizedPlan, planOverride } from '../../utils/smartStrategy.js';
 import { simulatePayoff, formatMonths } from '../../utils/debtCalc.js';
 import { debtBudget } from '../../utils/insights.js';
+import { TREAT_MAX } from '../../utils/flexPlan.js';
 import { cn } from '../../lib/utils.js';
 import { MoneyAhead } from '../Freedom/MoneyAhead.jsx';
+import { useFreedom } from '../Freedom/useFreedom.js';
 import { PlannedSummary } from '../Planned/PlannedView.jsx';
 import { JumpNav } from '../ux/JumpNav.jsx';
 import { Collapsible } from '../ux/Collapsible.jsx';
@@ -263,19 +265,45 @@ function NextSteps({ p }) {
   );
 }
 
+/** When you can spend a bit more, and where you are with it (utils/flexPlan.js → goodWeek). */
+function SpendMore({ avg }) {
+  const { safe } = useFreedom();
+  const t = safe?.treat;
+  if (!t) return null;
+  const now = t.amount > 0
+    ? `Good week: you have an extra ${fmt.currency(t.amount)} to spend.`
+    : t.needs === 'bills'
+      ? `Good week! ${fmt.currency(t.would)} extra is yours once you have enough for the bills due in the next 10 days.`
+      : `The last 7 days brought in ${fmt.currency(t.earned)}. Go over your usual ${fmt.currency(avg.weekly)} and a fifth of the extra is yours, up to ${fmt.currency(TREAT_MAX)}.`;
+  return (
+    <div className="rounded-xl border border-border px-3 py-2.5 text-sm space-y-1">
+      <p className="font-semibold">Spend a bit more</p>
+      <p className="text-muted-foreground">{now}</p>
+      <p className="text-muted-foreground">
+        {t.carried > 0
+          ? `You also kept ${fmt.currency(t.carried)} from last pay period, so it’s added to this one.`
+          : `Spend less than your limit and what’s left, up to ${fmt.currency(TREAT_MAX)}, moves into your next pay period.`}
+      </p>
+    </div>
+  );
+}
+
 /** Suggested budget per week and per month, next to actual spending. */
 function BudgetTable({ p, setPlanId }) {
   const chosenByYou = p.plan.id !== p.recommendedId;
+  const flex = p.plan.flexible ? p.plan : null;
   return (
     <Collapsible eyebrow="What to aim for" title="Suggested budget" value={chosenByYou ? `Your plan: ${p.plan.label}` : `${p.plan.label} suggested`}>
       <div className="space-y-4">
         <p className="text-sm text-muted-foreground -mt-1">
-          {chosenByYou
+          {flex
+            ? `Built from your own bills and updated each time you log income. ${flex.reasons[0]}`
+            : chosenByYou
             ? `You picked ${p.plan.label}. The split calculator and suggested budget limits use it too. ${p.recommendedReason}`
             : `${p.recommendedReason} The split calculator and suggested budget limits use this plan too.`}
         </p>
         <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Budget breakdown">
-          {BREAKDOWNS.map((b) => {
+          {p.plans.map((b) => {
             const active = b.id === p.plan.id;
             return (
               <button
@@ -316,7 +344,7 @@ function BudgetTable({ p, setPlanId }) {
                       <span className="min-w-0">
                         <span className="block [overflow-wrap:anywhere]">{part.label}</span>
                         <span className="block text-xs text-muted-foreground tabular-nums">
-                          {part.required > 0
+                          {flex ? flex.notes[part.id] : part.required > 0
                             ? `minimums${part.percent ? ` + ${part.percent}% extra` : ''}`
                             : `${part.percent}% of what’s left`}
                         </span>
@@ -335,9 +363,15 @@ function BudgetTable({ p, setPlanId }) {
             })}
           </tbody>
         </table>
+        {flex && flex.uncovered.length > 0 && (
+          <ul className="text-xs text-attention space-y-1">
+            {flex.uncovered.map((u) => <li key={u.id}>{u.text}</li>)}
+          </ul>
+        )}
+        {flex && <SpendMore avg={p.avg} />}
         <ul className="text-xs text-muted-foreground space-y-1 list-disc pl-4">
           <li>The plan shares out {fmt.currency(p.planMonthly)} a month ({fmt.currency(p.planWeekly)} a week), the income it plans on.</li>
-          {p.month.required > 0 && <li>Your debt minimums ({fmt.currency(p.paid.minimums)} a month) are set aside first because they’re due either way. The percentages split what’s left.</li>}
+          {p.month.required > 0 && !flex && <li>Your debt minimums ({fmt.currency(p.paid.minimums)} a month) are set aside first because they’re due either way. The percentages split what’s left.</li>}
           <li>Each amount is rounded down to $5, so up to a few dollars ({fmt.currency(p.month.leftover)} this month) isn’t assigned.</li>
           {p.hasSpending && <li>“Spent/mo” is your monthly average over the same weeks. Red means above the plan.</li>}
         </ul>

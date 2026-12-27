@@ -247,6 +247,11 @@ export function SafeToSpendCard({ className }) {
               <span className="tabular-nums font-semibold">{usd(day.total)}</span>
             </li>
           </ul>
+          {day.waiting?.length > 0 && (
+            <p className="text-xs text-attention">
+              Not held back: {[...new Set(day.waiting.map((b) => b.name.trim()))].join(' and ')} ({usd(day.waiting.reduce((s, b) => s + b.amount, 0))}). Your plan has no money for {day.waiting.length === 1 ? 'it' : 'them'} yet. <a className="font-semibold text-primary hover:underline" href="#/plan">See your plan</a>
+            </p>
+          )}
           {day.other && (
             <p className="text-xs text-muted-foreground">
               {day.basis === 'money'

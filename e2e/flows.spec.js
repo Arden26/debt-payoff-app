@@ -194,8 +194,20 @@ test('split calculator splits a typed amount', async ({ page, errors }) => {
   await openApp(page, { route: 'split' });
   await page.getByPlaceholder('0.00').fill('1234.57');
   await expect(page.getByText(/Not assigned/).first()).toBeVisible();
-  // Ideal, Conservative, Reconstruction and Emergency, each with its own breakdown.
-  await expect(page.getByText(/Not assigned/)).toHaveCount(4);
+  // Flexible (from your own bills), Ideal, Conservative, Reconstruction and Emergency.
+  await expect(page.getByText(/Not assigned/)).toHaveCount(5);
+  expect(errors).toEqual([]);
+});
+
+test('Plan: the Flexible plan is used by default and explains itself', async ({ page, errors }) => {
+  const { saves } = await openApp(page, { route: 'plan' });
+  await page.getByRole('button', { name: /Suggested budget/ }).click();
+  await expect(page.getByRole('radio', { name: /Flexible/ })).toBeChecked();
+  await expect(page.getByText(/Built from your own bills/)).toBeVisible();
+  await expect(page.getByText('Spend a bit more')).toBeVisible();
+  await page.getByRole('radio', { name: 'Ideal' }).click();
+  await waitForSave(saves, (s) => s.settings.planChoice === 'ideal');
+  await expect(page.getByText(/You picked Ideal/)).toBeVisible();
   expect(errors).toEqual([]);
 });
 

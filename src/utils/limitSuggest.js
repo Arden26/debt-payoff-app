@@ -142,13 +142,15 @@ export function suggestLimits(state, { today = new Date() } = {}) {
       const target = Math.max(planRow, paid.minimums, paid.planned);
       suggested = roundUp(target);
       reason = bucket && planRow >= Math.max(paid.minimums, paid.planned)
-        ? `Your ${plan.plan.label} plan's Debt row: minimums ${usd(paid.minimums)} plus its ${plan.plan.shares.debt}% for extra payments.`
+        ? plan.plan.flexible
+          ? `Your ${plan.plan.label} plan's Debt row: ${plan.plan.notes.debt}.`
+          : `Your ${plan.plan.label} plan's Debt row: minimums ${usd(paid.minimums)} plus its ${plan.plan.shares.debt}% for extra payments.`
         : `Your minimums${paid.planned > paid.minimums ? ' + extra' : ''}, ${usd(Math.max(paid.minimums, paid.planned))} a month.`;
       if (paid.logged) reason += ` You’ve paid about ${usd(paid.actual)} a month lately.`;
     } else if (g === 'savings') {
       if (!bucket || !bucket.savings) continue;
       suggested = bucket.savings;
-      reason = `Your ${plan.plan.label} plan sets aside ${plan.plan.shares.savings}% of planned income.`;
+      reason = `Your ${plan.plan.label} plan sets aside ${Math.round(plan.plan.shares.savings)}% of planned income.`;
     } else {
       if (s.typical < 1) continue;
       const base = s.typical;

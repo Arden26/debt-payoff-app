@@ -25,6 +25,17 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.40.0',
+    date: '2026-12-27',
+    title: 'A plan that moves with you',
+    items: [
+      { icon: 'sparkles', title: 'The Flexible plan', text: 'Your plan now starts from your real bills and updates every time you log income.' },
+      { icon: 'heart', title: 'Room for you', text: 'Savings and shopping get a little whenever your must-pays are covered.' },
+      { icon: 'wallet', title: 'Spend a bit more', text: 'A good week, or spending under your limit, gives you a little extra to enjoy.' },
+      { icon: 'calendar', title: 'Tips count too', text: 'Your daily limit now expects a careful share of the tips you’ll earn before payday.' },
+    ],
+  },
+  {
     version: '1.39.5',
     date: '2026-12-27',
     title: 'Close it any time',

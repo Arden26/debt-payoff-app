@@ -8,6 +8,8 @@ import { cn } from '../../lib/utils.js';
 import { SPLIT_DOT as DOT } from './IncomePlan.jsx';
 import { PaycheckActions, takeSplitAmount } from './Paycheck.jsx';
 
+const SHORT = { everyday: 'Day-to-day' };
+
 const pill = (active) => cn(
   'px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors',
   active ? 'border-primary/50 bg-primary/10 text-foreground' : 'border-border text-muted-foreground hover:text-foreground'
@@ -33,10 +35,11 @@ export function SplitView() {
   // Same recommendation as What you can afford, so "Suggested" follows it as income and spending change.
   const income = useMemo(
     () => buildIncomePlan(state),
-    [state.transactions, state.debts, state.settings] // eslint-disable-line react-hooks/exhaustive-deps
+    [state.transactions, state.debts, state.settings, state.recurringItems] // eslint-disable-line react-hooks/exhaustive-deps
   );
   const recommendedId = income.ready ? income.recommendedId : undefined;
-  const view = resolveSplitView(state.settings, recommendedId);
+  const plans = income.plans ?? BREAKDOWNS; // the Flexible plan first, once there are bills to plan around
+  const view = resolveSplitView(state.settings, recommendedId, plans);
   const yourPlanId = chosenPlanId(state.settings, recommendedId);
   const save = (payload) => dispatch({ type: 'UPDATE_SETTINGS', payload });
   // "Suggested" and "Pick one" also set your plan for the whole app (see chosenPlanId).
@@ -45,9 +48,9 @@ export function SplitView() {
       : id === 'pick' ? { splitView: id, planChoice: view.pickedId }
         : { splitView: id }
   );
-  const minimumsNote = income.ready && income.minimumsShare > 0;
+  const minimumsNote = income.ready && income.minimumsShare > 0 && view.plans.some((b) => !b.flexible);
   // Actions follow your plan, or the one plan on screen.
-  const yourPlan = view.plans.length === 1 ? view.plans[0] : BREAKDOWNS.find((b) => b.id === yourPlanId);
+  const yourPlan = view.plans.length === 1 ? view.plans[0] : plans.find((b) => b.id === yourPlanId);
   const single = view.plans.length === 1;
 
   return (
@@ -95,7 +98,7 @@ export function SplitView() {
           {view.mode === 'pick' && (
             <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Plan">
               <span className="eyebrow mr-1">Plan</span>
-              {BREAKDOWNS.map((b) => (
+              {plans.map((b) => (
                 <button
                   key={b.id}
                   role="radio"
@@ -120,7 +123,7 @@ export function SplitView() {
             <p className="text-sm text-muted-foreground">
               {view.fallback
                 ? 'No suggestion yet. Log your income (Add transaction → Income) and this shows the plan that fits you. Showing all plans for now.'
-                : <>{income.recommendedReason} This updates on its own as your income and spending change. <a href="#/plan" className="underline underline-offset-2 hover:text-foreground">See why</a></>}
+                : <>{income.recommendedReason} This updates on its own each time you log income. <a href="#/plan" className="underline underline-offset-2 hover:text-foreground">See why</a></>}
             </p>
           )}
         </div>
@@ -147,9 +150,9 @@ export function SplitView() {
                 {parts.map((p) => (
                   <li key={p.id} className="flex items-center gap-2 text-sm">
                     <span className={cn('w-2 h-2 rounded-full shrink-0', DOT[p.tone])} />
-                    <span className="text-foreground min-w-0 truncate">{p.label}</span>
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      {p.id === 'debt' && p.required > 0 ? `min ${fmt.currency(p.required)} + ${p.percent}%` : `${p.percent}%`}
+                    <span className="text-foreground shrink-0">{b.flexible ? SHORT[p.id] ?? p.label : p.label}</span>
+                    <span className="text-xs text-muted-foreground tabular-nums min-w-0 truncate">
+                      {b.flexible ? b.notes[p.id] : p.id === 'debt' && p.required > 0 ? `min ${fmt.currency(p.required)} + ${p.percent}%` : `${p.percent}%`}
                     </span>
                     <span className={cn(
                       'ml-auto font-semibold tabular-nums',
@@ -160,6 +163,8 @@ export function SplitView() {
                   </li>
                 ))}
               </ul>
+
+              {b.flexible && b.uncovered.map((u) => <p key={u.id} className="text-xs text-attention">{u.text}</p>)}
 
               <div className="mt-auto pt-3 border-t border-border flex items-center gap-2 text-sm">
                 <span className="w-2 h-2 rounded-full shrink-0 border border-muted-foreground/60" />

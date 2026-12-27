@@ -79,7 +79,7 @@ describe('can I afford it', () => {
     expect(r.text).toMatch(/^Yes\. After dinner \(\$40\)/);
   });
   it('is honest when it only fits by skipping savings', () => {
-    const r = ask('Can I afford $200 on shoes this week?');
+    const r = ask('Can I afford $200 on shoes this week?', { ...sample(), settings: { ...sample().settings, planChoice: 'reconstruction' } });
     expect(r.verdict).toBe('tight');
     expect(r.text).toMatch(/dipping into/);
   });

@@ -19,6 +19,9 @@ export const BREAKDOWNS = [
   { id: 'emergency',      label: 'Emergency',      shares: { bills: 80, savings: 0,  shopping: 0,  everyday: 20, debt: 0 } },
 ];
 
+/** The plan worked out from your own bills and income (utils/flexPlan.js); its shares are never fixed. */
+const FLEX = 'flex';
+
 /** Reads a typed amount like "$1,250.50" as a number of dollars, or 0 if it isn't one. */
 export function parseAmount(text) {
   const n = Number(String(text ?? '').replace(/[$,\s]/g, ''));
@@ -68,21 +71,22 @@ export const SPLIT_VIEWS = [
  * - 'suggested': the one What you can afford recommends right now (`recommendedId`), so it follows
  *   the recommendation as income and spending change. With no recommendation yet, falls back to all.
  * - 'pick': the plan the person chose (`settings.splitPlan`), or Ideal if that isn't a known plan.
+ * `plans` are the ones to choose from (with the Flexible plan first when there is one).
  * Returns { mode, plans, pickedId, fallback } where fallback is true when 'suggested' had nothing to follow.
  */
-export function resolveSplitView(settings, recommendedId) {
+export function resolveSplitView(settings, recommendedId, plans = BREAKDOWNS) {
   const s = settings || {};
   const mode = SPLIT_VIEWS.some((v) => v.id === s.splitView) ? s.splitView : 'all';
-  const find = (id) => BREAKDOWNS.find((b) => b.id === id);
-  const pickedId = find(s.planChoice) ? s.planChoice : find(s.splitPlan) ? s.splitPlan : BREAKDOWNS[0].id;
+  const find = (id) => plans.find((b) => b.id === id);
+  const pickedId = find(s.planChoice) ? s.planChoice : find(s.splitPlan) ? s.splitPlan : plans[0].id;
   if (mode === 'suggested') {
     const rec = find(recommendedId);
     return rec
       ? { mode, plans: [rec], pickedId, fallback: false }
-      : { mode, plans: BREAKDOWNS, pickedId, fallback: true };
+      : { mode, plans, pickedId, fallback: true };
   }
   if (mode === 'pick') return { mode, plans: [find(pickedId)], pickedId, fallback: false };
-  return { mode, plans: BREAKDOWNS, pickedId, fallback: false };
+  return { mode, plans, pickedId, fallback: false };
 }
 
 /**
@@ -94,7 +98,7 @@ export function resolveSplitView(settings, recommendedId) {
  */
 export function chosenPlanId(settings, recommendedId) {
   const s = settings || {};
-  const known = (id) => BREAKDOWNS.some((b) => b.id === id);
+  const known = (id) => id === FLEX || BREAKDOWNS.some((b) => b.id === id);
   if (known(s.planChoice)) return s.planChoice;
   if (s.planChoice !== 'suggested' && s.splitView === 'pick' && known(s.splitPlan)) return s.splitPlan;
   return known(recommendedId) ? recommendedId : undefined;
