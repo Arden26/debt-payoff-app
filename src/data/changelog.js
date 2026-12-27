@@ -25,6 +25,14 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.39.5',
+    date: '2026-12-27',
+    title: 'Close it any time',
+    items: [
+      { icon: 'phone', title: 'Close while typing', text: 'The ✕ on the chat and other sheets now stays below the clock, so it works with the keyboard up.' },
+    ],
+  },
+  {
     version: '1.39.4',
     date: '2026-12-27',
     title: 'One number everywhere',
