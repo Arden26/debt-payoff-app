@@ -9,8 +9,9 @@
  *   sign-up rules as everyone else (server/signupAccess.js).
  * - An ordinary trip only proves "this browser is signed in to Trailhead", so connecting or
  *   combining also needs the FinanceOS account's own proof.
- * - Forgot password is the exception: Trailhead must ask for its password again (prompt=login), and
- *   the ID token has to say it did, after we asked (auth_time). Never for the owner's account.
+ * - Forgot password is the exception: Trailhead must check the person again (prompt=login), and the
+ *   ID token has to say it did, after we asked (auth_time). That check can be a password, Face ID or
+ *   passkey, a recovery code or an emailed link; Trailhead doesn't say which. Never for the owner's account.
  */
 import { hashToken, randomToken, readCookie } from './auth.js';
 import { MAIN_ADDRESS } from '../src/lib/trailhead.js';
@@ -185,7 +186,7 @@ export async function verifyIdToken(token, nonce, { fetchImpl = fetch, now = Dat
 }
 
 /**
- * Did they really sign in to Trailhead after we sent them there? auth_time is in whole seconds.
+ * Did Trailhead check who they are after we sent them there (by any of its ways)? auth_time is in whole seconds.
  * Missing, or from before, means someone may just be holding a browser that was signed in already.
  */
 export const freshSignIn = (flow, authTime, now = Date.now()) => Number.isFinite(authTime) && Number.isFinite(flow?.startedAt)

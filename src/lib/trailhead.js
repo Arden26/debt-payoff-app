@@ -10,7 +10,7 @@ export const ABOUT_URL = 'https://trailhead.spotterlink.app/about';
 
 export const startUrl = (invite) => `/api/auth/trailhead/start${invite ? `?invite=${invite}` : ''}`;
 
-/** Forgot password: Trailhead asks for its password again, then /?trailhead=reset. */
+/** Forgot password: Trailhead checks who you are again, then /?trailhead=reset. */
 export const RESET_URL = '/api/auth/trailhead/start?for=reset';
 
 /** What happened at Trailhead, if this page load is the way back. Takes it out of the address bar. */

@@ -32,9 +32,22 @@ const isApp = (host) => host === new URL(APP).host || host.endsWith(new URL(OLD)
 
 function answer(req, res) {
   const url = new URL(req.url, `https://${req.headers.host}`);
+  // Not signed in to Trailhead: its small page in the frame takes the whole tab to its sign-in, which
+  // then opens the app again with the same request.
+  if (url.origin === HUB && url.pathname === '/login') {
+    res.writeHead(200, { 'Content-Type': 'text/html', 'Set-Cookie': 'hub=1; Path=/; Secure; HttpOnly; SameSite=Lax' });
+    res.end(`<!doctype html><a href="/?show=${encodeURIComponent(url.searchParams.get('next'))}">Sign in to the hub</a>`);
+    return;
+  }
+  if (url.origin === HUB && url.pathname === '/oauth/authorize' && url.searchParams.get('prompt') === 'login' && !(req.headers.cookie || '').includes('hub=1')) {
+    asked.push('detour');
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    res.end(`<!doctype html><script>window.top.location.href = '/login?next=' + encodeURIComponent(location.href)</script>`);
+    return;
+  }
   if (url.origin === HUB && url.pathname === '/oauth/authorize') { // already signed in there: straight back
     asked.push('authorize');
-    res.writeHead(302, { Location: `${APP}/api/auth/trailhead/callback?code=c&state=s`, 'Content-Security-Policy': "frame-ancestors 'none'" });
+    res.writeHead(302, { Location: `${APP}/api/auth/trailhead/callback?code=c&state=${url.searchParams.get('prompt') === 'login' ? 'reset' : 's'}`, 'Content-Security-Policy': "frame-ancestors 'none'" });
     res.end();
     return;
   }
@@ -47,10 +60,10 @@ function answer(req, res) {
   const json = (body, status = 200, headers = {}) => { res.writeHead(status, { 'Content-Type': 'application/json', ...headers }); res.end(JSON.stringify(body)); };
   if (url.pathname.startsWith('/api/')) {
     if (url.pathname === '/api/auth/login') return json({ account: { ...ACCOUNT, admin: true, role: 'admin' } }, 200, { 'Set-Cookie': sessionCookie(TOKEN) });
-    if (url.pathname === '/api/auth/trailhead/start') { res.writeHead(303, { Location: `${HUB}/oauth/authorize`, 'Set-Cookie': `fos_th=${TOKEN.replaceAll('e', 'f')}; Path=/api/auth; HttpOnly; Secure; SameSite=Lax` }); return res.end(); }
+    if (url.pathname === '/api/auth/trailhead/start') { res.writeHead(303, { Location: `${HUB}/oauth/authorize?state=s${url.searchParams.get('for') === 'reset' ? '&prompt=login' : ''}`, 'Set-Cookie': `fos_th=${TOKEN.replaceAll('e', 'f')}; Path=/api/auth; HttpOnly; Secure; SameSite=Lax` }); return res.end(); }
     if (url.pathname === '/api/auth/trailhead/callback') {
       const ours = (req.headers.cookie || '').includes('fos_th=');
-      res.writeHead(303, { Location: `/?trailhead=${ours ? 'in' : 'expired'}#/dashboard`, ...(ours ? { 'Set-Cookie': sessionCookie(TOKEN) } : {}) });
+      res.writeHead(303, { Location: `/?trailhead=${!ours ? 'expired' : url.searchParams.get('state') === 'reset' ? 'reset' : 'in'}#/dashboard`, ...(ours && url.searchParams.get('state') !== 'reset' ? { 'Set-Cookie': sessionCookie(TOKEN) } : {}) });
       return res.end();
     }
     if (!signedIn) return json({ error: 'auth', trailhead: true }, 401);
@@ -186,4 +199,16 @@ it('Sign in with Trailhead stays in the frame, with no new window', async ({ hub
   await app.locator('[aria-label="Add transaction"]').first().waitFor({ state: 'attached' });
   expect(asked.filter((x) => x === 'authorize')).toHaveLength(1);
   expect(opened).toBe(0);
+});
+
+it('forgot password survives Trailhead taking the whole tab to sign in', async ({ hub }) => {
+  let app = await hub.show(HUB, `${APP}/`);
+  await app.getByRole('button', { name: 'Forgot password?' }).click();
+  await app.getByRole('button', { name: 'Sign in with Trailhead' }).click();
+  await hub.page.waitForURL(`${HUB}/login?**`);
+  await hub.page.getByRole('link', { name: 'Sign in to the hub' }).click();
+  // The app is in a new frame now, and the cookie from before the trip still carries it.
+  app = hub.page.frameLocator('#app');
+  await expect(app.getByRole('heading', { name: 'Choose a new password' })).toBeVisible();
+  expect(asked).toContain('detour');
 });

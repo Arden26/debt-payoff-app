@@ -264,7 +264,7 @@ withDb('forgot password through Trailhead', () => {
     return b;
   }
 
-  it('asks Trailhead for its password again; an ordinary sign-in doesn’t', async () => {
+  it('asks Trailhead to check the person again; an ordinary sign-in doesn’t', async () => {
     const b = browser();
     expect(new URL(await start(b)).searchParams.get('prompt')).toBe('login');
     expect(new URL((await b.get('trailhead/start')).to).searchParams.get('prompt')).toBeNull();
