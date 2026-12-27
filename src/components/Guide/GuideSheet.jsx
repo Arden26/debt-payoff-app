@@ -1,12 +1,12 @@
 import { ChevronDown } from 'lucide-react';
 import { Modal } from '../Shared/Modal.jsx';
-import { useAuth } from '../../hooks/useAuth.jsx';
+import { useAssistantAllowed } from '../AI/Assistant.jsx';
 import { GUIDE } from '../../data/guide.js';
 
 /** Settings → How it works. */
 export function GuideSheet({ onClose, onNavigate }) {
-  const { account } = useAuth();
-  const sections = GUIDE.filter((s) => !s.aiOnly || account?.ai);
+  const assistant = useAssistantAllowed();
+  const sections = GUIDE.filter((s) => !s.aiOnly || assistant);
   return (
     <Modal title="How it works" onClose={onClose}>
       <div className="divide-y divide-border">

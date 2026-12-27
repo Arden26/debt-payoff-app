@@ -1,13 +1,15 @@
 import { useAuth } from '../../hooks/useAuth.jsx';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { forgetReadAhead } from '../../lib/readAhead.js';
+import { useAiEngine } from '../../hooks/useAiEngine.js';
 import { Switch } from '../Settings/Switch.jsx';
 
-/** On only when this person turned it on, AI is on, and the owner's AI server is in use. */
+/** On only when this person turned it on, AI is on, that server is their pick, and the owner's AI server is in use. */
 export function useReadAhead() {
   const { state } = useFinance();
   const server = useAuth().account?.aiServer; // 'own' for the app's owner, 'owner' for everyone else
-  const offered = Boolean(server && state.settings.aiEnabled);
+  const { chatEngine } = useAiEngine();
+  const offered = Boolean(server && chatEngine === 'server' && state.settings.aiEnabled);
   return { offered, own: server === 'own', on: offered && state.settings.aiReadAhead === true };
 }
 
