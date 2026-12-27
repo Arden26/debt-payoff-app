@@ -33,7 +33,7 @@ import {
 import { runHaikuChat, HAIKU_MODEL, HAIKU_DAILY_CHATS } from '../../server/claudeChat.js';
 import { runLocal, localFirst, localOnly, localMaxFacts, LOCAL_EXTRA_TOKENS } from '../../server/localAI.js';
 import { aiAllowed } from '../../server/usage.js';
-import { serverOn, serverRoute, warmServer, DAILY_WARMS } from '../../server/aiRoute.js';
+import { serverOn, serverRoute, serverUp, forgetServerUp, warmServer, DAILY_WARMS } from '../../server/aiRoute.js';
 
 const MAX_BODY = 6 * 1024 * 1024; // photos; every field is cut down to size again below
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
@@ -74,7 +74,7 @@ async function tryHaiku(chat) {
 async function readAhead(env, account, body) {
   const db = env.USAGE_DB;
   if (!(await aiAllowed(db, env, account))) return json({ error: 'not_allowed' }, 403);
-  if (!(await serverOn(env, db))) return json({ warm: false });
+  if (!(await serverOn(env, db)) || !(await serverUp(env))) return json({ warm: false });
   try {
     const slot = await reserve(db, await hashScope(`${account.sessionId}:warm`), 0, { perSession: DAILY_WARMS });
     if (!slot.ok) return json({ warm: false });
@@ -104,6 +104,8 @@ async function heldAnswer(chat) {
  * homelab is offline, too slow or gave an unusable answer, so the caller can fall back.
  */
 async function tryLocal({ env, db, sessionId, action, chat, model, messages, schema, finish }) {
+  const own = chat?.own ?? await serverOn(env, db);
+  if (own && !(await serverUp(env))) return null; // off or stuck: don't make the person wait for it
   const scope = await hashScope(chat ? `${sessionId}:chat` : sessionId);
   let slot;
   try {
@@ -116,7 +118,6 @@ async function tryLocal({ env, db, sessionId, action, chat, model, messages, sch
   let output = null;
   let used = null;
   try {
-    const own = chat?.own ?? await serverOn(env, db);
     const route = own ? { route: serverRoute(env) } : {};
     const result = await runLocal(env, chat?.localMessages ?? messages, chat?.own ? BRIEF_CHAT_SCHEMA : schema, {
       temperature: action === 'coach' ? 0.4 : action === 'chat' ? 0.2 : 0,
@@ -130,6 +131,7 @@ async function tryLocal({ env, db, sessionId, action, chat, model, messages, sch
     used = result.model;
   } catch {
     output = null;
+    if (own) forgetServerUp();
   }
   if (!output) {
     // Give the call back, so falling back to Workers AI doesn't count the question twice.
