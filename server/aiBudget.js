@@ -17,12 +17,6 @@ export const SESSION_DAILY_CHATS = 40; // assistant messages per sync code per U
 
 // Neurons per token, from https://developers.cloudflare.com/workers-ai/platform/pricing/
 export const MODELS = {
-  coach: {
-    id: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
-    inPerToken: 26668 / 1e6,
-    outPerToken: 204805 / 1e6,
-    maxTokens: 900,
-  },
   // The in-app assistant (Dec 24 2026): the best of the free models tried on its real prompt. It
   // answered in 2-9 s, kept to plans over several messages and filled in every change asked for.
   // It thinks before it answers (kept low), so maxTokens has room for that.
@@ -81,7 +75,6 @@ export const MODELS = {
 export const MODEL_CHAINS = {
   chat: ['oss', 'chat', 'scout', 'mistral'],
   vision: ['vision'],
-  coach: ['coach', 'scout', 'mistral'],
   categorize: ['categorize', 'scout'],
 };
 

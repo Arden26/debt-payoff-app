@@ -34,7 +34,7 @@ export const FEATURES = {
   'wallet:tap': 'Apple Pay taps logged',
   'email:alert': 'Bank emails added',
   'agent:connect': 'Agent app connect tapped',
-  'ai:coach': 'AI coach',
+  'ai:categorize': 'AI sorts an import',
   'assistant:ask': 'Assistant question',
   'assistant:quick': 'Assistant quick answer',
   'assistant:brain': 'Assistant decision (on device)',

@@ -5,6 +5,7 @@ import { debtBudget } from './insights.js';
 import { simulatePayoff, getPriorityOrder, aprOn, hasPromo, STRATEGIES } from './debtCalc.js';
 import { isDebtPayment } from './debtLink.js';
 import { billDebtIds, billShares, monthlyMin } from './billDebts.js';
+import { isOwed } from './owed.js';
 import { debtDueDates, debtSchedule, usualMonthlyOut, FREQ_TEXT } from './debtSchedule.js';
 import { billAsides } from './billAside.js';
 import { pocketList, pocketPart, cashOf, coverBills, checkingAccounts, savingsAccounts, accountMoney, typedOnHand, haveSource } from './pockets.js';
@@ -142,7 +143,7 @@ export function billsBetween(state, from, to) {
   for (const r of state?.recurringItems || []) {
     if (!r.isActive || r.type === 'income' || !r.nextDate) continue;
     const paid = billDebtIds(r);
-    const kind = paid.length ? 'debt' : r.type === 'subscription' ? 'subscription' : 'bill';
+    const kind = paid.length ? 'debt' : r.type === 'subscription' && !isOwed(r, state.debts) ? 'subscription' : 'bill';
     const link = paid.length ? { debtId: paid[0], ...(paid.length > 1 ? { debtIds: paid } : {}) } : { debtId: r.debtId };
     let d = r.nextDate;
     // Not marked paid and already past: due now (once, however many periods it's behind).
