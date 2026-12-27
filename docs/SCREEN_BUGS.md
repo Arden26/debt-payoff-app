@@ -18,7 +18,7 @@ is pushed to Claude as it arrives, through AgentOS or the "FinanceOS bug fixer" 
 | touching | two cards with no space between them |
 | empty-space | a big hole in a card, such as a chart that never drew |
 | under-clock | page text scrolling behind the iPhone's clock |
-| stuck-highlight | a section chip was tapped and another stayed lit |
+| stuck-highlight | a tab or chip was tapped and another stayed lit |
 | crash, stuck-screen | as before (`crashReport.js`, `native.js`) |
 
 It waits for the screen to settle and looks twice. It cannot judge taste: something merely
@@ -43,7 +43,7 @@ The crawl test runs the same checks on every page, so most layout faults are cau
 ## The tester on the Mac mini
 
 `scripts/mini/tester.mjs`, run by the release job after each release and once a day, walks every page
-at a tall iPhone size with made-up data (`tester/walk.spec.js`): scrolls, taps the section chips, and
+at a tall iPhone size with made-up data (`tester/walk.spec.js`): scrolls, opens each tab, and
 posts what it finds to `/api/bug-report`. One browser, low priority, skipped while the mini is busy.
 It only runs while the mini is on. By hand: `npx playwright test -c playwright.tester.config.js`.
 
