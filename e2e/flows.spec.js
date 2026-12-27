@@ -96,7 +96,7 @@ test('a debt payment lowers that debt', async ({ page, errors }) => {
   const { saves } = await openApp(page, { route: 'debt' });
   await addTransaction(page, { amount: '200', name: 'Chase Visa payment', category: 'Debt Payment' });
   await waitForSave(saves, (s) => s.debts.find((d) => d.id === 'debt-visa')?.balance === 3000);
-  await expect(page.getByText('$3,000 remaining')).toBeVisible();
+  await expect(page.getByText('$3,000 left')).toBeVisible();
   expect(errors).toEqual([]);
 });
 

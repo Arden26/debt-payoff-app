@@ -39,7 +39,9 @@ export function SplitView() {
   );
   const recommendedId = income.ready ? income.recommendedId : undefined;
   const plans = income.plans ?? BREAKDOWNS; // the Flexible plan first, once there are bills to plan around
-  const view = resolveSplitView(state.settings, recommendedId, plans);
+  // Until a choice is made here, show your plan alone: every plan at once is a lot of cards.
+  const firstView = !recommendedId ? 'all' : plans.some((p) => p.id === state.settings?.planChoice) ? 'pick' : 'suggested';
+  const view = resolveSplitView({ ...state.settings, splitView: state.settings?.splitView ?? firstView }, recommendedId, plans);
   const yourPlanId = chosenPlanId(state.settings, recommendedId);
   const save = (payload) => dispatch({ type: 'UPDATE_SETTINGS', payload });
   // "Suggested" and "Pick one" also set your plan for the whole app (see chosenPlanId).
@@ -57,7 +59,7 @@ export function SplitView() {
     <div className="space-y-6">
       <PageHeader
         title="Split calculator"
-        subtitle={`Type any amount, like a paycheck, to see how it would be shared out. Amounts are rounded down to $${SPLIT_STEP}. The amount isn’t saved.`}
+        subtitle="Type an amount to see where it goes. It isn’t saved."
       />
 
       <div className="card p-5">

@@ -153,6 +153,7 @@ function Group({ w, go }) {
 
 export function DebtPayments({ model, go, className = '' }) {
   const p = model.payments;
+  const [open, setOpen] = useState(false);
   const [more, setMore] = useState(false);
   if (!p?.ready) return null;
   const [now, pay1, pay2] = p.windows;
@@ -178,9 +179,14 @@ export function DebtPayments({ model, go, className = '' }) {
       ) : (
         <p className="ux-pay-next is-clear"><small>Next up</small><b>Nothing due for a while</b>{p.focus && <span>Extra goes on {p.focus.name}</span>}</p>
       )}
+      <button type="button" className="ux-pay-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? 'Hide' : 'Paycheck by paycheck'}
+        <ChevronDown size={15} aria-hidden="true" />
+      </button>
+      {open && (<>
       <p className="ux-pay-how">
         {paid ? `You get paid ${paid}${p.irregular ? ', but it moves around' : ''}. ` : 'No paydays logged yet, so this goes week by week. '}
-        {p.focus ? `What’s due comes first, then extra on ${p.focus.name}: ${p.focus.why}.` : ''}
+        {p.focus ? `Extra goes on ${p.focus.name}: ${p.focus.why}.` : ''}
       </p>
       <ol className="ux-pay-groups">
         {shown.map((w) => <Group key={w.key} w={w} go={go} />)}
@@ -194,6 +200,7 @@ export function DebtPayments({ model, go, className = '' }) {
           {later.map((l) => <Later key={l.id} l={l} per={p.payday ? 'paycheck' : 'week'} />)}
         </ul>
       )}
+      </>)}
     </section>
   );
 }

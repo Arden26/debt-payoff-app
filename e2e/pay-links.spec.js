@@ -10,6 +10,7 @@ test('type a bill’s payment website, then find it on Recurring and Today', asy
   const row = page.locator('div.group', { has: page.getByText(item.name, { exact: true }) });
   await row.getByRole('button', { name: 'Edit subscription' }).dispatchEvent('click');
   const sheet = page.getByRole('dialog', { name: 'Edit Recurring Item' });
+  await sheet.getByText('Pays a debt, payment website').click();
   await sheet.getByLabel('Payment website (optional)').fill('not a website');
   await sheet.getByRole('button', { name: 'Save Changes' }).click();
   await expect(sheet.getByText('That doesn’t look like a website')).toBeVisible();
@@ -58,7 +59,8 @@ test('add a link from the row, then hand the payment to an agent', async ({ page
   await page.route('**/api/agents', (route) => route.fulfill({ json: route.request().method() === 'GET' ? { allowed: true, apps } : { ticket: 't' } }));
   await page.evaluate(() => { location.hash = '#/subscriptions'; });
 
-  await page.getByRole('button', { name: `Add pay link for ${item.name}` }).click();
+  await page.getByRole('button', { name: `Pay ${item.name} for me` }).click();
+  await page.getByRole('button', { name: 'Add its pay link first' }).click();
   const sheet = page.getByRole('dialog', { name: `Pay link for ${item.name}` });
   await sheet.getByLabel('Payment website (optional)').fill('rent.example.com');
   await sheet.getByRole('button', { name: 'Save link' }).click();

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { PayLink } from '../Shared/PayLink.jsx';
 import { Modal } from '../Shared/Modal.jsx';
-import { fmt, todayISO, FREQ_LABELS, monthlyEquivalent } from '../../utils/formatters.js';
+import { fmt, todayISO, monthlyEquivalent } from '../../utils/formatters.js';
 import { findMissedBills, unpaidMissed, monthsLabel, earlierMissedChoices } from '../../utils/missedBills.js';
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -22,8 +22,7 @@ export function MissedBills() {
       <div>
         <div className="eyebrow !text-attention">Missed payments</div>
         <p className="text-sm text-muted-foreground mt-1">
-          {missed.length === 1 ? 'This bill wasn’t' : 'These bills weren’t'} marked paid when due. Add what you owe as a debt to pay back, so your
-          plan and Safe to spend count it, or tell us you paid.
+          Did you pay {missed.length === 1 ? 'it' : 'these'}? If not, add what you owe as a debt.
         </p>
       </div>
       <div className="divide-y divide-border">
@@ -33,7 +32,7 @@ export function MissedBills() {
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-semibold text-foreground truncate">{m.name}</div>
                 <div className="text-xs text-muted-foreground">
-                  {plural(m.count, 'payment')} of {fmt.currency(m.amount)} ({(FREQ_LABELS[m.frequency] ?? 'Monthly').toLowerCase()}) missed since {fmt.dateShort(m.since)}
+                  {plural(m.count, 'payment')} of {fmt.currency(m.amount)} missed since {fmt.dateShort(m.since)}
                 </div>
               </div>
               <div className="text-right">
@@ -42,13 +41,10 @@ export function MissedBills() {
               </div>
             </div>
             {m.paysDebt ? (
-              <p className="text-xs text-muted-foreground">It pays a debt, so what’s behind is already in that debt’s balance.</p>
+              <p className="text-xs text-muted-foreground">Already in that debt’s balance.</p>
             ) : (
               <p className="text-xs text-muted-foreground">
-                {m.debt
-                  ? `Adds ${fmt.currency(m.owed)} to ${m.debt.name}. `
-                  : `New debt “${m.name} (missed payments)”, no interest, paying back ${fmt.currency(Math.min(m.owed, monthlyEquivalent(m.amount, m.frequency)))} a month (you can change it). `}
-                {m.name} then shows due {fmt.dateShort(m.next)}.
+                {m.debt ? `Adds to ${m.debt.name}.` : `As a debt: no interest, ${fmt.currency(Math.min(m.owed, monthlyEquivalent(m.amount, m.frequency)))} a month.`} Next due {fmt.dateShort(m.next)}.
               </p>
             )}
             <div className="flex flex-wrap gap-2">

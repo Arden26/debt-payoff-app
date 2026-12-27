@@ -30,7 +30,6 @@ export function Budget() {
   };
 
   const over = b.spentLimited > b.totalLimit + 0.005;
-  const autoLimit = b.active.filter((c) => c.auto && c.limit > 0).reduce((sum, c) => sum + c.limit, 0);
   const spent = b.active.filter((c) => c.spent > 0).sort((a, c) => c.spent - a.spent);
   const day = b.isThisMonth ? ` on day ${new Date().getDate()} of ${b.daysInMonth}` : '';
   const [showQuiet, setShowQuiet] = useState(false);
@@ -44,7 +43,7 @@ export function Budget() {
       <Hero
         label={b.hasLimits ? (over ? `Over your ${monthName} limits by` : `Left in your ${monthName} limits`) : `Spent in ${monthName}`}
         say={b.hasLimits
-          ? `${money(b.spentLimited)} of ${money(b.totalLimit)} used${day}.${autoLimit > 0 ? ` ${money(autoLimit)} of the limits is for debts, set for you.` : ''}${b.noLimitSpent > 0 ? ` ${money(b.noLimitSpent)} more has no limit.` : ''}`
+          ? `${money(b.spentLimited)} of ${money(b.totalLimit)} used${day}`
           : 'No limits set yet. Tap Set limit on a category below, or use the suggested ones.'}
         foot={(
           <div className="au-stepper">
@@ -95,11 +94,14 @@ export function Budget() {
 function Cat({ c, i, expected, editing, suggestion, onEdit, onCancel, onSave }) {
   const on = useMounted(200 + i * 40);
   const fill = c.limit > 0 ? Math.min(100, c.pct) : 0;
+  const open = c.limit === 0; // no limit: just the name, what was spent and a way to set one
+  const setButton = <button onClick={onEdit} aria-label={`${c.own > 0 ? 'Edit' : 'Set'} ${c.name} limit`}>{c.own > 0 ? 'Edit' : 'Set limit'}</button>;
   const extra = c.auto && c.spent > c.limit + 0.005; // paid more than the debts need: good
   return (
     <li className={`${c.over ? 'is-over' : ''}${c.limit > 0 ? '' : ' is-open'}${c.spent === 0 && c.limit === 0 ? ' is-quiet' : ''}`} style={{ '--h': hueOf(c.name) }}>
       <div className="au-cat-head">
         <b>{c.name}</b>
+        {open && !editing && c.editable && setButton}
         <span>{money(c.spent)}{c.limit > 0 && <small> / {money(c.limit)}</small>}</span>
       </div>
       {editing ? (
@@ -114,20 +116,19 @@ function Cat({ c, i, expected, editing, suggestion, onEdit, onCancel, onSave }) 
           <button type="submit" className="au-limit-save">Save</button>
           <button type="button" onClick={onCancel}>Cancel</button>
         </form>
-      ) : (
+      ) : !open && (
         <>
           <div className="au-track">
-            {c.limit > 0 && <div className="au-fill" style={{ width: `${on ? fill : 0}%` }} />}
-            {c.limit > 0 && !c.over && expected != null && <i style={{ left: `${expected}%` }} />}
+            <div className="au-fill" style={{ width: `${on ? fill : 0}%` }} />
+            {!c.over && expected != null && <i style={{ left: `${expected}%` }} />}
           </div>
           <div className="au-cat-foot">
             <p>
-              {c.limit === 0 ? (c.spent > 0 ? 'No limit' : 'Nothing spent')
-                : c.over ? `${pctText(c.pct)} of the limit, ${money(c.spent - c.limit)} over`
+              {c.over ? `${pctText(c.pct)} of the limit, ${money(c.spent - c.limit)} over`
                 : extra ? `${money(c.spent - c.limit)} extra paid`
                 : c.left < 0.5 ? 'All used' : `${money(c.left)} left`}{c.auto ? ', from your debts' : ''}
             </p>
-            {c.editable && <button onClick={onEdit} aria-label={`${c.own > 0 ? 'Edit' : 'Set'} ${c.name} limit`}>{c.own > 0 ? 'Edit' : 'Set limit'}</button>}
+            {c.editable && setButton}
           </div>
         </>
       )}

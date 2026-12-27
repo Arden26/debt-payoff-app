@@ -9,7 +9,6 @@ import { monthISO, addDays } from '../utils/formatters.js';
 import { suggestLimits } from '../utils/limitSuggest.js';
 import { simulatePayoff } from '../utils/debtCalc.js';
 import { LimitSuggestions } from '../components/Budget/LimitSuggestions.jsx';
-import { DebtHealthCard } from '../components/Split/IncomePlan.jsx';
 import { reducedMotion } from '../lib/motion.js';
 import { haptic } from '../lib/native.js';
 import { CatIcon, hueOf, pctText, useMounted, smoothPath, sample } from '../aura/common.jsx';
@@ -19,6 +18,7 @@ import { PayLink } from '../components/Shared/PayLink.jsx';
 import { DebtPayments } from '../components/ux/DebtPayments.jsx';
 import { PayCheck } from '../components/ux/PayCheck.jsx';
 import { SetupCard } from '../components/ux/SetupCard.jsx';
+import { useMore } from '../components/ux/useMore.jsx';
 
 /**
  * Pulse. Built like a modern savings app: one large balance that rolls into place digit by
@@ -273,6 +273,8 @@ function Group({ title, action, onAction, children, className = '' }) {
 
 export function Today({ model, go, onAdd }) {
   const { upcoming, needs, budget, debt, recent, goals } = model;
+  const [nextRows, moreNext] = useMore(upcoming, 3);
+  const [needRows, moreNeeds] = useMore(needs, 3);
   const top = budget.active.slice(0, 4);
   return (
     <div className="au ps">
@@ -311,20 +313,21 @@ export function Today({ model, go, onAdd }) {
         <div className="ps-col">
           {needs.length > 0 && (
             <Group title="Needs a look">
-              {needs.map((n) => (
+              {needRows.map((n) => (
                 <button key={n.key} className="ps-row" onClick={() => n.go && go(n.go)} disabled={!n.go}>
                   <span className={`ps-dot is-${n.tone}`} />
                   <span className="ps-row-main"><b>{n.title}</b><small>{n.detail}</small></span>
                   <span className={`ps-tag is-${n.tone}`}>{n.tag}</span>
                 </button>
               ))}
+              {moreNeeds}
             </Group>
           )}
 
           <Group title="Coming up" action={upcoming.length ? 'Recurring' : null} onAction={() => go('subscriptions')}>
             {upcoming.length === 0 ? (
               <p className="ps-empty"><CalendarClock size={18} />Nothing due in the next two weeks.</p>
-            ) : upcoming.map((r) => (
+            ) : nextRows.map((r) => (
               <div key={r.id} className={`ps-row${r.days <= 3 ? ' is-soon' : ''}`}>
                 <span className="ps-date"><b>{r.dateNum}</b><small>{r.monthShort}</small></span>
                 <span className="ps-row-main"><b>{r.name}</b><small>{r.when}</small></span>
@@ -332,6 +335,7 @@ export function Today({ model, go, onAdd }) {
                 <PayLink recurringId={r.recurringId} debtId={r.debtId} name={r.name} label="Pay" />
               </div>
             ))}
+            {moreNext}
           </Group>
 
           {goals.length > 0 && (
@@ -358,7 +362,6 @@ export function Today({ model, go, onAdd }) {
         </div>
       </div>
 
-      <div className="ps-classic-row"><DebtHealthCard /></div>
     </div>
   );
 }
@@ -380,7 +383,7 @@ function Ring({ pct }) {
 
 function Bar({ c, expected, delay = 150 }) {
   const on = useMounted(delay);
-  const fill = c.limit > 0 ? Math.min(100, c.pct) : c.spent > 0 ? 100 : 0;
+  const fill = c.limit > 0 ? Math.min(100, c.pct) : 0;
   return (
     <span className="ps-bar">
       {fill > 0 && <span className="ps-bar-fill" style={{ width: `${on ? fill : 0}%` }} />}
@@ -403,12 +406,14 @@ function CatRow({ c, i, expected }) {
 
 /** One category on Budget, with its limit editable in place. */
 function LimitRow({ c, i, expected, editing, suggestion, onEdit, onCancel, onSave }) {
+  const open = c.limit === 0; // no limit: just the name, what was spent and a way to set one
+  const setButton = <button onClick={onEdit} aria-label={`${c.own > 0 ? 'Edit' : 'Set'} ${c.name} limit`}>{c.own > 0 ? 'Edit' : 'Set limit'}</button>;
   const extra = c.auto && c.spent > c.limit + 0.005;
   return (
     <div className={`ps-row ps-cat is-big${c.over ? ' is-over' : ''}${c.limit > 0 ? '' : ' is-open'}${c.spent === 0 && c.limit === 0 ? ' is-quiet' : ''}`} style={{ '--h': hueOf(c.name) }}>
       <span className="ps-ico"><CatIcon name={c.name} size={17} /></span>
       <span className="ps-row-main">
-        <span className="ps-cat-head"><b>{c.name}</b><span>{money(c.spent)}{c.limit > 0 && <i> / {money(c.limit)}</i>}</span></span>
+        <span className="ps-cat-head"><b>{c.name}</b>{open && !editing && c.editable && setButton}<span>{money(c.spent)}{c.limit > 0 && <i> / {money(c.limit)}</i>}</span></span>
         {editing ? (
           <form className="ps-limit" onSubmit={(e) => { e.preventDefault(); onSave(new FormData(e.currentTarget).get('limit')); }}>
             <label><span>$</span>
@@ -421,17 +426,16 @@ function LimitRow({ c, i, expected, editing, suggestion, onEdit, onCancel, onSav
             <button type="submit" className="ps-limit-save">Save</button>
             <button type="button" className="ps-limit-cancel" onClick={onCancel}>Cancel</button>
           </form>
-        ) : (
+        ) : !open && (
           <>
             <Bar c={c} expected={expected} delay={150 + i * 40} />
             <span className="ps-cat-foot">
               <small>
-                {c.limit === 0 ? (c.spent > 0 ? 'No limit set' : 'Nothing spent')
-                  : c.over ? <><strong>{pctText(c.pct)} of the limit.</strong> {money(c.spent - c.limit)} over</>
+                {c.over ? <><strong>{pctText(c.pct)} of the limit.</strong> {money(c.spent - c.limit)} over</>
                   : extra ? `${money(c.spent - c.limit)} extra paid`
                   : c.left < 0.5 ? 'All used' : `${money(c.left)} left · ${Math.round(c.pct)}%`}{c.auto ? ', from your debts' : ''}
               </small>
-              {c.editable && <button onClick={onEdit} aria-label={`${c.own > 0 ? 'Edit' : 'Set'} ${c.name} limit`}>{c.own > 0 ? 'Edit' : 'Set limit'}</button>}
+              {c.editable && setButton}
             </span>
           </>
         )}
@@ -614,7 +618,6 @@ export function DebtHero({ model, onAddDebt }) {
               <div><small>Interest a month</small><b>{money(d.monthlyInterest)}</b></div>
               <div><small>Interest today</small><b><InterestTicker monthlyInterest={d.monthlyInterest} daysInMonth={model.daysInMonth} /></b></div>
             </div>
-            <p className="ps-hero-note">{d.debts.length} debt{d.debts.length === 1 ? '' : 's'}, {d.strategyLabel.toLowerCase()}. Paying {money(d.budget)} a month.</p>
           </section>
           <Simulator model={model} />
         </div>

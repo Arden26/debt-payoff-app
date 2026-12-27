@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { fmt } from '../../utils/formatters.js';
-import { CardHead } from '../ui/layout.jsx';
+import { Collapsible } from '../ux/Collapsible.jsx';
 import { cn } from '../../lib/utils.js';
 
 /**
@@ -60,7 +60,7 @@ export function LimitSuggestions({ suggestions: s }) {
                 ? `${s.changed.length} limit${s.changed.length === 1 ? '' : 's'} could use an update`
                 : 'Your limits match your spending'}
             </h3>
-            <p className="text-xs text-muted-foreground mt-1">{source} Nothing changes until you confirm.</p>
+            {open && <p className="text-xs text-muted-foreground mt-1">{source} Nothing changes until you confirm.</p>}
           </div>
           {s.changed.length > 0 && (
             <button
@@ -131,8 +131,7 @@ export function LimitSuggestions({ suggestions: s }) {
       </section>
 
       {s.tips.length > 0 && (
-        <section className="card px-4 py-4 space-y-3" aria-labelledby="cut-costs-title">
-          <CardHead eyebrow="Ways to cut costs" title="Where money could go further" />
+        <Collapsible title="Ways to cut costs" value={`${s.tips.length} idea${s.tips.length === 1 ? '' : 's'}${s.freed > 0 ? ` · about ${fmt.currency(s.freed)} a month` : ''}`}>
           <ul className="space-y-2.5">
             {s.tips.map((t) => (
               <li key={t.id} className="flex gap-3">
@@ -153,7 +152,7 @@ export function LimitSuggestions({ suggestions: s }) {
               </li>
             ))}
           </ul>
-        </section>
+        </Collapsible>
       )}
     </div>
   );

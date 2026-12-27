@@ -25,6 +25,16 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.44.0',
+    date: '2026-12-27',
+    title: 'Less to read, everywhere',
+    items: [
+      { icon: 'sparkles', title: 'A shorter Today', text: 'Each list shows the top three. Tap “more” whenever you want to see the rest.' },
+      { icon: 'chart', title: 'Tidier Budget and Bills', text: 'One clean line per category, icons on your bills, and extra details tucked away until you tap.' },
+      { icon: 'zap', title: 'Quicker to scan', text: 'Repeated numbers and long explanations are gone, so what matters stands out.' },
+    ],
+  },
+  {
     version: '1.43.0',
     date: '2026-12-27',
     title: 'Clearer Plan, Debt and Bills',

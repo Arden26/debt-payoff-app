@@ -3,12 +3,12 @@ import { ArrowRight } from 'lucide-react';
 import { haptic } from '../lib/native.js';
 import { Money, hueOf, pctText, useMounted } from './common.jsx';
 import { money, compact } from './model.js';
-import { DebtHealthCard } from '../components/Split/IncomePlan.jsx';
 import { SafeStrip } from '../components/ux/SafeStrip.jsx';
 import { PayLink } from '../components/Shared/PayLink.jsx';
 import { DebtPayments } from '../components/ux/DebtPayments.jsx';
 import { PayCheck } from '../components/ux/PayCheck.jsx';
 import { SetupCard } from '../components/ux/SetupCard.jsx';
+import { useMore } from '../components/ux/useMore.jsx';
 
 /** Today in Aura: the month in one lit number, the month as a line of days, what's next. */
 
@@ -238,6 +238,8 @@ function SixMonths({ months }) {
 
 export function Today({ model, go, onAdd }) {
   const { upcoming, needs, budget, debt, recent, status, goals } = model;
+  const [nextRows, moreNext] = useMore(upcoming, 3);
+  const [needRows, moreNeeds] = useMore(needs, 3);
   const spent = budget.active.filter((c) => c.spent > 0).sort((a, b) => b.spent - a.spent);
   return (
     <div className="au au-bespoke">
@@ -265,7 +267,7 @@ export function Today({ model, go, onAdd }) {
           <header><h2>Next</h2>{upcoming.length > 0 ? <span>{money(model.dueSoonTotal)} in two weeks</span> : <button onClick={() => go('subscriptions')}>Recurring<ArrowRight size={15} /></button>}</header>
           {upcoming.length === 0 ? <p className="au-empty">Nothing due in the next two weeks.</p> : (
             <ol className="au-line">
-              {upcoming.map((r) => (
+              {nextRows.map((r) => (
                 <li key={r.id} className={r.days <= 3 ? 'is-soon' : ''}>
                   <span className="au-node" />
                   <span className="au-line-main"><b>{r.name}</b><small>{r.when}, {r.weekday} {r.dateNum}</small></span>
@@ -275,6 +277,7 @@ export function Today({ model, go, onAdd }) {
               ))}
             </ol>
           )}
+          {moreNext}
         </section>
 
         <section className="au-sec au-where">
@@ -283,7 +286,7 @@ export function Today({ model, go, onAdd }) {
             <>
               <Spectrum cats={spent} total={model.monthOut} />
               <ul className="au-legend">
-                {spent.slice(0, 5).map((c) => (
+                {spent.slice(0, 3).map((c) => (
                   <li key={c.name} style={{ '--h': hueOf(c.name) }}>
                     <i /><span>{c.name}</span><b>{money(c.spent)}</b>
                     {c.over && <em>{pctText(c.pct)}</em>}
@@ -307,7 +310,7 @@ export function Today({ model, go, onAdd }) {
               <>
                 <header><h2>Worth a look</h2></header>
                 <ul className="au-needs">
-                  {needs.map((n) => (
+                  {needRows.map((n) => (
                     <li key={n.key} className={`is-${n.tone}`}>
                       <button onClick={() => n.go && go(n.go)} disabled={!n.go}>
                         <span className="au-line-main"><b>{n.title}</b><small>{n.detail}</small></span>
@@ -316,6 +319,7 @@ export function Today({ model, go, onAdd }) {
                     </li>
                   ))}
                 </ul>
+                {moreNeeds}
               </>
             )}
           </section>
@@ -352,10 +356,6 @@ export function Today({ model, go, onAdd }) {
             </ul>
           </section>
         )}
-      </div>
-
-      <div className="au-classic-row">
-        <DebtHealthCard />
       </div>
     </div>
   );
