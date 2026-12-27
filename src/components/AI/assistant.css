@@ -3,7 +3,7 @@
  * ones the Add sheet uses), so it looks at home in Aura and Pulse.
  */
 .as-sheet {
-  height: min(760px, calc(100dvh - 24px - env(safe-area-inset-top, 0px)));
+  height: min(760px, calc(100dvh - 24px - var(--sat)));
   gap: 10px;
   padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
 }
@@ -11,10 +11,10 @@ html.kb-open .as-sheet { padding-bottom: 10px; }
 /* On a phone the sheet is a share of its backdrop, which follows the keyboard in step with it
    (see native.css); never of dvh, which iOS can report far too small after a keyboard. */
 @media (pointer: coarse) and (max-width: 759.98px) {
-  .as-sheet { height: min(760px, calc(100% - 24px - env(safe-area-inset-top, 0px))); transition: height .34s cubic-bezier(.32, .72, 0, 1); }
-  html.kb-open .as-sheet { height: calc(100% - 12px); }
+  .as-sheet { height: min(760px, calc(100% - 24px - var(--sat))); transition: height .34s cubic-bezier(.32, .72, 0, 1); }
+  html.kb-open .as-sheet { height: calc(100% - 12px - var(--sat)); }
 }
-@media (pointer: coarse) { html.kb-open .as-sheet { max-height: calc(100% - 12px); } }
+@media (pointer: coarse) { html.kb-open .as-sheet { max-height: calc(100% - 12px - var(--sat)); } }
 
 .as-head { display: flex; align-items: center; gap: 10px; flex: none; }
 .as-title { display: inline-flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; margin-right: auto; }

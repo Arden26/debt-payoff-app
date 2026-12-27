@@ -21,6 +21,12 @@ body { overscroll-behavior-y: none; }
  * others found (checked by them in the iOS simulator, not by us on a phone).
  */
 html.ios.standalone { height: 100vh; }
+/*
+ * The strip under the clock and battery. A home screen app is drawn behind it, but taps there go
+ * to iOS, so nothing you tap may sit in it. That holds with the keyboard up too: the top of the
+ * screen hasn't moved, so a sheet standing on the keys still has to stop below it.
+ */
+:root { --sat: env(safe-area-inset-top, 0px); }
 *, *::before, *::after { -webkit-tap-highlight-color: transparent; }
 
 /*
@@ -162,7 +168,7 @@ html.page-locked, html.page-locked body { overscroll-behavior: none; }
 /* On a phone a sheet is a share of its backdrop, which is the screen or the part above the keys. */
 @media (pointer: coarse) {
   .sheet-panel { max-height: 92%; }
-  html.kb-open .sheet-panel { max-height: calc(100% - 12px); }
+  html.kb-open .sheet-panel { max-height: calc(100% - 12px - var(--sat)); }
 }
 /* On a computer (no on-screen keyboard, no sliding toolbars) size sheets by the window itself:
    some desktop browsers report a tiny 100dvh, which squeezed sheets into an empty strip. */

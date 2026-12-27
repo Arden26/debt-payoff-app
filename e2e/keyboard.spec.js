@@ -494,3 +494,44 @@ test('typing a long message keeps the chat on its newest message', async ({ page
   await page.waitForTimeout(100);
   expect(Math.abs((await list.evaluate((el) => el.scrollTop)) - at)).toBeLessThanOrEqual(1);
 });
+
+/*
+ * On Arden's iPhone the ✕ that closes the chat slid under the clock and battery once the keyboard
+ * was up, where taps do nothing. A test browser has no clock strip, so this gives it one of the
+ * phone's size (--sat, native.css) and opens each kind of sheet with the keyboard up.
+ */
+const CLOCK = 62;
+const SHEETS = {
+  'the chat': async (page) => [await openAssistant(page), 'Message the assistant', 'Close'],
+  'the Add sheet': async (page) => {
+    await page.getByRole('button', { name: /^Add/ }).filter({ visible: true }).first().click();
+    return [page.getByRole('dialog', { name: 'Add a transaction' }), 'Description', 'Close'];
+  },
+  'an edit sheet': async (page) => {
+    await page.getByRole('button', { name: /^Edit/ }).first().evaluate((b) => b.click());
+    return [page.getByRole('dialog', { name: 'Edit Recurring Item' }), 'Name', /close/i];
+  },
+};
+for (const style of STYLES) {
+  for (const [name, open] of Object.entries(SHEETS)) {
+    test(`${style}: with the keyboard up, ${name} stops below the clock and its close button works`, async ({ page, isMobile }) => {
+      test.skip(!isMobile, 'phone keyboards only');
+      await openApp(page, { style, route: name === 'an edit sheet' ? 'subscriptions' : undefined });
+      await page.evaluate((px) => document.documentElement.style.setProperty('--sat', `${px}px`), CLOCK);
+      const [sheet, field, close] = await open(page);
+      await expect(sheet).toBeVisible();
+      await page.waitForTimeout(500); // slid up
+      await sheet.getByLabel(field).first().focus();
+      await iPhoneKeyboard(page, 336);
+      await expect(page.locator('html')).toHaveClass(/kb-open/);
+      await expect.poll(async () => Math.round((await box(sheet)).top)).toBeGreaterThanOrEqual(CLOCK);
+      const button = sheet.getByRole('button', { name: close }).first();
+      expect((await box(button)).top).toBeGreaterThanOrEqual(CLOCK);
+      await page.waitForTimeout(450);
+      await expect.poll(async () => Math.abs((await box(sheet)).bottom - (page.viewportSize().height - 336))).toBeLessThanOrEqual(1); // still on the keys
+      expect((await box(sheet)).top).toBeGreaterThanOrEqual(CLOCK);
+      await button.tap();
+      await expect(sheet).toBeHidden();
+    });
+  }
+}
