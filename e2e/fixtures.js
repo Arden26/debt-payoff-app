@@ -205,6 +205,16 @@ export async function unfold(page, ...titles) {
 
 /** Collect uncaught errors and console errors for the whole test. */
 export const test = base.extend({
+  // The app scrolls smoothly (index.css). Playwright scrolls to a button and taps straight away, so on a
+  // busy machine the page can still be moving between touch down and up, and the tap is lost.
+  page: async ({ page }, use) => {
+    await page.addInitScript(() => {
+      const still = new CSSStyleSheet();
+      still.replaceSync('html { scroll-behavior: auto !important; }');
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, still];
+    });
+    await use(page);
+  },
   errors: async ({ page }, use) => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
