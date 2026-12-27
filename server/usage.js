@@ -21,6 +21,8 @@ export const FEATURES = {
   'page:planned': 'Planned expenses',
   'page:subscriptions': 'Recurring',
   'page:plan': 'Your plan',
+  'page:income': 'Money coming in',
+  'page:recap': 'Monthly recap',
   'page:split': 'Split calculator',
   'page:checkin': 'Weekly check-in',
   'page:settings': 'Settings',

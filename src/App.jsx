@@ -37,6 +37,7 @@ import { Today as PulseToday, Budget as PulseBudget, DebtHero as PulseDebtHero }
 import { PageBoundary } from './components/ux/PageBoundary.jsx';
 import { page as lazyPage, preloadPages } from './lib/pages.jsx';
 import { Assistant } from './components/AI/Assistant.jsx';
+import { PageSwitch, TAB_PAGES, useRememberPage } from './aura/More.jsx';
 
 // ─── Sign-in screen ───────────────────────────────────────────────────────────
 
@@ -396,7 +397,6 @@ function ResetPassword({ token, onDone }) {
 const PAGES = ['dashboard', 'transactions', 'budget', 'savings', 'income', 'planned', 'subscriptions', 'debt', 'plan', 'split', 'checkin', 'recap', 'settings', 'admin'];
 // The tab bar's pages. Like an iPhone app's tabs, each keeps its place, and in the home-screen app
 // switching to one adds no history, so swiping back doesn't walk through every tab you tapped.
-const TAB_PAGES = ['dashboard', 'transactions', 'budget', 'debt'];
 const isTouchDevice = () => document.documentElement.classList.contains('touch');
 const inHomeScreenApp = () => isTouchDevice() && document.documentElement.classList.contains('standalone');
 // Old addresses that moved: What you can afford is now part of the Plan page.
@@ -492,6 +492,8 @@ function AppShell({ returned }) {
   // The admin panel is only for the owner (the server checks too); anyone else lands on Settings.
   const shown = page === 'admin' && !account?.admin ? 'settings' : page;
 
+  useRememberPage(shown);
+
   // Count page visits for the owner's "most used" list (page names only).
   useEffect(() => { if (shown !== 'admin') track(`page:${shown}`); }, [shown]);
 
@@ -565,6 +567,7 @@ function AuraApp({ page, navigate, quickAdd, setQuickAdd, views }) {
     : views[page];
   return (
     <AuraShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)} tone={tone}>
+      <PageSwitch page={page} onGo={navigate} />
       <div key={page} className={`au-view au-view-${page}`}><PageBoundary><Suspense fallback={<PageLoading />}>{view}</Suspense></PageBoundary></div>
       {quickAdd && (
         <div className="au">
@@ -590,6 +593,7 @@ function PulseApp({ page, navigate, quickAdd, setQuickAdd, views }) {
     : views[page];
   return (
     <PulseShell page={page} onNavigate={navigate} onAdd={() => setQuickAdd(true)}>
+      <PageSwitch page={page} onGo={navigate} />
       <div key={page} className={`ps-view ps-view-${page}`}><PageBoundary><Suspense fallback={<PageLoading />}>{view}</Suspense></PageBoundary></div>
       {quickAdd && (
         <div className="au">

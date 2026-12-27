@@ -43,7 +43,7 @@ export const GUIDE = [
     ],
   },
   {
-    id: 'bills', page: 'subscriptions', title: 'Recurring, planned and coming in',
+    id: 'bills', page: 'subscriptions', title: 'Bills: recurring, planned, coming in',
     tips: [
       'Recurring holds bills and subscriptions. A bill can pay a debt.',
       'A bill you’re behind on shows which months you missed. Pay back settles the oldest first.',
@@ -92,6 +92,7 @@ export const GUIDE = [
       'Add FinanceOS to your home screen to get reminders on your phone.',
       'Settings has your look, reminders, bank connections and backups.',
       'Longer sections are folded away on a phone. Tap one to open it.',
+      'Settings, the weekly check-in and the monthly recap are behind the square button at the top.',
       'If a screen breaks or looks cut off, the app reports it to be fixed, without anything written on it.',
     ],
   },
@@ -102,5 +103,5 @@ export const TOUR = [
   { title: 'Welcome to FinanceOS', text: 'It shows what’s safe to spend and when you’ll be out of debt.' },
   { title: 'Start with three things', text: 'What you have now, your pay and your debts. “Get set up” on Today walks you through them.' },
   { title: 'Log as you go', text: 'Tap + whenever money moves. Today and your debt-free date update by themselves.' },
-  { title: 'Stuck? Look here', text: 'Settings → How it works explains every page.' },
+  { title: 'Stuck? Look here', text: 'The square button at the top, then Settings → How it works, explains every page.' },
 ];

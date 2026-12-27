@@ -118,6 +118,11 @@ html[data-theme='pulse'] body { background: var(--st-bg); }
 .au .ps-icon-btn { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 999px; color: var(--ps-muted); background: var(--ps-card); box-shadow: var(--ps-shadow); margin-left: 6px; transition: color .2s, transform .15s; }
 .au .ps-icon-btn:hover, .au .ps-icon-btn.is-on { color: var(--ps-accent-ink); }
 .au .ps-icon-btn:active { transform: scale(.92); }
+@media (max-width: 359px) {
+  .ps-top .ps-brand { margin-right: 0; }
+  .ps-top .ps-sync { display: none; }
+  .au .ps-top .ps-icon-btn { width: 36px; height: 36px; margin-left: 4px; }
+}
 
 /* Page entrance: content rises in, cards one after another (no fill mode, so fixed dialogs stay free). */
 .ps-view { animation: ps-in .55s cubic-bezier(.16, 1, .3, 1); }

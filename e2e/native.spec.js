@@ -67,8 +67,8 @@ for (const style of STYLES) {
     await page.evaluate(() => window.scrollTo({ top: 400, behavior: 'instant' }));
     await expect.poll(y).toBe(400);
     const before = await page.evaluate(() => window.history.length);
-    await tab('Budget');
-    await expect(page).toHaveURL(/#\/budget/);
+    await tab('Plan');
+    await expect(page).toHaveURL(/#\/plan/);
     await expect.poll(y).toBe(0);
     await tab('Activity');
     await expect(page).toHaveURL(/#\/transactions/);
