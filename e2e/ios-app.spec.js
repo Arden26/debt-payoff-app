@@ -72,3 +72,13 @@ test('taps use the real haptics, the clock matches the page, and a tapped remind
   await expect(page.getByText('Add FinanceOS to your home screen')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('signed out, the app opens on the sign-in page without the keyboard', async ({ page }) => {
+  await asIPhoneApp(page);
+  await page.route('**/api/**', (route) => route.fulfill({ status: 401, json: { error: 'signed_out' } }));
+  await page.goto('/');
+  const login = page.getByLabel('Email or username');
+  await expect(login).toBeVisible();
+  await expect(login).not.toBeFocused();
+  await expect(page.getByText('Add FinanceOS to your home screen')).toHaveCount(0);
+});

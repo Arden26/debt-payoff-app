@@ -22,6 +22,7 @@ import { TrailheadButton, TrailheadForgot, TrailheadReset, TrailheadWelcome } fr
 import { CombineSheet } from './components/Settings/CombineSheet.jsx';
 import { RETURN_NOTICES, takeReturn } from './lib/trailhead.js';
 import { InstallLink } from './components/Install/InstallSteps.jsx';
+import { inApp } from './lib/iosApp.js';
 import { OpenOutside } from './components/Shared/OpenOutside.jsx';
 import { embedded } from './lib/embedded.js';
 import { Button } from './components/ui/button.jsx';
@@ -134,7 +135,7 @@ function LoginPage({ invite, returned }) {
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
-                  autoFocus
+                  autoFocus={!inApp()} // the app would open with the keyboard already up
                   value={identifier}
                   onChange={typing(setIdentifier)}
                 />
