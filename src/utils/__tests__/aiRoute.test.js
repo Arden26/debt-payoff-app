@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { serverReady, serverStatus, testServer, switchServerOff, serverUp, forgetServerUp } from '../../../server/aiRoute.js';
-import { chatMessages, splitFacts, recentTurns, cleanReply, partialReply } from '../../../server/aiPrompts.js';
+import { chatMessages, splitFacts, recentTurns, cleanReply, partialReply, compactFacts, validateChat } from '../../../server/aiPrompts.js';
 import { buildAssistantFacts } from '../assistant.js';
 import { onRequestPost } from '../../../functions/api/ai.js';
 import { onRequest as admin } from '../../../functions/api/admin.js';
@@ -256,6 +256,40 @@ describe('a server that’s off or stuck is skipped (Dec 27 2026)', () => {
     t += 31_000;
     expect(await serverUp(ENV, { fetchImpl: back, now })).toBe(true);
     forgetServerUp();
+  });
+});
+
+describe('the server gets the same facts in fewer words (Dec 27 2026)', () => {
+  const facts = {
+    today: '2026-12-25', payday: { date: '2027-01-02', amount: 700 }, empty: null, none: [],
+    recurring: [{ name: 'Phone', amount: 55, frequency: 'monthly', monthly: 55, next: '2026-12-28' }, { name: 'Pay', amount: 700, frequency: 'weekly', monthly: 3033.33 }],
+    history: {
+      paydays: [{ date: '2026-12-19', name: 'Paycheck', amount: 700 }],
+      payPeriods: [{ from: '2026-12-19', to: '2026-12-25', current: true, in: 700, out: 90.5, net: 609.5, debtPaid: 60, topSpending: 'Food 30' }, { from: '2026-12-12', to: '2026-12-18', in: 650, out: 0, net: 650, debtPaid: 0, topSpending: '' }],
+      months: [{ month: 'Dec 2026', soFar: true, in: 1350, out: 90.5, net: 1259.5, debtPaid: 60, entries: 4, topSpending: 'Food 30' }],
+      recent: ['2026-12-20 -5.00 Cafe [Food]', '2026-12-20 -25.00 Shell [Transport]', '2025-12-19 +700.00 Paycheck [Salary]'],
+    },
+  };
+  it('dates in words, repeats and blanks gone, a line per day, and every amount still there', () => {
+    expect(compactFacts(facts)).toEqual({
+      today: '2026-12-25', payday: { date: 'Jan 2 2027', amount: 700 },
+      recurring: [{ name: 'Phone', amount: 55, frequency: 'monthly', next: 'Dec 28' }, { name: 'Pay', amount: 700, frequency: 'weekly', monthly: 3033.33 }],
+      history: {
+        paydays: ['Dec 19: 700 Paycheck'],
+        payPeriods: ['Dec 19 to Dec 25 (still running): in 700, out 90.5, left 609.5, paid on debt 60; most on Food 30', 'Dec 12 to Dec 18: in 650, out 0, left 650'],
+        months: ['Dec 2026 so far: in 1350, out 90.5, left 1259.5, paid on debt 60; most on Food 30; 4 entries'],
+        recent: ['Dec 20: -5.00 Cafe [Food]; -25.00 Shell [Transport]', 'Dec 19 2025: +700.00 Paycheck [Salary]'],
+      },
+    });
+    expect(facts.payday.date).toBe('2027-01-02'); // the original is untouched: the cloud still gets it
+  });
+  it('a cancelled bill set to $0 becomes an offer to remove it', () => {
+    expect(validateChat({ reply: 'Ok.', proposals: [{ kind: 'update_recurring', name: 'Spotify', newAmount: 0, newDate: '2026-12-07' }] }).proposals).toEqual([{ kind: 'delete_recurring', name: 'Spotify' }]);
+    expect(validateChat({ reply: 'Ok.', proposals: [{ kind: 'update_recurring', name: 'Phone', newAmount: 65 }] }).proposals).toEqual([{ kind: 'update_recurring', name: 'Phone', newAmount: 65 }]);
+  });
+  it('copes with a new, empty account', () => {
+    expect(compactFacts({ today: '2026-12-25', history: { from: null, entries: 0 } })).toEqual({ today: '2026-12-25', history: { entries: 0 } });
+    expect(compactFacts({})).toEqual({});
   });
 });
 

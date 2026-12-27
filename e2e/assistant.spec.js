@@ -510,3 +510,17 @@ test('an answer shows as it’s written, then its cards arrive (Dec 27 2026)', a
   await expect(sheet.locator('.as-card')).toHaveCount(1);
   expect(errors).toEqual([]);
 });
+
+test('spending on its own is offered to log at once, without the AI (Dec 27 2026)', async ({ page, errors }) => {
+  const data = SCENARIOS.full();
+  const { aiCalls, saves } = await openApp(page, { data });
+  const sheet = await openAssistant(page);
+  await sheet.getByLabel('Message the assistant').fill('I spent $23.50 at Chipotle today');
+  await sheet.getByRole('button', { name: 'Send' }).click();
+  await expect(sheet.getByText('Got it, $23.50 at Chipotle. Tap Add to log it.')).toBeVisible();
+  expect(aiCalls).toHaveLength(0);
+  expect(saves.some((s) => s.transactions?.some((t) => t.amount === 23.5))).toBe(false); // only after a tap
+  await sheet.locator('.as-card').getByRole('button', { name: 'Add' }).click();
+  await waitForSave(saves, (s) => s.transactions.some((t) => t.name === 'Chipotle' && t.amount === 23.5));
+  expect(errors).toEqual([]);
+});
