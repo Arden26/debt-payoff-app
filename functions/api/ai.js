@@ -33,7 +33,7 @@ import {
 import { runHaikuChat, HAIKU_MODEL, HAIKU_DAILY_CHATS } from '../../server/claudeChat.js';
 import { runLocal, localFirst, localOnly, localMaxFacts, LOCAL_EXTRA_TOKENS } from '../../server/localAI.js';
 import { aiAllowed } from '../../server/usage.js';
-import { serverOn, serverRoute, serverUp, forgetServerUp, warmServer, DAILY_WARMS } from '../../server/aiRoute.js';
+import { serverOn, serverRoute, serverUp, forgetServerUp, OWN_MAX_TOKENS, warmServer, DAILY_WARMS } from '../../server/aiRoute.js';
 
 const MAX_BODY = 6 * 1024 * 1024; // photos; every field is cut down to size again below
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
@@ -123,7 +123,7 @@ async function tryLocal({ env, db, sessionId, action, chat, model, messages, sch
       temperature: action === 'coach' ? 0.4 : action === 'chat' ? 0.2 : 0,
       // Smaller local models write more (Dec 8 test: 1 in 5 answers ran past 600 tokens), so give
       // them room; a cut-off answer still counts as a failure and falls back.
-      maxTokens: model.maxTokens + LOCAL_EXTRA_TOKENS,
+      maxTokens: own ? Math.min(OWN_MAX_TOKENS, model.maxTokens + LOCAL_EXTRA_TOKENS) : model.maxTokens + LOCAL_EXTRA_TOKENS,
       ...route,
       onText: chat?.onText,
     });

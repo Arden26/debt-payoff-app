@@ -18,6 +18,11 @@ import { chatMessages, validateChat, BRIEF_CHAT_SCHEMA } from './aiPrompts.js';
 const DEFAULT_URL = 'https://agentos-ai.spotterlink.app';
 /** Reading ahead takes 15-30 s; hanging up stops it, so give it room. */
 export const WARM_TIMEOUT_MS = 75_000;
+/**
+ * Longest answer to ask for. The server's model holds 12,288 tokens, question and answer together,
+ * and the largest prompt is about 11,000. A brief answer rarely needs 300.
+ */
+export const OWN_MAX_TOKENS = 1200;
 /** Reading ahead has its own daily count, apart from the questions. */
 export const DAILY_WARMS = 80;
 
@@ -120,7 +125,7 @@ export async function testServer(env, db, { fetchImpl = fetch, now = Date.now() 
     result.warmMs = warm.ms;
     result.step = 'ask';
     const started = Date.now();
-    const answer = await runLocal(env, messages, BRIEF_CHAT_SCHEMA, { maxTokens: 1500, fetchImpl, route: serverRoute(env) });
+    const answer = await runLocal(env, messages, BRIEF_CHAT_SCHEMA, { maxTokens: OWN_MAX_TOKENS, fetchImpl, route: serverRoute(env) });
     result.askMs = Date.now() - started;
     result.model = warm.model;
     result.step = 'check';
