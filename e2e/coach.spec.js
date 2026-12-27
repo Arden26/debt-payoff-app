@@ -15,6 +15,7 @@ const withSubs = () => {
 for (const style of STYLES) {
   test(`${style}: the coach needs no AI, and never says to cancel a debt`, async ({ page, errors }) => {
     const { aiCalls } = await openApp(page, { style, route: 'plan', data: withSubs() });
+    await page.getByRole('tab', { name: 'Next steps' }).click();
     const card = page.locator('.card, [class*="card"]').filter({ has: page.getByRole('heading', { name: 'Money coach' }) }).last();
     await expect(card).toContainText('Big Tool');
     await expect(card).toContainText('$100/mo');
@@ -28,6 +29,7 @@ for (const style of STYLES) {
 
 test('the assistant answers where to cut from the same list, at once', async ({ page, errors }) => {
   const { aiCalls } = await openApp(page, { route: 'plan', data: withSubs() });
+  await page.getByRole('tab', { name: 'Next steps' }).click();
   await page.getByRole('button', { name: 'Ask about this' }).click();
   const sheet = page.getByRole('dialog', { name: 'Assistant' });
   await sheet.getByLabel('Message the assistant').fill('Where can I cut costs?');
