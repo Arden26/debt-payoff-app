@@ -25,11 +25,20 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
-    version: '1.38.1',
+    version: '1.39.1',
     date: '2026-12-27',
     title: 'A steadier chat',
     items: [
       { icon: 'phone', title: 'Chat holds still', text: 'The assistant is built to sit steady above the iPhone keyboard while you type, with the page behind it still.' },
+    ],
+  },
+  {
+    version: '1.39.0',
+    date: '2026-12-27',
+    title: 'Days at a glance',
+    items: [
+      { icon: 'wallet', title: 'Today’s spending bar', text: 'See what you’ve spent against today’s limit, and by how much if you go over.' },
+      { icon: 'chart', title: 'Your last two weeks', text: 'A bar for each day, green in range and red over. Judging starts from now.' },
     ],
   },
   {

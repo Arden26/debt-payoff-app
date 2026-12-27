@@ -1,18 +1,39 @@
 /* Shared UX pieces that sit on top of every style (Aura and Pulse). They take their
    colours from the surrounding text, so each style's own palette shows through. */
 
-/* Safe to spend strip under the Today headline */
-.au .ux-safe { width: 100%; max-width: 520px; margin: 14px auto 6px; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 20px; text-align: left; color: inherit;
+/* Safe to spend card under the Today headline: the day's limit, today's progress, past days */
+.au .ux-safe { width: 100%; max-width: 520px; margin: 14px auto 6px; display: flex; flex-direction: column; padding: 12px 16px; border-radius: 20px; text-align: left; color: inherit;
   background: color-mix(in srgb, currentColor 8%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent) inset; }
+.au .ux-safe-head { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; color: inherit; }
 .au .ux-safe-l { display: flex; flex-direction: column; min-width: 0; }
 .au .ux-safe small { font-size: 13px; opacity: .7; }
-.au .ux-safe b { font-size: 28px; font-weight: 650; letter-spacing: -0.03em; line-height: 1.1; white-space: nowrap; }
-.au .ux-safe b em { font-style: normal; font-size: 15px; font-weight: 500; letter-spacing: 0; opacity: .75; }
+.au .ux-safe-l b { font-size: 28px; font-weight: 650; letter-spacing: -0.03em; line-height: 1.1; white-space: nowrap; }
+.au .ux-safe-l b em { font-style: normal; font-size: 15px; font-weight: 500; letter-spacing: 0; opacity: .75; }
 .au .ux-safe-r { margin-left: auto; font-size: 13.5px; opacity: .75; text-align: right; }
-.au .ux-safe > svg { flex: none; opacity: .6; }
-.au .ux-safe.is-over b { color: #E5604F; }
-.au .ux-safe.is-tight b { color: #D9A21B; }
-.au .ux-safe:active { transform: scale(.985); }
+.au .ux-safe-head > svg { flex: none; opacity: .6; }
+.au .ux-safe.is-over .ux-safe-l b { color: #E5604F; }
+.au .ux-safe.is-tight .ux-safe-l b { color: #D9A21B; }
+.au .ux-safe-head:active { opacity: .7; }
+.au .ux-day-bar { position: relative; height: 10px; margin-top: 10px; border-radius: 999px; background: color-mix(in srgb, currentColor 14%, transparent); }
+.au .ux-day-bar > i { display: block; height: 100%; border-radius: inherit; background: #2FA873; transition: width .4s ease; }
+.au .ux-day-bar.is-over > i { background: linear-gradient(90deg, #2FA873 var(--at), #E5604F var(--at)); }
+.au .ux-day-bar > span { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: currentColor; }
+.au .ux-day-sum { display: flex; justify-content: space-between; gap: 8px; margin: 8px 0 0; font-size: 13.5px; }
+.au .ux-day-sum .is-over { color: #E5604F; font-weight: 600; }
+.au .ux-day-chart { margin-top: 10px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+.au .ux-day-chart ol { display: flex; justify-content: flex-end; margin: 0; padding: 0; list-style: none; }
+.au .ux-day-chart li { flex: 1; min-width: 0; max-width: 36px; }
+.au .ux-day-chart button { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; min-width: 0; color: inherit; border-radius: 6px; }
+/* Days sit side by side: the 44pt tap pad (native.css) must not spill onto the next one. */
+.au .ux-day-chart button::after { left: 0; right: 0; }
+.au .ux-day-chart button[aria-pressed='true'] { background: color-mix(in srgb, currentColor 12%, transparent); }
+.au .ux-day-col { position: relative; display: flex; align-items: flex-end; justify-content: center; width: 100%; height: 48px; }
+.au .ux-day-col i { width: 56%; max-width: 14px; border-radius: 3px; background: color-mix(in srgb, currentColor 30%, transparent); }
+.au .ux-day-chart .is-in i { background: #2FA873; }
+.au .ux-day-chart .is-over i { background: #E5604F; }
+.au .ux-day-col u { position: absolute; left: 12%; right: 12%; height: 2px; border-radius: 1px; background: currentColor; opacity: .55; }
+.au .ux-day-chart small { font-size: 11px; line-height: 14px; }
+.au .ux-day-chart p { margin: 4px 0 0; font-size: 12.5px; opacity: .75; }
 .au .ps-col > .ux-safe { max-width: none; margin: 0; }
 .au .ux-safe-aura { margin-top: -6px; margin-bottom: 18px; }
 @media (min-width: 1040px) { .au .ux-safe-aura { margin-top: -24px; margin-bottom: 26px; } }
