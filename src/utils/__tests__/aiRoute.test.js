@@ -196,7 +196,8 @@ describe('the answer shows while it’s being written (Dec 27 2026)', () => {
   it('asks for no scratch space, which nobody sees and takes as long as the answer', async () => {
     globalThis.fetch = slowly({ reply, proposals: [] });
     await pieces(ask);
-    const { response_format: f, messages } = sent(0).body;
+    const { response_format: f, messages, max_tokens: most } = sent(0).body;
+    expect(most).toBeLessThanOrEqual(1250); // what's left of the server's memory after the longest prompt
     expect(Object.keys(f.json_schema.schema.properties)).toEqual(['proposals', 'reply']);
     expect(messages[0].content).not.toContain('"working"');
   });
