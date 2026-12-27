@@ -13,6 +13,8 @@ for (const style of STYLES) {
     await expect(page.getByText('Merry Christmas!')).toBeVisible();
     // the layer never takes a tap
     await expect(page.locator('.hol-layer')).toHaveCSS('pointer-events', 'none');
+    // Safari reports a request cut off by the reload as a page error: let the save and version check land.
+    await page.waitForTimeout(1000);
     await page.reload();
     await page.clock.fastForward(4000);
     await expect(page.getByText('Merry Christmas!')).toHaveCount(0);

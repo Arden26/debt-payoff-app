@@ -44,7 +44,8 @@ function startTimer(n) {
 
 /**
  * Show a notice. The same id replaces that notice in place (and restarts its timer) instead of
- * stacking. At most MAX_NOTICES show; a new one pushes the oldest out (its onClose runs).
+ * stacking. At most MAX_NOTICES show; a new one pushes the oldest out (its onClose runs),
+ * but one with no countdown waits for the person, so those with a countdown go first.
  * @param {NoticeInput} input
  * @returns {string} the notice id
  */
@@ -59,14 +60,15 @@ export function notify(input) {
     stamp: seq,
   });
   const i = notices.findIndex((x) => x.id === id);
-  let dropped = [];
+  const dropped = [];
   if (i >= 0) {
     notices = notices.map((x) => (x.id === id ? n : x));
   } else {
     notices = [...notices, n];
-    if (notices.length > MAX_NOTICES) {
-      dropped = notices.slice(0, notices.length - MAX_NOTICES);
-      notices = notices.slice(-MAX_NOTICES);
+    while (notices.length > MAX_NOTICES) {
+      const out = notices.slice(0, -1).find((x) => x.duration > 0) ?? notices[0];
+      notices = notices.filter((x) => x !== out);
+      dropped.push(out);
     }
   }
   dropped.forEach((d) => clearTimer(d.id));

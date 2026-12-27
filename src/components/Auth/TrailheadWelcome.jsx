@@ -2,8 +2,13 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, Compass, Loader2 } from 'lucide-react';
 import { REQUESTED, useAuth } from '../../hooks/useAuth.jsx';
 import { RETURN_ERRORS, startUrl, trailheadStep } from '../../lib/trailhead.js';
+import { embedded } from '../../lib/embedded.js';
 import { Button } from '../ui/button.jsx';
 import { Input } from '../ui/input.jsx';
+
+// Trailhead's sign-in page refuses to be shown in a frame, so from inside one it gets its own tab.
+// This page notices when you're back and signed in (useAuth).
+const openTrailhead = (url) => { if (embedded()) window.open(url, '_blank', 'noopener'); else window.location.assign(url); };
 
 /** "Sign in with Trailhead", under the sign-in form. Only there once the server has it set up. */
 export function TrailheadButton({ invite, problem }) {
@@ -17,7 +22,7 @@ export function TrailheadButton({ invite, problem }) {
       </div>
       {RETURN_ERRORS[problem] && <p role="alert" className="text-xs text-destructive">{RETURN_ERRORS[problem]}</p>}
       <Button type="button" variant="outline" size="lg" className="w-full" disabled={going}
-        onClick={() => { setGoing(true); setTimeout(() => setGoing(false), 8000); window.location.assign(startUrl(invite)); }}>
+        onClick={() => { setGoing(true); setTimeout(() => setGoing(false), 8000); openTrailhead(startUrl(invite)); }}>
         {going ? <Loader2 className="w-4 h-4 animate-spin" /> : <Compass className="w-4 h-4" />} Sign in with Trailhead
       </Button>
     </div>

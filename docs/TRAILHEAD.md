@@ -20,6 +20,20 @@ it (version, What's new and `src/data/guide.js`; nothing was announced while it 
 The one-time "Trailhead Connect" note is separate: Admin → People → **Tell people about Trailhead Connect**.
 Keep it off until Trailhead can email the public.
 
+## Shown inside Trailhead
+
+Trailhead may show the app in a frame (Arden, Dec 27 2026): exactly `https://trailhead.spotterlink.app`,
+and only `https://financeos.spotterlink.app`. The pages.dev address, previews and every other site stay
+refused. The rule is the last block of `public/_headers`; `e2e/embedded.spec.js` checks it in Chromium
+and in Safari's engine.
+
+- Both sites are under `spotterlink.app`, so the sign-in cookie works in the frame as it is
+  (`SameSite=Lax`). Don't loosen it, and don't move either app to another domain without rethinking this.
+- In a frame (`src/lib/embedded.js`) the admin panel, account security, connections, reminders and
+  backup are links that open their own tab, so nobody can borrow a tap on them. Put `OpenOutside` in
+  front of anything new of that kind, and anything that sends the page to a site that refuses frames.
+- Trailhead's own sign-in page refuses frames, so "Sign in with Trailhead" opens a tab too.
+
 ## Rules
 
 - Accounts are joined by Trailhead's permanent `sub`. A matching email never joins anything.

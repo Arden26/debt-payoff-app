@@ -5,19 +5,10 @@
  * - Settings → Account: change password, sign out other devices, delete account.
  * - Signing out leaves no money data on the device.
  */
-import { readFileSync } from 'node:fs';
 import { test, expect, openApp, STYLES, ROUTES, unfold } from './fixtures.js';
+import { headersFor } from './headers.js';
 
-function headersFile() {
-  const text = readFileSync(new URL('../public/_headers', import.meta.url), 'utf8');
-  const out = {};
-  for (const line of text.split('\n')) {
-    const m = line.match(/^\s+([A-Za-z-]+):\s*(.+)$/);
-    if (m) out[m[1]] = m[2].trim();
-  }
-  return out;
-}
-const HEADERS = headersFile();
+const HEADERS = headersFor('https://debt-payoff-app.pages.dev/');
 
 async function withHeaders(page) {
   await page.route('**/*', async (route) => {
@@ -32,9 +23,9 @@ async function withHeaders(page) {
 }
 
 test('the headers file sets a CSP that blocks framing', () => {
-  expect(HEADERS['Content-Security-Policy']).toContain("frame-ancestors 'none'");
-  expect(HEADERS['Content-Security-Policy']).toContain("object-src 'none'");
-  expect(HEADERS['X-Frame-Options']).toBe('DENY');
+  expect(HEADERS['content-security-policy']).toContain("frame-ancestors 'none'");
+  expect(HEADERS['content-security-policy']).toContain("object-src 'none'");
+  expect(HEADERS['x-frame-options']).toBe('DENY');
 });
 
 for (const style of STYLES) {
