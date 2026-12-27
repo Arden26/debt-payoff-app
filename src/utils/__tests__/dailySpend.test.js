@@ -32,6 +32,41 @@ describe('daily history', () => {
     expect(dailyHistory(base(tx), { today, limit: 50 }).at(-1).spent).toBe(10);
   });
 
+  it('leaves out bank payments that were never linked to their bill or debt', () => {
+    const bank = (amount, name, category, bankDetailed) => spend(amount, { name, category, source: 'bank', bank: { bankDetailed } });
+    const extra = {
+      recurringItems: [{ id: 'gym', name: 'City Gym', amount: 30, type: 'bill', category: 'Personal', isActive: true, nextDate: '2027-01-20', frequency: 'monthly' }],
+      debts: [{ id: 'd', name: 'Store', balance: 400, minPayment: 60 }],
+    };
+    const not = [
+      bank(90, 'App Shop', 'Subscriptions', 'ENTERTAINMENT_OTHER_ENTERTAINMENT'),
+      bank(34, 'CITY GYM', 'Personal'), // the bill, with a price change
+      bank(60, 'Store', 'Shopping'), // the debt's payment, filed as shopping
+      bank(45, 'Phone plan', 'Shopping', 'LOAN_PAYMENTS_BNPL'),
+      bank(1.2, 'Round up', 'Other', 'TRANSFER_OUT_SAVINGS'),
+      bank(50, 'Online Banking transfer to SAV 0000', 'Other'),
+      bank(12, 'Monthly Maintenance Fee', 'Other', 'BANK_FEES_OTHER_BANK_FEES'),
+    ];
+    const is = [
+      bank(11, 'Cafe', 'Food', 'FOOD_AND_DRINK_COFFEE'),
+      bank(22, 'Store', 'Shopping'), // shopping there, not paying its card
+      bank(20, 'Payment to a friend', 'Entertainment', 'TRANSFER_OUT_TRANSFER_OUT_FROM_APPS'),
+      bank(31, 'City Gym', 'Personal'),
+    ];
+    is[3].recurringId = ''; // you said it isn't the bill
+    expect(dailyHistory(base([...not, ...is], extra), { today, limit: 50 }).at(-1).spent).toBe(84);
+    expect(todaySpend(base(not, extra), { today }).spent).toBe(0);
+  });
+
+  it('does not add a credit card purchase back to the checking balance', () => {
+    const at = (tx) => base(tx, {
+      settings: {}, bankLinks: [{ accounts: [
+        { id: 'a', type: 'depository', subtype: 'checking', available: 700, balance: 700 },
+        { id: 'c', type: 'credit', subtype: 'credit card', balance: 40 }] }],
+    });
+    expect(todayLimit(at([spend(40, { source: 'bank', accountId: 'c' })]), { today })).toBe(todayLimit(at([]), { today }));
+  });
+
   it('judges a past day only by the limit saved that day', () => {
     const state = base([spend(80, { date: '2026-12-05' }), spend(80, { date: '2026-12-06' })]);
     state.settings.dayLimits = { '2026-12-06': 50 };

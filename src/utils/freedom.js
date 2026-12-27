@@ -9,6 +9,7 @@ import { debtDueDates, debtSchedule, usualMonthlyOut, FREQ_TEXT } from './debtSc
 import { billAsides } from './billAside.js';
 import { pocketList, pocketPart, cashOf, coverBills, checkingAccounts, savingsAccounts, accountMoney, typedOnHand, haveSource } from './pockets.js';
 import { findCategoryFixes } from './categorySuggest.js';
+import { dayToDay } from './dayToDay.js';
 import { essentialsFloor, usdText } from './essentials.js';
 import { HOME_BILL, goodWeek, carryOver } from './flexPlan.js';
 
@@ -280,10 +281,11 @@ function partsFor(income, days) {
 }
 
 /** Spending on day-to-day and shopping (the plan's spending money) between two dates. */
-function spendingBetween(transactions, from, to) {
+function spendingBetween(state, from, to) {
   let total = 0;
-  for (const t of transactions || []) {
-    if (t.type !== 'expense' || !t.date || t.date < from || t.date > to || isDebtPayment(t)) continue;
+  const counts = dayToDay(state);
+  for (const t of state?.transactions || []) {
+    if (!t.date || t.date < from || t.date > to || !counts(t)) continue;
     const g = SPEND_GROUP[t.category] ?? 'everyday';
     if (g === 'everyday' || g === 'shopping') total += t.amount || 0;
   }
@@ -587,14 +589,14 @@ export function safeToSpend(state, { today = new Date(), income, payday, onHand,
   if (parts && plan.plan.flexible) {
     const soon = coverBills(state, billsBetween(state, todayIso, addDays(todayIso, TREAT_DAYS - 1)).filter((b) => !isWaiting(b)));
     const start = pay ? addDays(pay.date, -periodDays) : null;
-    const before = start && plan.avg.weeks * 7 >= periodDays * 2 ? spendingBetween(state.transactions, addDays(start, -periodDays), addDays(start, -1)) : 0;
+    const before = start && plan.avg.weeks * 7 >= periodDays * 2 ? spendingBetween(state, addDays(start, -periodDays), addDays(start, -1)) : 0;
     treat = { ...goodWeek(plan.avg, { cash: cash?.amount ?? null, billsSoon: soon.reduce((s, b) => s + netOf(b), 0) }), carried: carryOver(parts.spending, before) };
   }
 
   let fromPlan = null;
   if (parts && pay) {
     const start = addDays(pay.date, -periodDays);
-    const spent = spendingBetween(state.transactions, start, todayIso);
+    const spent = spendingBetween(state, start, todayIso);
     const left = parts.spending + (treat?.amount ?? 0) + (treat?.carried ?? 0) - spent;
     fromPlan = {
       total: left,
@@ -922,7 +924,7 @@ export function checkInStatus(state, { today = new Date(), income } = {}) {
   const totalDebt = (state?.debts || []).reduce((sum, d) => sum + Math.max(0, num(d.balance)), 0);
   const prevDebt = Number.isFinite(s.lastCheckInDebt) ? s.lastCheckInDebt : null;
   const plan = income ?? buildIncomePlan(state, { today: dateOf(todayIso) });
-  const weekSpent = spendingBetween(state?.transactions, addDays(todayIso, -6), todayIso);
+  const weekSpent = spendingBetween(state, addDays(todayIso, -6), todayIso);
   const weekAllowance = plan?.ready ? (partsFor(plan, 7)?.spending ?? 0) : null;
   const paidDebt = (state?.transactions || []).filter((t) => isDebtPayment(t) && t.date >= since && t.date <= todayIso).reduce((sum, t) => sum + (t.amount || 0), 0);
   const streak = last && daysSince != null && daysSince <= CHECK_IN_EVERY + 3 ? (s.checkInStreak || 0) : 0;

@@ -1,7 +1,6 @@
 /** Essentials: the floor Safe to spend never goes under, and the Flexible plan's day-to-day money. */
 import { addDays, toISODate } from './formatters.js';
-import { isDebtPayment } from './debtLink.js';
-import { sameName } from './recurringLink.js';
+import { dayToDay } from './dayToDay.js';
 
 const DAY = 86400000;
 const num = (v) => parseFloat(v) || 0;
@@ -31,13 +30,11 @@ export function essentialsFloor(state, { today = new Date() } = {}) {
   let first = null;
   let total = 0;
   const byCat = {};
-  // A bill logged by hand has no recurringId, but it's still that bill and not everyday spending.
-  const bills = [...(state?.recurringItems || []).filter((r) => r?.isActive && r.type !== 'income'), ...(state?.debts || [])];
+  const counts = dayToDay(state);
   for (const t of state?.transactions || []) {
     if (t.type !== 'expense' || !t.date || t.date > todayIso) continue;
     if (!first || t.date < first) first = t.date;
-    if (t.date < from || t.recurringId || isDebtPayment(t) || !ESSENTIAL_CATEGORIES.includes(t.category)) continue;
-    if (bills.some((r) => sameName(t, r))) continue;
+    if (t.date < from || !ESSENTIAL_CATEGORIES.includes(t.category) || !counts(t)) continue;
     total += t.amount || 0;
     byCat[t.category] = (byCat[t.category] || 0) + (t.amount || 0);
   }
