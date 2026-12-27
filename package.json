@@ -42,6 +42,11 @@
     "tailwind-merge": "^3.5.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.7.2",
+    "@capacitor/core": "^8.7.2",
+    "@capacitor/haptics": "^8.0.3",
+    "@capacitor/ios": "^8.7.2",
+    "@capacitor/local-notifications": "^8.3.2",
     "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.63.0",
     "@types/node": "^22.20.7",

@@ -6,7 +6,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 // `npm run lint`. Catches real mistakes (undefined names, broken hook order, unused imports)
 // rather than style; formatting is left alone.
 export default [
-  { ignores: ['dist/**', 'dev-dist/**', 'playwright-report/**', 'test-results/**', 'node_modules/**'] },
+  { ignores: ['dist/**', 'dev-dist/**', 'playwright-report/**', 'test-results/**', 'node_modules/**', 'ios/**'] },
   js.configs.recommended,
   {
     files: ['**/*.{js,jsx,mjs}'],

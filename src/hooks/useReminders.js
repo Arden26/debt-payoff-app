@@ -4,6 +4,8 @@ import { formatCurrency } from '../utils/debtCalc.js';
 import { checkInStatus } from '../utils/freedom.js';
 import { todayISO } from '../utils/formatters.js';
 import { pushActiveHere, syncPush } from '../lib/push.js';
+import { inApp } from '../lib/iosApp.js';
+import { syncAppReminders } from '../lib/appReminders.js';
 
 const NOTIFIED_KEY = 'financeos_notified_reminders';
 const PRUNE_AFTER_MS = 60 * 24 * 60 * 60 * 1000; // 60 days
@@ -19,6 +21,12 @@ const PRUNE_AFTER_MS = 60 * 24 * 60 * 60 * 1000; // 60 days
 export function useReminders(state, ready) {
   useEffect(() => {
     if (!ready) return;
+    if (inApp()) { // the iPhone app hands the phone its reminders ahead of time instead
+      syncAppReminders(state);
+      const again = () => { if (document.visibilityState === 'visible') syncAppReminders(state); };
+      document.addEventListener('visibilitychange', again);
+      return () => document.removeEventListener('visibilitychange', again);
+    }
     if (!state.settings.notificationsEnabled) return;
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
 

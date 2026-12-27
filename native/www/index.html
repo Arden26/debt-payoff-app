@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>FinanceOS</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #0D0B1E; color: #fff; -webkit-user-select: none; user-select: none; }
+      body { display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; box-sizing: border-box; text-align: center; font: 17px/1.4 -apple-system, system-ui, sans-serif; }
+      h1 { margin: 0; font-size: 22px; }
+      p { margin: 0 0 12px; max-width: 300px; color: rgb(255 255 255 / .7); }
+      button { min-width: 180px; min-height: 50px; border: 0; border-radius: 14px; background: #fff; color: #0D0B1E; font: 600 17px -apple-system, system-ui, sans-serif; }
+    </style>
+  </head>
+  <body>
+    <h1>Can’t reach FinanceOS</h1>
+    <p>Check your internet connection, then try again.</p>
+    <button type="button" id="again">Try again</button>
+    <script>
+      // Shown by the iPhone app only when the live site can't load and nothing is saved on the phone yet.
+      var open = function () { location.replace('https://financeos.spotterlink.app/'); };
+      document.getElementById('again').addEventListener('click', open);
+      window.addEventListener('online', open);
+    </script>
+  </body>
+</html>
