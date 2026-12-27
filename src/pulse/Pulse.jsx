@@ -274,7 +274,7 @@ function Group({ title, action, onAction, children, className = '' }) {
 export function Today({ model, go, onAdd }) {
   const { upcoming, needs, budget, debt, recent, goals } = model;
   const [nextRows, moreNext] = useMore(upcoming, 3);
-  const [needRows, moreNeeds] = useMore(needs, 3);
+  const [needRows, moreNeeds] = useMore(needs, 4);
   const top = budget.active.slice(0, 4);
   return (
     <div className="au ps">

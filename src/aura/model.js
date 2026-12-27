@@ -382,6 +382,10 @@ export function useAuraModel() {
         detail: `${money(c.spent - c.limit)} over ${money(c.limit)}`, tag: `${Math.round(c.pct)}%`, tone: 'bad', go: 'budget',
       })),
     ];
+    // Today shows the first few, so money that's short or late leads and upkeep comes last.
+    const upkeep = new Set(['recap', 'balances', 'checkin', 'fixes', 'same']);
+    const urgency = (n) => (upkeep.has(n.key) ? 2 : n.tone === 'bad' ? 0 : 1);
+    needs.sort((a, b) => urgency(a) - urgency(b));
 
     // ── Six months of in and out ──────────────────────────────────────────────
     const sixMonths = Array.from({ length: 6 }, (_, i) => {

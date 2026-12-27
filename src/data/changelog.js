@@ -29,7 +29,7 @@ export const CHANGELOG = [
     date: '2026-12-27',
     title: 'Less to read, everywhere',
     items: [
-      { icon: 'sparkles', title: 'A shorter Today', text: 'Each list shows the top three. Tap “more” whenever you want to see the rest.' },
+      { icon: 'sparkles', title: 'A shorter Today', text: 'Lists show what’s most urgent first. Tap “more” whenever you want to see the rest.' },
       { icon: 'chart', title: 'Tidier Budget and Bills', text: 'One clean line per category, icons on your bills, and extra details tucked away until you tap.' },
       { icon: 'zap', title: 'Quicker to scan', text: 'Repeated numbers and long explanations are gone, so what matters stands out.' },
     ],

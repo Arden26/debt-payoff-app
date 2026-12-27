@@ -239,7 +239,7 @@ function SixMonths({ months }) {
 export function Today({ model, go, onAdd }) {
   const { upcoming, needs, budget, debt, recent, status, goals } = model;
   const [nextRows, moreNext] = useMore(upcoming, 3);
-  const [needRows, moreNeeds] = useMore(needs, 3);
+  const [needRows, moreNeeds] = useMore(needs, 4);
   const spent = budget.active.filter((c) => c.spent > 0).sort((a, b) => b.spent - a.spent);
   return (
     <div className="au au-bespoke">

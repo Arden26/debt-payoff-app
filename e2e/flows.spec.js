@@ -193,7 +193,8 @@ test('Plan: accepting a trade-off asks first and is saved', async ({ page, error
 test('split calculator splits a typed amount', async ({ page, errors }) => {
   await openApp(page, { route: 'split' });
   await page.getByPlaceholder('0.00').fill('1234.57');
-  await expect(page.getByText(/Not assigned/).first()).toBeVisible();
+  await expect(page.getByText(/Not assigned/)).toHaveCount(1); // your plan alone, until you ask to compare
+  await page.getByRole('radio', { name: 'All plans' }).click();
   // Flexible (from your own bills), Ideal, Conservative, Reconstruction and Emergency.
   await expect(page.getByText(/Not assigned/)).toHaveCount(5);
   expect(errors).toEqual([]);
@@ -348,7 +349,7 @@ test('a missed bill becomes a debt, and paying it back from Recurring lowers tha
   const { saves } = await openApp(page, { route: 'subscriptions' });
   const card = page.getByTestId('missed-bills');
   await expect(card).toContainText('Rent');
-  await expect(card).toContainText('1 payment of $1,200 (monthly)');
+  await expect(card).toContainText('1 payment of $1,200 missed');
   await card.getByRole('button', { name: 'Add as debt' }).click();
   await waitForSave(saves, (s) => s.debts.some((d) => d.fromRecurringId === 'rec-rent' && d.balance === 1200 && d.apr === 0)
     && s.recurringItems.find((r) => r.id === 'rec-rent').nextDate === '2027-01-01');
