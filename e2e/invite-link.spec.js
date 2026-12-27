@@ -25,7 +25,7 @@ async function mock(page, { signedIn = false } = {}) {
       if (route.request().method() === 'GET') {
         return json({
           totals: { accounts: 1, new7: 0, active7: 1, active30: 1, logins30: 1, newFeedback: 0 },
-          days: [], series: { signups: [], logins: [], active: [] }, features: [], accounts: [], feedback: [], invites: [], aiAccess: [], inviteLinks: links, signupMode: 'invite',
+          days: [], series: { signups: [], logins: [], active: [] }, features: [], accounts: [], feedback: [], invites: [], access: [], inviteLinks: links, signupMode: 'invite',
           requests: [{ email: 'friend@example.com', username: 'friend', created_at: NOW.getTime() }],
         });
       }

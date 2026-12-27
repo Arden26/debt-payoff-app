@@ -14,7 +14,7 @@ const OWNER = { sessionId: 'session-123', email: 'owner@example.com', role: 'adm
 const FRIEND = { sessionId: 'session-456', email: 'friend@example.com', role: 'member' };
 
 /** In-memory D1: the ai_server row, usage counters, and people given the assistant. */
-function fakeD1({ on = false, allowed = true } = {}) {
+function fakeD1({ on = false, allowed = true, cloud = false } = {}) {
   const calls = new Map();
   let row = on ? { active: 1, tested_at: 1, result: null } : null;
   const stmt = (sql, a = []) => ({
@@ -23,7 +23,7 @@ function fakeD1({ on = false, allowed = true } = {}) {
     async first() {
       if (sql.startsWith('INSERT INTO ai_server')) { row = { active: a[0], tested_at: a[1] ?? row?.tested_at, result: a[2] ?? row?.result }; return null; }
       if (sql.includes('FROM ai_server')) return row;
-      if (sql.includes('FROM ai_access')) return allowed ? { ok: 1 } : null;
+      if (sql.includes('FROM paid_access')) return allowed && (a[1] === 'assistant' || cloud) ? { ok: 1 } : null;
       if (sql.includes('calls < ?3')) {
         const n = calls.get(a[1]) ?? 0;
         if (n >= a[2]) return null;
@@ -316,5 +316,33 @@ describe('test and switch on', () => {
   it('the key never reaches the browser', async () => {
     const status = await serverStatus(ENV, fakeD1({ on: true }));
     expect(JSON.stringify(status)).not.toMatch(/aosapp|secret/);
+  });
+});
+
+describe('without cloud AI, nothing reaches the cloud', () => {
+  const down = () => { globalThis.fetch = vi.fn(async () => new Response('no', { status: 502 })); };
+  const photo = { action: 'chat', facts: FACTS, messages: [{ role: 'user', content: 'Log this', images: [{ type: 'image/png', data: 'iVBORw0KGgo=' }] }] };
+
+  it('says the server is off instead of falling back', async () => {
+    down();
+    const res = await api(ask, { account: FRIEND });
+    expect(res).toMatchObject({ status: 503, body: { error: 'server_offline' } });
+    expect(aiRun).not.toHaveBeenCalled();
+  });
+
+  it('refuses photos, coach and category guesses that would need the cloud', async () => {
+    down();
+    expect((await api(photo, { account: FRIEND })).body).toEqual({ error: 'photos_not_on' });
+    expect((await api({ action: 'categorize', items: [{ name: 'Cafe', type: 'expense' }] }, { account: FRIEND })).status).toBe(503);
+    expect((await api({ action: 'coach', snapshot: { income: 3000 } }, { account: FRIEND })).status).toBe(503);
+    expect((await api({ action: 'categorize', items: [{ name: 'Cafe', type: 'expense' }] }, { account: FRIEND, env: {} })).body).toEqual({ error: 'cloud_not_allowed' });
+    expect(aiRun).not.toHaveBeenCalled();
+  });
+
+  it('keeps the owner’s cloud backup', async () => {
+    down();
+    const res = await api(ask);
+    expect(res.status).toBe(200);
+    expect(aiRun).toHaveBeenCalled();
   });
 });

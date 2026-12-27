@@ -23,7 +23,7 @@ const TYPE_LABEL = { depository: 'Bank', credit: 'Card', loan: 'Loan', investmen
 /**
  * Settings → Banks: connect, reconnect, sync and disconnect banks (read-only).
  * - Teller: for every account, Plaid-like Connect window, free tier capped at 100 bank logins ever.
- * - Plaid: only for accounts the server allows (the owner), Trial capped at 10 links ever.
+ * - Plaid: only for accounts the server allows (the owner, and whoever they switch on), Trial capped at 10 links ever.
  * - SimpleFIN Bridge: anyone with their own Bridge subscription (setup token).
  * - CSV import for everyone.
  * Disconnecting never gives a free-tier slot back, so Connect hides once a service is full.
@@ -158,7 +158,7 @@ export function BankConnections() {
             <div className="flex items-start gap-3 flex-1 min-w-0">
               <ShieldCheck className="w-5 h-5 text-income shrink-0 mt-0.5" />
               <p className="text-xs text-muted-foreground">
-                Plaid (only you): read-only, you log in on Plaid’s or your bank’s own page.
+                Plaid: read-only, you log in on Plaid’s or your bank’s own page.
                 {limits.plaid?.cap ? ` ${limits.plaid.remaining} of ${limits.plaid.cap} Plaid connections left.` : ''}
               </p>
             </div>

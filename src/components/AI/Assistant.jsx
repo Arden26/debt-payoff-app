@@ -99,6 +99,10 @@ function AssistantSheet({ page, onClose }) {
   const [text, setText] = useState('');
   const [photos, setPhotos] = useState([]); // waiting to be sent: { id, type, data, url }
   const [photoNote, setPhotoNote] = useState(null);
+  // Photos are read by cloud AI, so only those allowed it get the button. An account saved on the
+  // phone before this setting existed counts as allowed only for the owner.
+  const { account } = useAuth();
+  const canPhoto = Boolean(account?.cloud ?? account?.admin);
   const fileRef = useRef(null);
   const [closing, setClosing] = useState(false);
   const listRef = useRef(null);
@@ -300,7 +304,7 @@ function AssistantSheet({ page, onClose }) {
     if (lastQ.images?.length) setPhotos(lastQ.images.map((p, i) => ({ id: `${lastQ.id}-${i}`, ...p })));
     setTimeout(() => askRef.current(lastQ.content), 0);
   }
-  const canRetry = ['busy', 'ai_error', 'budget_unavailable', 'homelab_offline'].includes(error) && messages.at(-1)?.role === 'user';
+  const canRetry = ['busy', 'ai_error', 'budget_unavailable', 'homelab_offline', 'server_offline'].includes(error) && messages.at(-1)?.role === 'user';
 
   const empty = messages.length === 0;
   const errText = error ? aiErrorMessage(error === 'session_limit' ? 'chat_limit' : error) : null;
@@ -319,8 +323,8 @@ function AssistantSheet({ page, onClose }) {
           {empty && (
             <div className="as-intro">
               <p className="as-hello">Ask about your money, or tell me what to add.</p>
-              <p className="as-eg">“How did I do between my last two paychecks?” “Add my Chase card, $2,400 at 24.99%, $75 minimum due on the 15th.” “I cancelled Hulu, remove it.” “Can I afford $200 on shoes this week?” Or send a photo of a receipt, bill or statement.</p>
-              <p className="as-note">I answer from your numbers and history in the app. Nothing changes until you tap Add, Save or Remove.{aiOn ? ' Typed questions and photos are sent with a summary of your money and recent activity to the AI.' : ''} Chats stay on this phone only and are deleted 25 minutes after you close them (or now, with New chat).</p>
+              <p className="as-eg">“How did I do between my last two paychecks?” “Add my Chase card, $2,400 at 24.99%, $75 minimum due on the 15th.” “I cancelled Hulu, remove it.” “Can I afford $200 on shoes this week?”{canPhoto ? ' Or send a photo of a receipt, bill or statement.' : ''}</p>
+              <p className="as-note">I answer from your numbers and history in the app. Nothing changes until you tap Add, Save or Remove.{aiOn ? ` Typed questions${canPhoto ? ' and photos' : ''} are sent with a summary of your money and recent activity to the AI.` : ''} Chats stay on this phone only and are deleted 25 minutes after you close them (or now, with New chat).</p>
               <ReadAheadSwitch />
             </div>
           )}
@@ -338,7 +342,7 @@ function AssistantSheet({ page, onClose }) {
               )
               : m.needsAi ? (
                 <div key={m.id} className="as-msg is-bot">
-                  <p>To answer that I need the AI, which is off. Turning it on sends a summary of your numbers and recent activity (no notes or bank logins), and any photo you attach, to the AI when you ask something. The quick questions below work without it.</p>
+                  <p>To answer that I need the AI, which is off. Turning it on sends a summary of your numbers and recent activity (no notes or bank logins), {canPhoto ? 'and any photo you attach, ' : ''}to the AI when you ask something. The quick questions below work without it.</p>
                   <button className="as-turn-on" onClick={turnOnAi}><Sparkles size={15} /> Turn on AI and ask</button>
                 </div>
               ) : (
@@ -383,26 +387,28 @@ function AssistantSheet({ page, onClose }) {
           </div>
         )}
         <form className="as-input" data-kb-dock onSubmit={(e) => { e.preventDefault(); ask(text); }}>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            multiple
-            hidden
-            aria-hidden="true"
-            tabIndex={-1}
-            onChange={(e) => { pickPhotos(e.target.files); e.target.value = ''; }}
-          />
-          <button
-            type="button"
-            className="as-attach"
-            aria-label="Add a photo"
-            title="Add a photo (receipt, bill, statement)"
-            disabled={loading || photos.length >= MAX_PHOTOS}
-            onClick={() => { haptic(); fileRef.current?.click(); }}
-          >
-            <ImagePlus size={19} />
-          </button>
+          {canPhoto && (<>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              aria-hidden="true"
+              tabIndex={-1}
+              onChange={(e) => { pickPhotos(e.target.files); e.target.value = ''; }}
+            />
+            <button
+              type="button"
+              className="as-attach"
+              aria-label="Add a photo"
+              title="Add a photo (receipt, bill, statement)"
+              disabled={loading || photos.length >= MAX_PHOTOS}
+              onClick={() => { haptic(); fileRef.current?.click(); }}
+            >
+              <ImagePlus size={19} />
+            </button>
+          </>)}
           <textarea
             ref={inputRef}
             rows={1}
@@ -415,7 +421,7 @@ function AssistantSheet({ page, onClose }) {
               e.preventDefault();
               ask(text);
             }}
-            placeholder={photos.length ? 'Add a note (optional)…' : 'Ask, or add a photo…'}
+            placeholder={photos.length ? 'Add a note (optional)…' : canPhoto ? 'Ask, or add a photo…' : 'Ask about your money…'}
             aria-label="Message the assistant"
             enterKeyHint={coarse ? 'enter' : 'send'}
             autoComplete="off"

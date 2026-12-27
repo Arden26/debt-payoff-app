@@ -63,7 +63,7 @@ export async function deleteAccount(env, account, { fetchImpl = fetch } = {}) {
   await del(db, 'DELETE FROM feedback WHERE user_id = ?1', userId);
   await del(db, 'DELETE FROM mcp_audit WHERE user_id = ?1', userId); // Claude connector history (workers/mcp)
   for (const table of ['agent_apps', 'agent_links', 'agent_data_tokens']) await del(db, `DELETE FROM ${table} WHERE user_id = ?1`, userId); // connected agent apps
-  await del(db, 'DELETE FROM ai_access WHERE email = ?1', email);
+  for (const table of ['paid_access', 'ai_access']) await del(db, `DELETE FROM ${table} WHERE email = ?1`, email);
   try { await deletePushData(db, userId); } catch { /* reminder devices: the run skips accounts that are gone */ }
   try { await deleteMailData(db, userId); } catch { /* no mail tables yet */ }
   await del(db, 'DELETE FROM trailhead_links WHERE user_id = ?1', userId);

@@ -428,7 +428,7 @@ test('Admin: a made-up question has to pass before the assistant uses your serve
       Object.assign(aiServer, { on: action === 'ai_server_test', result: { ok: true, warmMs: 17200, askMs: 3100, model: 'phi4-mini' } });
       return route.fulfill({ json: { ok: true } });
     }
-    return route.fulfill({ json: { totals: { accounts: 0, signups30: 0, logins30: 0, active7: 0, newFeedback: 0 }, days: ['2026-12-25'], series: { signups: [0], logins: [0], active: [0] }, features: [], accounts: [], invites: [], aiAccess: [], feedback: [], safety: {}, aiServer } });
+    return route.fulfill({ json: { totals: { accounts: 0, signups30: 0, logins30: 0, active7: 0, newFeedback: 0 }, days: ['2026-12-25'], series: { signups: [0], logins: [0], active: [0] }, features: [], accounts: [], invites: [], access: [], feedback: [], safety: {}, aiServer } });
   });
   await page.goto('/#/admin');
   await page.getByRole('button', { name: /^People/ }).or(page.getByRole('tab', { name: /^People/ })).first().click();

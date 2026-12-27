@@ -8,7 +8,7 @@
  *   sync        { itemId, cursor, liabilities?, balances?, refresh? } → { added, modified, removed, accounts, nextCursor, hasMore, liabilities? }
  *   remove      { itemId }                   → { ok }
  *
- * Only accounts allowed by plaidAllowed() (the admin, plus PLAID_ALLOWED_EMAILS) can connect or
+ * Only accounts with 'plaid' access (server/access.js: the owner, and whoever they switch on) can connect or
  * sync banks; everyone else gets 403 { error: 'plaid_not_allowed' } and imports CSVs instead.
  * Anyone can still `remove` a connection they already have, since that only stops costs.
  *
@@ -16,10 +16,11 @@
  * USAGE_DB D1 binding. Access tokens are stored encrypted and never sent to the browser.
  */
 import {
-  plaidConfigured, plaidEnv, plaidAllowed, plaidCall, PlaidError, RELINK_CODES, MAX_ITEMS_PER_SCOPE,
+  plaidConfigured, plaidEnv, plaidCall, PlaidError, RELINK_CODES, MAX_ITEMS_PER_SCOPE,
   encryptToken, decryptToken, plaidScope, ensureSchema, countItems, saveItem, getItem, deleteItem,
   syncTransactions, pickLiabilities, pickHealth, pickAccount,
 } from '../../server/plaid.js';
+import { mayUse } from '../../server/access.js';
 import { limitStatus, countNew } from '../../server/bankLimits.js';
 
 const MAX_BODY = 8 * 1024;
@@ -51,7 +52,7 @@ function plaidFailure(err) {
 
 export async function onRequestPost({ request, env, data: ctx }) {
   if (!plaidConfigured(env) || !env.USAGE_DB) return json({ error: 'not_configured' }, 503);
-  const allowed = plaidAllowed(env, ctx.account);
+  const allowed = await mayUse(env.USAGE_DB, env, ctx.account, 'plaid');
 
   const text = await request.text();
   if (text.length > MAX_BODY) return json({ error: 'too_large' }, 413);

@@ -34,7 +34,8 @@ import {
 } from '../../../server/auth.js';
 import { newRecoveryCode, redeemRecoveryCode, hasRecoveryCode, ensureRecoverySchema } from '../../../server/recovery.js';
 import { deleteAccount } from '../../../server/account.js';
-import { recordAuthEvent, aiAllowed, isOwner } from '../../../server/usage.js';
+import { recordAuthEvent, isOwner } from '../../../server/usage.js';
+import { accessOf } from '../../../server/access.js';
 import { serverOn } from '../../../server/aiRoute.js';
 import {
   EMAIL_LINK_MINUTES, allowForgot, findAccount, createResetToken, resetUrl, resetEmail, sendEmail,
@@ -49,7 +50,8 @@ import { notifyOwner } from '../../../server/push.js';
 import { checkInviteLink, redeemInviteLink, restoreInviteLink } from '../../../server/inviteLinks.js';
 
 /**
- * The account the browser sees, plus `ai` (may use the AI assistant; the server checks again),
+ * The account the browser sees, plus what it may use (server/access.js; checked again on every
+ * request): `ai` (the assistant), `cloud`, `plaid`, `aiChoices` (which AI it may pick),
  * `aiServer` (the owner's AI server is in use, so "Faster answers" can be offered: 'own' for the
  * owner, 'owner' for everyone else) and
  * `recovery` (has a recovery code). With Trailhead sign-in on (server/trailhead.js) also
@@ -62,11 +64,16 @@ const withAi = async (db, env, a, trailhead = false) => {
     extra.trailhead = { linked: Boolean(await linkFor(db, { userId: id })), notice: await noticeOn(db) };
     if (!(await hasPassword(db, id))) extra.password = false;
   }
-  const ai = await aiAllowed(db, env, a);
+  const may = await accessOf(db, env, a);
+  const ai = may.assistant;
   const server = ai && (await serverOn(env, db));
   return {
     ...publicAccount(a, env),
     ai,
+    cloud: may.cloud,
+    plaid: may.plaid,
+    // Apple's model runs on the person's own phone and costs nothing.
+    aiChoices: { server: ai, cloud: may.cloud, apple: true },
     ...(server ? { aiServer: isOwner(env, a) ? 'own' : 'owner' } : {}),
     recovery: await hasRecoveryCode(db, a.email),
     ...extra,

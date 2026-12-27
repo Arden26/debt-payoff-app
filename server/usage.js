@@ -7,6 +7,7 @@
  */
 
 import { isOwner } from './auth.js';
+import { listAccess } from './access.js';
 
 export { isOwner };
 
@@ -77,12 +78,6 @@ const SCHEMA = [
     created_at INTEGER NOT NULL
   )`,
   'CREATE INDEX IF NOT EXISTS feedback_created ON feedback (created_at)',
-  // Who may use the AI assistant besides the owner (Arden, Dec 7 2026: owner only, plus emails
-  // the owner adds in the admin panel).
-  `CREATE TABLE IF NOT EXISTS ai_access (
-    email TEXT PRIMARY KEY,
-    created_at INTEGER NOT NULL
-  )`,
 ];
 
 const ready = new WeakSet();
@@ -90,33 +85,6 @@ export async function ensureUsageSchema(db) {
   if (ready.has(db)) return;
   await db.batch(SCHEMA.map((sql) => db.prepare(sql)));
   ready.add(db);
-}
-
-/**
- * May this account use the AI assistant? The owner always; anyone else only if the owner added
- * their email in the admin panel. Checked by /api/ai on every assistant request.
- */
-export async function aiAllowed(db, env, account) {
-  if (!account) return false;
-  if (isOwner(env, account)) return true;
-  const email = String(account.email || '').trim().toLowerCase();
-  if (!email || !db) return false;
-  try {
-    await ensureUsageSchema(db);
-    return Boolean(await db.prepare('SELECT 1 AS ok FROM ai_access WHERE email = ?1').bind(email).first());
-  } catch {
-    return false; // fail closed
-  }
-}
-
-export async function grantAi(db, email, now = Date.now()) {
-  await ensureUsageSchema(db);
-  await db.prepare('INSERT INTO ai_access (email, created_at) VALUES (?1, ?2) ON CONFLICT DO NOTHING').bind(email, now).run();
-}
-
-export async function revokeAi(db, email) {
-  await ensureUsageSchema(db);
-  await db.prepare('DELETE FROM ai_access WHERE email = ?1').bind(email).run();
 }
 
 /** A sign-in or sign-up happened. Never fails the request it's attached to. */
@@ -189,14 +157,14 @@ export function lastDays(days, now = Date.now()) {
  * Everything the admin panel shows. Accounts carry only who they are and when they were around;
  * nobody's money is read here.
  */
-export async function adminOverview(db, now = Date.now()) {
+export async function adminOverview(db, now = Date.now(), env = {}) {
   await ensureUsageSchema(db);
   const DAY = 86400000;
   const since30 = now - 30 * DAY;
   const day30 = dayOf(since30 + DAY);
   const day7 = dayOf(now - 6 * DAY);
 
-  const [users, logins, usageByUser, features, signupRows, loginRows, activeRows, feedback, invites, aiAccess] = await Promise.all([
+  const [users, logins, usageByUser, features, signupRows, loginRows, activeRows, feedback, invites, access] = await Promise.all([
     db.prepare('SELECT id, email, username, role, created_at FROM users ORDER BY created_at').all(),
     db.prepare(`SELECT user_id, MAX(at) AS last_login, SUM(CASE WHEN kind = 'login' THEN 1 ELSE 0 END) AS logins
                 FROM auth_events GROUP BY user_id`).all(),
@@ -212,7 +180,7 @@ export async function adminOverview(db, now = Date.now()) {
                 FROM feedback f LEFT JOIN users u ON u.id = f.user_id
                 ORDER BY f.created_at DESC LIMIT 200`).all(),
     db.prepare('SELECT email, created_at FROM invites ORDER BY created_at').all(),
-    db.prepare('SELECT email, created_at FROM ai_access ORDER BY created_at').all(),
+    listAccess(db, env),
   ]);
 
   const loginBy = new Map(logins.results.map((r) => [r.user_id, r]));
@@ -255,7 +223,7 @@ export async function adminOverview(db, now = Date.now()) {
     features: features.results.map((f) => ({ id: f.feature, label: FEATURES[f.feature] ?? f.feature, uses: f.uses, people: f.people })),
     accounts,
     invites: invites.results,
-    aiAccess: aiAccess.results,
+    access,
     feedback: feedback.results.map((f) => ({
       id: f.id, kind: f.kind, message: f.message, page: f.page, version: f.app_version, status: f.status,
       created_at: f.created_at, from: f.username ? `@${f.username}` : (f.email ?? 'Deleted account'),

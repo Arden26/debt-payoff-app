@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useAuth } from '../../hooks/useAuth.jsx';
 import { Sparkles, RefreshCw, Check } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import { useAI, aiErrorMessage } from '../../hooks/useAI.js';
@@ -34,6 +35,8 @@ export function CoachCard({ onNavigate }) {
   const { state, dispatch } = useFinance();
   const { run, loading, error } = useAI();
   const [applied, setApplied] = useState({});
+  const { account } = useAuth();
+  const cloud = Boolean(account?.cloud ?? account?.admin);
 
   const enabled = Boolean(state.settings.aiEnabled);
   const snapshot = useMemo(() => buildSnapshot(state), [state]);
@@ -94,7 +97,7 @@ export function CoachCard({ onNavigate }) {
           <p className="text-sm text-muted-foreground">
             The coach reads a summary of your last 3 months: category totals, your top merchants and subscriptions,
             debt balances and rates. No notes, dates, account details or your email are sent. It goes to a
-            private server run by this app’s owner, or to Cloudflare Workers AI if that’s unavailable, and the app checks every number it suggests.
+            private server run by this app’s owner{cloud ? ', or to Cloudflare Workers AI if that’s unavailable' : ''}, and the app checks every number it suggests.
           </p>
           <Button size="sm" onClick={enable}>
             <Sparkles className="w-3.5 h-3.5" /> Turn on AI coach

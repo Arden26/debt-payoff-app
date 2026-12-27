@@ -367,7 +367,7 @@ function People({ data, post }) {
         <InviteLinks links={data.inviteLinks ?? []} post={post} />
       </section>
 
-      <AiAccess data={data} post={post} />
+      <PaidAccess data={data} post={post} />
       <AiServer status={data.aiServer} post={post} />
 
       <section className="space-y-3">
@@ -401,54 +401,85 @@ function People({ data, post }) {
   );
 }
 
-/** Who may use the AI assistant: you always; anyone else only once you add their email here. */
-function AiAccess({ data, post }) {
-  const [email, setEmail] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const list = data.aiAccess ?? [];
+const PAID = [
+  { id: 'assistant', label: 'Assistant', text: 'The ✦ assistant, answered by your AI server.' },
+  { id: 'cloud', label: 'Cloud AI', text: 'Cloud backup when your server can’t answer, and reading photos.' },
+  { id: 'plaid', label: 'Plaid banks', text: 'Connecting a bank through Plaid, which bills you per bank.' },
+];
 
-  async function grant(e) {
+/** Everything that costs you something, person by person. You always have all of it. */
+function PaidAccess({ data, post }) {
+  const [email, setEmail] = useState('');
+  const [added, setAdded] = useState([]); // typed here, nothing switched on yet
+  const [error, setError] = useState('');
+
+  const people = useMemo(() => {
+    const rows = new Map();
+    for (const a of data.accounts) if (a.role !== 'admin') rows.set(a.email, { email: a.email, name: a.username ? `@${a.username}` : null, joined: true });
+    const access = new Map((data.access ?? []).map((p) => [p.email, p]));
+    const owners = new Set(data.accounts.filter((a) => a.role === 'admin').map((a) => a.email));
+    for (const e of [...access.keys(), ...added]) if (!rows.has(e) && !owners.has(e)) rows.set(e, { email: e, name: null, joined: false });
+    return [...rows.values()].map((r) => ({ ...r, features: access.get(r.email)?.features ?? [], locked: access.get(r.email)?.locked ?? [] }));
+  }, [data.accounts, data.access, added]);
+
+  async function change(person, feature, on) {
+    setError('');
+    // Keep the row while it's on screen, even once everything on it is off again.
+    if (!person.joined) setAdded((list) => (list.includes(person.email) ? list : [...list, person.email]));
+    if (await post({ action: 'access', email: person.email, feature, on })) setError('Couldn’t save. Try again.');
+    else haptic();
+  }
+
+  function add(e) {
     e.preventDefault();
-    if (!email.trim()) return;
-    setBusy(true);
-    const err = await post({ action: 'ai_grant', email: email.trim() });
-    setBusy(false);
-    if (err) setError(err === 'bad_email' ? 'Enter a valid email.' : 'Couldn’t save. Try again.');
-    else { setEmail(''); setError(''); haptic(); }
+    const value = email.trim().toLowerCase();
+    if (!/^\S+@\S+\.\S+$/.test(value)) { setError('Enter a valid email.'); return; }
+    setAdded((list) => (list.includes(value) ? list : [...list, value]));
+    setEmail('');
+    setError('');
   }
 
   return (
-    <section className="card p-4 space-y-3">
+    <section className="card p-4 space-y-3" data-testid="paid-access">
       <div>
-        <div className="text-sm font-semibold text-foreground flex items-center gap-1.5"><Sparkles className="w-4 h-4 text-primary" /> AI assistant</div>
-        <p className="text-xs text-muted-foreground mt-0.5">Only you have the assistant. Add someone’s email to give it to them too; they see it the next time they open the app.</p>
+        <div className="text-sm font-semibold text-foreground flex items-center gap-1.5"><Sparkles className="w-4 h-4 text-primary" /> Paid features</div>
+        <p className="text-xs text-muted-foreground mt-0.5">Only you have these until you switch them on. People don’t see what’s off.</p>
+        <dl className="mt-2 space-y-1">
+          {PAID.map((f) => (
+            <div key={f.id} className="text-xs text-muted-foreground"><dt className="inline font-semibold text-foreground">{f.label}: </dt><dd className="inline">{f.text}</dd></div>
+          ))}
+        </dl>
       </div>
-      <form onSubmit={grant} className="flex gap-2">
+      <form onSubmit={add} className="flex gap-2" noValidate>
         <input
           type="email"
           className="input flex-1 min-w-0"
           placeholder="name@example.com"
-          aria-label="Email to give the assistant to"
+          aria-label="Email to choose features for"
           autoCapitalize="none"
           autoCorrect="off"
           value={email}
           onChange={(e) => { setEmail(e.target.value); setError(''); }}
         />
-        <button type="submit" disabled={busy || !email.trim()} className="btn-primary text-sm flex items-center gap-1.5 shrink-0">
-          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Give access
-        </button>
+        <button type="submit" disabled={!email.trim()} className="btn-secondary text-sm shrink-0">Add person</button>
       </form>
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
-      {list.length > 0 && (
-        <ul className="space-y-1.5">
-          {list.map((i) => (
-            <li key={i.email} className="flex items-center gap-2 rounded-lg bg-muted/50 pl-3 pr-1 py-1">
-              <span className="text-sm text-foreground truncate flex-1">{i.email}</span>
-              <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">Added {ago(i.created_at)}</span>
-              <button onClick={() => post({ action: 'ai_revoke', email: i.email })} aria-label={`Remove assistant access for ${i.email}`} className="w-10 h-10 flex items-center justify-center text-muted-foreground hover:text-destructive">
-                <X className="w-4 h-4" />
-              </button>
+      {people.length === 0 && <p className="text-xs text-muted-foreground">No one else yet. Add an email to choose before they join.</p>}
+      {people.length > 0 && (
+        <ul className="space-y-2">
+          {people.map((p) => (
+            <li key={p.email} aria-label={p.email} className="rounded-lg bg-muted/50 px-3 py-2">
+              <div className="text-sm font-semibold text-foreground truncate">{p.name ?? p.email}</div>
+              {(p.name || !p.joined) && <div className="text-xs text-muted-foreground truncate">{p.joined ? p.email : 'No account yet'}</div>}
+              {PAID.map((f) => (
+                <div key={f.id} className="flex items-center gap-3 min-h-[44px]">
+                  <span className="flex-1 text-sm text-foreground">
+                    {f.label}
+                    {p.locked.includes(f.id) && <span className="block text-xs text-muted-foreground">Set in Cloudflare</span>}
+                  </span>
+                  <Switch checked={p.features.includes(f.id)} disabled={p.locked.includes(f.id)} onChange={(on) => change(p, f.id, on)} label={`${f.label} for ${p.email}`} />
+                </div>
+              ))}
             </li>
           ))}
         </ul>
@@ -534,7 +565,7 @@ function WhoCanJoin({ mode, post }) {
   async function choose(id) {
     if (id === mode) return;
     if (id === 'open' && !(await confirmSheet({
-      message: 'Let anyone join? Strangers will use your server’s free space and daily AI helper allowance.',
+      message: 'Let anyone join? Strangers will use your server’s free space and your AI server.',
       confirmLabel: 'Open to everyone',
     }))) return;
     setError('');
@@ -567,7 +598,7 @@ function WhoCanJoin({ mode, post }) {
       </div>
       {mode === 'open' && (
         <p className="text-xs text-attention">
-          Strangers can use your server’s free space and daily AI helper allowance (category guesses and the coach). The assistant and Plaid banks stay off unless you turn them on.
+          Strangers can use your server’s free space and your AI server (category guesses and the coach). The assistant, cloud AI and Plaid banks stay off unless you turn them on.
         </p>
       )}
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}

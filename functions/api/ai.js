@@ -32,7 +32,7 @@ import {
 } from '../../server/aiPrompts.js';
 import { runHaikuChat, HAIKU_MODEL, HAIKU_DAILY_CHATS } from '../../server/claudeChat.js';
 import { runLocal, localFirst, localOnly, localMaxFacts, LOCAL_EXTRA_TOKENS } from '../../server/localAI.js';
-import { aiAllowed } from '../../server/usage.js';
+import { mayUse } from '../../server/access.js';
 import { serverOn, serverRoute, serverUp, forgetServerUp, OWN_MAX_TOKENS, warmServer, DAILY_WARMS } from '../../server/aiRoute.js';
 
 const MAX_BODY = 6 * 1024 * 1024; // photos; every field is cut down to size again below
@@ -73,7 +73,7 @@ async function tryHaiku(chat) {
  */
 async function readAhead(env, account, body) {
   const db = env.USAGE_DB;
-  if (!(await aiAllowed(db, env, account))) return json({ error: 'not_allowed' }, 403);
+  if (!(await mayUse(db, env, account, 'assistant'))) return json({ error: 'not_allowed' }, 403);
   if (!(await serverOn(env, db)) || !(await serverUp(env))) return json({ warm: false });
   try {
     const slot = await reserve(db, await hashScope(`${account.sessionId}:warm`), 0, { perSession: DAILY_WARMS });
@@ -255,6 +255,10 @@ async function answer({ env, waitUntil, data: ctx }, body, onPartial) {
 
   if (action === 'warm') return readAhead(env, ctx.account, body);
 
+  // Cloud AI is only for the owner and whoever they switch on (server/access.js). Everyone else
+  // gets the owner's own server, and hears it plainly when that can't answer.
+  const cloud = await mayUse(env.USAGE_DB, env, ctx.account, 'cloud');
+
   let model, messages, schema, finish, chat = null;
   if (action === 'coach') {
     const snap = sanitizeSnapshot(body.snapshot);
@@ -274,9 +278,14 @@ async function answer({ env, waitUntil, data: ctx }, body, onPartial) {
     finish = (raw) => validateCategories(raw, items);
   } else if (action === 'chat') {
     // The assistant is the owner's, plus emails the owner adds in the admin panel.
-    if (!(await aiAllowed(env.USAGE_DB, env, ctx.account))) return json({ error: 'not_allowed' }, 403);
-    const turns = sanitizeTurns(body.messages);
+    if (!(await mayUse(env.USAGE_DB, env, ctx.account, 'assistant'))) return json({ error: 'not_allowed' }, 403);
+    let turns = sanitizeTurns(body.messages);
     if (!turns.length) return json({ error: 'bad_messages' }, 400);
+    if (!cloud) {
+      // Only cloud models read photos. Older ones in the chat are left out; a new one is refused.
+      if (turnsHaveImages(turns.slice(-1))) return json({ error: 'photos_not_on' }, 403);
+      turns = turns.map((t) => (t.images ? { ...t, images: undefined } : t));
+    }
     const photos = turnsHaveImages(turns);
     model = photos ? MODELS.vision : MODELS.chat;
     const { rest, now } = splitFacts(body.facts);
@@ -311,6 +320,9 @@ async function answer({ env, waitUntil, data: ctx }, body, onPartial) {
     const local = await tryLocal({ env, db: env.USAGE_DB, sessionId, action, chat, model, messages, schema, finish });
     if (local) return local;
     if (localOnly(env)) return (await heldAnswer(chat)) ?? json({ error: 'homelab_offline' }, 503);
+    if (!cloud) return (await heldAnswer(chat)) ?? json({ error: 'server_offline' }, 503);
+  } else if (!cloud) {
+    return json({ error: 'cloud_not_allowed' }, 403); // no own server set up: nothing free to ask
   } else if (chat?.photos && localOnly(env)) {
     return json({ error: 'photos_need_cloud' }, 422);
   }
