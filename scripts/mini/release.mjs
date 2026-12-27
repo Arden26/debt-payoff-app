@@ -26,8 +26,10 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { workersToDeploy, docsOnly, nextStep, isLive, tail, shortNote } from './lib.mjs';
-import { runTester, due, busy } from './tester.mjs';
+// Import nothing else from this folder up here: the installed run.sh copies only this file and lib.mjs
+// next to each other, so any other import stops the job from starting. Load it from REPO when needed.
 
 const args = new Set(process.argv.slice(2));
 const ONCE = args.has('--once');
@@ -221,9 +223,11 @@ async function release(sha, state) {
 
 /** After a release, and once a day: the tester walks the live build (tester.mjs). */
 async function test(state, sha) {
-  if (DRY || state.released !== sha || !due(state, sha) || busy() || !existsSync(join(REPO, 'dist/version.json'))) return;
-  writeState({ testedSha: sha, testedAt: Date.now() }); // once, even if it fails
+  if (DRY || state.released !== sha || !existsSync(join(REPO, 'dist/version.json'))) return;
   try {
+    const { runTester, due, busy } = await import(pathToFileURL(join(REPO, 'scripts/mini/tester.mjs')).href);
+    if (!due(state, sha) || busy()) return;
+    writeState({ testedSha: sha, testedAt: Date.now() }); // once, even if it fails
     await runTester({ home: HOME, repo: REPO, run, log, liveUrl: LIVE_URL });
   } catch (err) {
     log(`Tester failed: ${err.message}`);
