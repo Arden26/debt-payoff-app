@@ -38,6 +38,11 @@ and in Safari's engine.
   first, it takes the whole tab to its own sign-in, then reopens FinanceOS and repeats the same request.
   That works because state and the PKCE verifier are kept on the server behind a 10-minute cookie, never
   in the page.
+- `public/trailhead-embed.js` is an exact copy of Trailhead's helper (version 3). It stops at once unless
+  the app is in a frame; there it sends Trailhead our `theme-color` (nothing else, and to Trailhead's
+  address only), keeps our page history apart and keeps the box being typed in on screen. It's a copy, not
+  a link, so a change at Trailhead can't run here unread: read a new version, copy it in, then update
+  the checksum in `e2e/embedded.spec.js`. `applyTheme` keeps `theme-color` equal to the page background.
 
 ## Rules
 

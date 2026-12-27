@@ -7,6 +7,7 @@
  * - the admin panel and account security never render in the frame.
  */
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
@@ -68,6 +69,7 @@ function answer(req, res) {
     }
     if (!signedIn) return json({ error: 'auth', trailhead: true }, 401);
     if (url.pathname === '/api/auth/me') return json({ account: { ...ACCOUNT, admin: true, role: 'admin' } });
+    if (url.pathname === '/api/admin') return json({ error: 'unavailable' }, 503); // its numbers aren't what's tested here
     if (url.pathname === '/api/load') return json({ data: { ...SCENARIOS.full(), updatedAt: Date.now() } });
     return json({ ok: true });
   }
@@ -184,6 +186,7 @@ it('admin and account security open in their own tab instead', async ({ hub }) =
   const [tab] = await Promise.all([hub.context.waitForEvent('page'), app.getByRole('link', { name: 'Admin panel' }).click()]);
   // Its own tab is already signed in and has the real thing.
   await expect(tab).toHaveURL(`${APP}/#/admin`);
+  await tab.locator('[aria-label="Add transaction"]').first().waitFor({ state: 'attached' }); // started up
   await expect(tab.getByRole('link', { name: 'Admin panel' })).toHaveCount(0);
   await tab.evaluate(() => { window.location.hash = '/settings'; });
   await expect(tab.getByRole('button', { name: /Password & security/ })).toBeVisible();
@@ -211,4 +214,48 @@ it('forgot password survives Trailhead taking the whole tab to sign in', async (
   app = hub.page.frameLocator('#app');
   await expect(app.getByRole('heading', { name: 'Choose a new password' })).toBeVisible();
   expect(asked).toContain('detour');
+});
+
+it("Trailhead's helper: tells it our colour in every look, keeps our pages out of its history", async ({ hub }) => {
+  // The exact copy we checked. A new version from Trailhead has to be read again before it goes in.
+  expect(createHash('sha256').update(readFileSync(join(DIST, 'trailhead-embed.js'))).digest('hex')).toBe('100c174d975c32821a6d9f37b899dd5a9eae6922a730a446aa211e8892df1a24');
+  await hub.page.addInitScript(() => {
+    window.heard = [];
+    window.addEventListener('message', (e) => window.heard.push({ from: e.origin, data: e.data }));
+  });
+  const app = await hub.show(HUB, `${APP}/`);
+  await signIn(app);
+  await expect(app.locator('html')).toHaveClass(/in-trailhead/);
+  const frame = () => hub.page.frames().find((f) => f.url().startsWith(APP));
+  for (const [style, mode] of [['aura', 'light'], ['aura', 'dark'], ['pulse', 'light'], ['pulse', 'dark']]) {
+    await frame().evaluate(([s, m]) => { localStorage.setItem('financeos_style', s); localStorage.setItem('financeos_theme', m); }, [style, mode]);
+    await hub.page.reload();
+    await app.locator('[aria-label="Add transaction"]').first().waitFor({ state: 'attached' });
+    const color = await frame().evaluate(() => `rgb(${getComputedStyle(document.documentElement).getPropertyValue('--background').trim().split(' ').join(', ')})`);
+    const heard = () => hub.page.evaluate(() => window.heard);
+    await expect.poll(async () => (await heard()).at(-1)?.data).toEqual({ type: 'trailhead:color', color });
+    // A colour is all it ever says, and only the app says it.
+    for (const m of await heard()) expect(m).toEqual({ from: APP, data: { type: 'trailhead:color', color: expect.stringMatching(/^rgb\(\d+, \d+, \d+\)$/) } });
+  }
+  // Back inside the app goes to the app's last page.
+  await frame().evaluate(() => { window.location.hash = '/settings'; });
+  await expect(app.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+  await frame().evaluate(() => { window.history.back(); });
+  await expect(app.getByRole('heading', { name: 'Settings', exact: true })).toHaveCount(0);
+});
+
+it("Trailhead's helper does nothing in the app's own tab", async ({ hub }) => {
+  await hub.page.addInitScript(() => { window.realPush = window.history.pushState; });
+  await hub.page.goto(`${APP}/`);
+  await expect(hub.page.getByLabel('Email or username')).toBeVisible();
+  await expect(hub.page.locator('html')).not.toHaveClass(/in-trailhead/);
+  expect(await hub.page.evaluate(() => window.history.pushState === window.realPush && !Object.hasOwn(window.history, 'back'))).toBe(true);
+});
+
+it('the top bar gets the right colour even when the styles arrive late', async ({ hub }) => {
+  await hub.page.addInitScript(() => { try { localStorage.setItem('financeos_theme', 'light'); } catch { /* no storage yet */ } });
+  await hub.page.route('**/assets/*.css', async (route) => { await new Promise((r) => { setTimeout(r, 600); }); await route.continue(); });
+  await hub.page.goto(`${APP}/`);
+  await expect(hub.page.getByLabel('Email or username')).toBeVisible();
+  await expect(hub.page.locator('meta[name="theme-color"]')).toHaveAttribute('content', 'rgb(245,243,250)');
 });
