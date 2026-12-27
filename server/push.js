@@ -130,6 +130,15 @@ export async function sendTest(env, userId, endpoint, { fetchImpl = fetch } = {}
   return delivered ? { ok: true, delivered } : { error: 'send_failed' };
 }
 
+/** A message to one account's devices, if they turned reminders on. Returns how many got it. */
+export async function notifyUser(env, userId, message, { fetchImpl = fetch } = {}) {
+  const vapid = vapidFrom(env);
+  if (!vapid) return 0;
+  await ensurePushSchema(env.USAGE_DB);
+  const { results = [] } = await env.USAGE_DB.prepare('SELECT * FROM push_subscriptions WHERE user_id = ?1').bind(userId).all();
+  return deliver(env.USAGE_DB, results, message, vapid, fetchImpl);
+}
+
 /** A message to the owner's own devices, if they turned reminders on. */
 export async function notifyOwner(env, message, { fetchImpl = fetch } = {}) {
   const vapid = vapidFrom(env);

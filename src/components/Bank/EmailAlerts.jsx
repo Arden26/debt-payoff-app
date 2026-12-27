@@ -4,6 +4,7 @@ import { useFinance } from '../../context/FinanceContext.jsx';
 import { mailApi } from '../../hooks/useEmailAlerts.js';
 import { providerFor, isEmail } from '../../../server/mail/providers.js';
 import { notify } from '../../lib/notify.js';
+import { Why } from '../ux/Why.jsx';
 import { inApp } from '../../lib/iosApp.js';
 import { FoldRow } from '../Settings/FoldRow.jsx';
 
@@ -90,8 +91,7 @@ export function EmailAlerts() {
           <div className="flex-1 min-w-0 space-y-1">
             <div className="text-sm font-semibold text-foreground">{links.length ? 'Reading your bank alerts' : 'Add purchases from your email'}</div>
             <p className="text-xs text-muted-foreground">
-              Turn on transaction alerts at your bank, and FinanceOS adds them as they arrive. The bank’s copy later never counts twice.
-              Only mail from banks is read, and nothing in your inbox changes.
+              Turn on alerts at your bank and they’re added as they arrive, never twice. Only bank mail is read.
             </p>
           </div>
         </div>
@@ -100,6 +100,14 @@ export function EmailAlerts() {
           <div key={l.address} className="flex items-center justify-between gap-3 text-sm">
             <div className="min-w-0">
               <div className="truncate text-foreground">{l.address}</div>
+              {!l.error && l.lastSync && (
+                <div className="text-xs font-semibold text-foreground">
+                  {l.lastAlert ? `Last alert ${when(l.lastAlert)}`
+                    : l.bankMail === 0 ? 'No mail from a bank in the last month'
+                      : l.skipped > 0 ? 'Bank mail arrived, but no purchases yet'
+                        : 'No alert yet'}
+                </div>
+              )}
               <div className="text-xs text-muted-foreground">
                 {l.error === 'bad_login' ? 'Sign-in stopped working. Connect it again below.'
                   : l.error ? 'Couldn’t check just now. It will try again.'
@@ -109,6 +117,15 @@ export function EmailAlerts() {
             <button onClick={() => remove(l.address)} className="text-xs font-semibold text-muted-foreground hover:text-foreground shrink-0">Disconnect</button>
           </div>
         ))}
+
+        {links.length > 0 && (
+          <Why label="Turn on your bank’s alerts">
+            <p>Bank of America, in its app: mailbox icon, Alerts, Manage Alert settings, Account Activity. Turn on direct deposits and debit card payments, choose Email, and set the lowest amount.</p>
+            <p><a href="https://info.bankofamerica.com/en/digital-banking/alerts" target="_blank" rel="noreferrer" className="font-semibold text-primary">Bank of America’s alert steps</a></p>
+            <p>Revolut may not email each card payment. Apple Pay taps and the bank sync cover those.</p>
+            <p>Alerts are read with the app closed. Turn on Payment reminders to be told about each one.</p>
+          </Why>
+        )}
 
         <form onSubmit={connect} className="space-y-2">
           <input type="email" autoComplete="email" autoCapitalize="none" className="input w-full" placeholder="Your email address" aria-label="Your email address"

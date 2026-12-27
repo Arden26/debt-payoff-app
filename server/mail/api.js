@@ -1,12 +1,12 @@
 /** The logic behind functions/api/mail.js, with the socket and fetch injected for tests. */
-import { seal, unseal } from '../simplefin.js';
 import { randomToken } from '../auth.js';
 import { providerFor, isEmail } from './providers.js';
-import { readImap, readGmail } from './read.js';
+import { readImap } from './read.js';
 import { MailError } from './imap.js';
-import { accessToken, authUrl, exchangeCode, gmailAddress, googleConfigured } from './google.js';
+import { authUrl, exchangeCode, gmailAddress, googleConfigured } from './google.js';
+import { syncLink, lockSecret, hasSealKey } from './sync.js';
 import {
-  addItems, claimItems, ensureMailSchema, listLinks, markSync, removeLink, saveLink, unclaimedItems, MAX_MAILBOXES,
+  addItems, addStats, linkStats, claimItems, ensureMailSchema, listLinks, removeLink, saveLink, markSync, unclaimedItems, MAX_MAILBOXES,
 } from './store.js';
 
 const MIN_GAP_MS = 60 * 1000;
@@ -14,19 +14,25 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
 });
 
-const sealKey = (env) => ({ SIMPLEFIN_TOKEN_KEY: env.MAIL_TOKEN_KEY || env.SIMPLEFIN_TOKEN_KEY, SUPABASE_KEY: env.SUPABASE_KEY });
-const scopeOf = (userId) => `mail:${userId}`;
-
 const publicLinks = async (db, userId) => (await listLinks(db, userId))
-  .map((l) => ({ address: l.address, kind: l.kind, lastSync: l.last_sync, error: l.error }));
+  .map((l) => {
+    const stats = linkStats(l);
+    return {
+      address: l.address, kind: l.kind, lastSync: l.last_sync, error: l.error,
+      lastAlert: stats?.lastAlert || null,
+      // Mails from banks in the last month, and since then the ones that weren't a purchase.
+      bankMail: stats ? Object.values(stats.lately || {}).reduce((a, b) => a + b, 0) + stats.bank : null,
+      skipped: stats ? stats.bank - stats.read : 0,
+    };
+  });
 
 export async function handleMail({ request, env, userId, openSocket, fetchImpl = fetch, now = Date.now() }) {
   const db = env.USAGE_DB;
-  if (!db || !(env.MAIL_TOKEN_KEY || env.SIMPLEFIN_TOKEN_KEY || env.SUPABASE_KEY)) return json({ error: 'not_configured' }, 503);
+  if (!db || !hasSealKey(env)) return json({ error: 'not_configured' }, 503);
   await ensureMailSchema(db);
   const url = new URL(request.url);
   const redirectUri = `${url.origin}/api/mail`;
-  const lock = (address, value) => seal(sealKey(env), scopeOf(userId), value);
+  const lock = (value) => lockSecret(env, userId, value);
   const full = async (address) => {
     const links = await listLinks(db, userId);
     return links.length >= MAX_MAILBOXES && !links.some((l) => l.address === address);
@@ -45,7 +51,7 @@ export async function handleMail({ request, env, userId, openSocket, fetchImpl =
       if (!tokens.refresh_token) return back('failed');
       const address = await gmailAddress(tokens.access_token, fetchImpl);
       if (await full(address)) return back('failed');
-      await saveLink(db, userId, { address, kind: 'google', secret: await lock(address, tokens.refresh_token) }, 0);
+      await saveLink(db, userId, { address, kind: 'google', secret: await lock(tokens.refresh_token) }, 0);
       return back('connected');
     } catch {
       return back('failed');
@@ -58,13 +64,8 @@ export async function handleMail({ request, env, userId, openSocket, fetchImpl =
   let body;
   try { body = JSON.parse(text); } catch { return json({ error: 'bad_json' }, 400); }
 
-  const readLink = async (link) => {
-    const secret = await unseal(sealKey(env), scopeOf(userId), link.secret);
-    const cursor = link.cursor ? JSON.parse(link.cursor) : null;
-    if (link.kind === 'google') return readGmail(await accessToken(env, secret, fetchImpl), { cursor, now, fetchImpl });
-    const provider = providerFor(link.address);
-    return readImap(openSocket(provider.host), { user: link.address, password: secret, cursor, now });
-  };
+  // The background clock (workers/reminders) is wound by the first call that reaches it.
+  const wind = () => env.REMINDERS?.fetch('https://reminders/ensure').catch(() => {});
 
   if (body?.action === 'connect') {
     const address = String(body.email || '').trim().toLowerCase();
@@ -76,9 +77,11 @@ export async function handleMail({ request, env, userId, openSocket, fetchImpl =
     if (!password || password.length > 100) return json({ error: 'bad_login' }, 400);
     if (await full(address)) return json({ error: 'link_limit' }, 403);
     try {
-      const { items, cursor } = await readImap(openSocket(provider.host), { user: address, password, now });
-      await saveLink(db, userId, { address, kind: 'imap', secret: await lock(address, password), cursor }, now);
+      const { items, stats, cursor } = await readImap(openSocket(provider.host), { user: address, password, now, lookback: true });
+      await saveLink(db, userId, { address, kind: 'imap', secret: await lock(password), cursor }, now);
       await addItems(db, userId, items, now);
+      await markSync(db, userId, address, { stats: addStats(null, stats, items, now) }, now);
+      await wind();
     } catch (err) {
       return json({ error: err instanceof MailError && err.code === 'bad_login' ? 'bad_login' : 'unreachable' }, 400);
     }
@@ -87,15 +90,11 @@ export async function handleMail({ request, env, userId, openSocket, fetchImpl =
 
   if (body?.action === 'sync') {
     for (const link of await listLinks(db, userId)) {
-      if (link.last_sync && now - link.last_sync < MIN_GAP_MS) continue;
-      try {
-        const { items, cursor } = await readLink(link);
-        await addItems(db, userId, items, now);
-        await markSync(db, userId, link.address, { cursor }, now);
-      } catch (err) {
-        await markSync(db, userId, link.address, { error: err instanceof MailError ? err.code : 'server' }, now);
-      }
+      // A link never looked over is read straight away, to count what has arrived lately.
+      if (link.stats && link.last_sync && now - link.last_sync < MIN_GAP_MS) continue;
+      await syncLink({ env, link, openSocket, fetchImpl, now });
     }
+    await wind();
     return json({ links: await publicLinks(db, userId), items: await unclaimedItems(db, userId) });
   }
 

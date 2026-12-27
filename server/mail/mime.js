@@ -33,6 +33,8 @@ export function splitMessage(raw) {
     const key = line.slice(0, i).toLowerCase();
     // The first one wins: the receiving server puts its own checks on top.
     if (!(key in headers)) headers[key] = line.slice(i + 1).trim();
+    // iCloud writes one of these per check, so keep them all: any failed check counts.
+    else if (key === 'authentication-results') headers[key] += `; ${line.slice(i + 1).trim()}`;
   }
   return { headers, body };
 }

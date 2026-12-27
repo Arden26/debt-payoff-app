@@ -3,8 +3,8 @@
  *
  * Cloudflare Pages can't run on a schedule, and this account's free plan has no cron triggers
  * left (5 per account, used by other projects). So the clock is a Durable Object alarm: it
- * wakes every 30 minutes (on the hour and half hour), asks the app to do one reminder run
- * (POST /api/reminders-run, functions/api/reminders-run.js), and sets the next alarm. Alarms
+ * wakes every 5 minutes, asks the app to read new bank alert emails (POST /api/mail-run) and, on
+ * the hour and half hour, to do one reminder run (POST /api/reminders-run), then sets the next alarm. Alarms
  * survive deploys and restarts; a failed run is retried by Cloudflare.
  *
  * The app keeps the clock wound: whenever a device turns reminders on, the Pages project calls
@@ -15,8 +15,11 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 
-const EVERY_MS = 30 * 60 * 1000;
-/** The next :00 or :30, at least a minute away. */
+const EVERY_MS = 5 * 60 * 1000;
+const REMIND_EVERY_MS = 30 * 60 * 1000;
+/** Reminders go out on the hour and half hour; bank emails are read on every tick. */
+export const isReminderTick = (now = Date.now()) => now % REMIND_EVERY_MS < EVERY_MS;
+/** The next five-minute mark, at least a minute away. */
 export const nextTick = (now = Date.now()) => Math.ceil((now + 60_000) / EVERY_MS) * EVERY_MS;
 
 export class Clock extends DurableObject {
@@ -31,25 +34,27 @@ export class Clock extends DurableObject {
 
   async alarm() {
     try {
-      await run(this.env);
+      // A failed mail read must not stop reminders, and the next tick tries again anyway.
+      await call(this.env, '/api/mail-run', 'mail run').catch((err) => console.error('mail run failed', String(err?.message || err).slice(0, 120)));
+      if (isReminderTick()) await call(this.env, '/api/reminders-run', 'reminders run');
     } finally {
       await this.ctx.storage.setAlarm(nextTick());
     }
   }
 }
 
-async function run(env) {
+async function call(env, path, label) {
   if (!env.REMINDERS_CRON_SECRET) {
     console.error('reminders: REMINDERS_CRON_SECRET is not set');
     return;
   }
-  const res = await fetch(`${env.APP_URL}/api/reminders-run`, {
+  const res = await fetch(`${env.APP_URL}${path}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.REMINDERS_CRON_SECRET}` },
   });
   const text = await res.text();
   // Counts only ({ accounts, messages, delivered, errors }), never anyone's data.
-  console.log('reminders run', res.status, text.slice(0, 200));
+  console.log(label, res.status, text.slice(0, 200));
 }
 
 export default {

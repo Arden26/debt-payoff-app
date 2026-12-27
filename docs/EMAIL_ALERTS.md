@@ -6,8 +6,11 @@ transactions, and the bank sync, Apple Pay taps and hand entries never count the
 
 - `server/mail/`: `imap.js` (read-only IMAP), `mime.js`, `alerts.js` (sender list and patterns),
   `read.js`, `store.js` (D1 `mail_links`, `mail_items`), `api.js` (behind `/api/mail`).
-- Checked when the app opens, comes back to the front, and every 5 minutes while open. Nothing
-  runs while the app is closed.
+- Checked when the app opens, comes back to the front, and every 5 minutes while open. With the app
+  closed, the reminders clock (`workers/reminders`) calls `/api/mail-run` every 5 minutes
+  (`run.js`): new alerts wait in `mail_items`, and a push goes to devices with reminders on.
+- `mail_links.stats` holds counts only (bank mails per sender, read, skipped and why, last alert
+  time). Check it first when nothing shows up: `lately` empty means the bank isn't emailing.
 - Apple Mail (iCloud), Gmail, Yahoo, AOL and Fastmail connect with an app password.
   Outlook/Hotmail would need a Microsoft app registration (not built).
 - Secrets are sealed with `MAIL_TOKEN_KEY`, else `SIMPLEFIN_TOKEN_KEY`, else `SUPABASE_KEY`.

@@ -1,6 +1,9 @@
 import { createRequire } from 'node:module';
 import { describe, it, expect } from 'vitest';
-import { parseAlert } from '../../../server/mail/alerts.js';
+import { parseAlert, explainAlert } from '../../../server/mail/alerts.js';
+import { runMail } from '../../../server/mail/run.js';
+import { lockSecret } from '../../../server/mail/sync.js';
+import { ensureMailSchema, saveLink, unclaimedItems } from '../../../server/mail/store.js';
 import { readMessage } from '../../../server/mail/mime.js';
 import { readImap } from '../../../server/mail/read.js';
 import { handleMail } from '../../../server/mail/api.js';
@@ -205,5 +208,69 @@ describe('email, tap and bank count one purchase once', () => {
     const pay = email({ type: 'income', amount: 900, merchant: 'ACME' });
     expect(applyWalletTaps(base(), [pay], newId).state.transactions[0].type).toBe('income');
     expect(applyWalletTaps(base({ settings: { reviewBankIncome: true } }), [pay], newId).added).toBe(0);
+  });
+});
+
+describe('deposits, refunds, reversals and what gets skipped', () => {
+  const bofa = 'Bank of America <onlinebanking@ealerts.bankofamerica.com>';
+  it.each([
+    ['Direct deposit credited to your account', 'Amount: $697.00\nFrom: ACME PAYROLL\nTo your checking account ending in 1234', { type: 'income', amount: 697, merchant: 'ACME PAYROLL' }],
+    ['Your debit card was used', 'Amount: $14.20\nCard ending in 9876\nPurchase made at: CHIPOTLE 1234\nPurchase date: December 27', { type: 'expense', amount: 14.2, merchant: 'CHIPOTLE 1234' }],
+    ['A refund was posted', 'A refund of $19.99 from TARGET was posted to your card.', { type: 'income', amount: 19.99, merchant: 'TARGET', refund: true }],
+    ['Transaction reversed', 'Your $8.00 purchase at SHELL was reversed.', { type: 'reversal', amount: 8 }],
+  ])('%s', (subject, text, want) => {
+    expect(alert(subject, text, bofa)).toMatchObject(want);
+  });
+
+  it('says why a bank mail was skipped, and ignores everyone else', () => {
+    const why = (subject, from = bofa, auth = '') => explainAlert({ from, subject, text: '', auth }).skip;
+    expect(why('Your statement is ready')).toBe('notice');
+    expect(why('Something new')).toBe('wording');
+    expect(why('Something new', bofa, 'bimi=none; dmarc=fail')).toBe('unverified');
+    expect(why('Hi', 'friend@example.com')).toBe('sender');
+  });
+
+  it('keeps every authentication result, not only the first', () => {
+    const msg = readMessage('Authentication-Results: bimi.icloud.com; bimi=skipped\r\nAuthentication-Results: dmarc.icloud.com; dmarc=fail\r\n\r\nx');
+    expect(msg.auth).toContain('dmarc=fail');
+  });
+
+  const at = new Date(2026, 11, 24, 12).getTime();
+  const email = (over = {}) => ({ id: 'em_00000000000000000001', source: 'email', type: 'expense', amount: 8, merchant: 'SHELL', at, ...over });
+  const base = { transactions: [], debts: [], settings: { reviewBankIncome: true }, bankLinks: [] };
+  let n = 0;
+  const newId = () => `r${++n}`;
+
+  it('a reversal takes back the purchase, and a refund comes in as money back', () => {
+    const bought = applyWalletTaps(base, [email()], newId).state;
+    const back = applyWalletTaps(bought, [email({ id: 'em_00000000000000000002', type: 'reversal' })], newId);
+    expect(back.state.transactions).toHaveLength(0);
+    const refund = applyWalletTaps(base, [email({ type: 'income', refund: true })], newId);
+    expect(refund.state.transactions[0]).toMatchObject({ type: 'income', category: 'Refund' });
+  });
+
+  it('the bank’s amount with the tip replaces the email’s, counted once', () => {
+    const one = applyWalletTaps({ ...base, bankLinks: [{ itemId: 'i', accounts: [], cursor: '', status: 'ok' }] }, [email({ merchant: 'THAI HOUSE', amount: 30 })], newId).state;
+    const two = applyBankSync(one, { itemId: 'i', result: { added: [{ id: 'tx', accountId: 'a', accountType: 'depository', amount: 36, date: toISODate(new Date(at)), name: 'THAI HOUSE SF', category: 'FOOD_AND_DRINK' }] } }, newId);
+    expect(two.transactions).toHaveLength(1);
+    expect(two.transactions[0]).toMatchObject({ amount: 36, bankTxnId: 'tx' });
+  });
+});
+
+(DatabaseSync ? describe : describe.skip)('the background read', () => {
+  const now = Date.parse('2026-12-24T20:00:00Z');
+  it('reads with the app closed, once per alert, and leaves it for the app', async () => {
+    const db = fakeD1();
+    db.sql.prepare('CREATE TABLE users (id TEXT PRIMARY KEY)').run();
+    db.sql.prepare("INSERT INTO users VALUES ('u1')").run();
+    const env = { USAGE_DB: db, SUPABASE_KEY: 'k'.repeat(40) };
+    await ensureMailSchema(db);
+    await saveLink(db, 'u1', { address: 'a@icloud.com', kind: 'imap', secret: await lockSecret(env, 'u1', 'pw') }, 0);
+    const run = (at) => runMail(env, { openSocket: () => server().socket, now: at });
+    expect(await run(now)).toMatchObject({ mailboxes: 1, alerts: 1 });
+    expect(await run(now + 60000)).toMatchObject({ mailboxes: 0 });
+    expect(await run(now + 600000)).toMatchObject({ mailboxes: 1, alerts: 0 });
+    expect(await unclaimedItems(db, 'u1')).toHaveLength(1);
+    expect(JSON.parse(db.sql.prepare('SELECT stats FROM mail_links').get().stats)).toMatchObject({ read: 1, lastAlert: expect.any(Number) });
   });
 });

@@ -25,6 +25,16 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.47.0',
+    date: '2026-12-27',
+    title: 'Faster bank emails',
+    items: [
+      { icon: 'zap', title: 'Read while you’re away', text: 'Bank alerts are picked up every few minutes, even with the app closed.' },
+      { icon: 'bank', title: 'More kinds of alerts', text: 'Deposits, refunds and reversed charges are now understood too.' },
+      { icon: 'search', title: 'No more silent waiting', text: 'Settings shows your last alert and how to turn your bank’s alerts on.' },
+    ],
+  },
+  {
     version: '1.46.0',
     date: '2026-12-27',
     title: 'AI that stays on your iPhone',
