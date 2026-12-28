@@ -54,7 +54,8 @@ export async function ensureTrailheadSchema(db) {
   ready.add(db);
 }
 
-const STEP_MINUTES = { flow: 10, new: 15, merge: 30, reset: 10 };
+// 'flow' covers the whole time at Trailhead, which can mean finding a recovery key first. It asks for 20 at least.
+const STEP_MINUTES = { flow: 30, new: 15, merge: 30, reset: 10 };
 const cookieName = (kind) => (kind === 'flow' ? 'fos_th' : 'fos_th_next');
 const stepCookie = (kind, token, age) => `${cookieName(kind)}=${token}; Path=/api/auth; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`;
 export const clearStep = (kind) => stepCookie(kind, '', 0);

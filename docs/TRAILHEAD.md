@@ -36,7 +36,7 @@ and in Safari's engine.
 - Trailhead sign-in stays in the same frame and window, never a new one (it must also work in the
   iPhone app). Someone signed in to Trailhead comes straight back. When Trailhead has to check them
   first, it takes the whole tab to its own sign-in, then reopens FinanceOS and repeats the same request.
-  That works because state and the PKCE verifier are kept on the server behind a 10-minute cookie, never
+  That works because state and the PKCE verifier are kept on the server behind a 30-minute cookie, never
   in the page.
 - `public/trailhead-embed.js` is an exact copy of Trailhead's helper (version 3). It stops at once unless
   the app is in a frame; there it sends Trailhead our `theme-color` (nothing else, and to Trailhead's
@@ -59,7 +59,7 @@ and in Safari's engine.
 `/api/auth/trailhead/start?for=reset` sends `prompt=login`. The person may choose a new password only when
 the ID token's `auth_time` is not before we asked, its nonce is ours, and its `sub` is connected to an
 account. `auth_time` is the last time Trailhead checked the person by any of its ways: password, Face ID or
-passkey, recovery code, or a password chosen through an emailed link. It doesn't say which, so never
+passkey, recovery key, or a password chosen through an emailed link. It doesn't say which, so never
 promise a typed password. Any of them proves control of the Trailhead account now, which is enough here
 (decided Dec 27 2026). So whoever controls that Trailhead, or its email, can get into the connected account.
 
@@ -70,6 +70,15 @@ Ten refusals in 15 minutes lock it. "Not connected" and "the owner's account" gi
 would otherwise become a lasting takeover. The owner uses the recovery code. For the same reason the
 owner's one-tap sign-in works only in a browser that has signed in with the password before, and the
 admin panel makes no reset link for the owner's own account.
+
+A trip to Trailhead may take 30 minutes (finding a recovery key takes time; Trailhead asks for 20 at
+least). The state is random, works once, and only in the browser that started, so the longer wait gives an
+attacker nothing to reuse. Choosing the new password afterwards still has 10 minutes.
+
+**Two kinds of code.** Trailhead's *recovery key* is only ever typed at Trailhead. Our *recovery code* stays
+for everyone, connected or not: it works when Trailhead is down, lost or taken over, it's the owner's only
+way back, and it proves an account made with Trailhead when setting a first password or combining. Where
+both could be meant, ours is called the "FinanceOS recovery code".
 
 Every password change or reset also drops the steps under way for that account (`endSteps`).
 

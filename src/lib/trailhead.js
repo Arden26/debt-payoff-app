@@ -25,13 +25,13 @@ export function takeReturn() {
 
 /** Said on the sign-in screen when the trip didn't end signed in. */
 export const RETURN_ERRORS = {
-  expired: 'That took too long or was opened twice. Try again.',
+  expired: 'That took too long or was opened twice. Please start again.',
   denied: 'Trailhead didn’t let you in, or you cancelled. You can still sign in with your password.',
   blocked: 'Trailhead says this account can’t use FinanceOS.',
   error: 'Trailhead didn’t answer properly. Try again, or sign in with your password.',
   device: 'Sign in with your FinanceOS password this once. After that, Trailhead works on this device.',
   waiting: 'Your request to join is still waiting for approval.',
-  noreset: 'That Trailhead sign-in can’t change a password here. Use your recovery code.',
+  noreset: 'That Trailhead isn’t connected to an account it can reset here. Nothing changed. Use your FinanceOS recovery code.',
   stale: 'Trailhead didn’t ask you to sign in again, so your password wasn’t changed. Try again.',
   locked: 'Too many tries. Wait 15 minutes and try again.',
 };
@@ -42,18 +42,18 @@ export const RETURN_NOTICES = {
   combined: { title: 'Accounts combined', text: 'Everything is here now. You can undo it in Settings for 30 days.' },
   split: { title: 'Two accounts again', text: 'Both are back to how they were before you combined them.' },
   other: { title: 'Not connected', text: 'This account already has another Trailhead account.', tone: 'error' },
-  expired: { title: 'Trailhead Connect didn’t finish', text: 'That took too long. Try again.', tone: 'error' },
+  expired: { title: 'Trailhead Connect didn’t finish', text: 'That took too long. Please start again.', tone: 'error' },
   denied: { title: 'Trailhead Connect didn’t finish', text: 'You cancelled, or Trailhead said no. Nothing changed.', tone: 'info' },
   blocked: { title: 'Trailhead Connect didn’t finish', text: 'Trailhead says this account can’t use FinanceOS.', tone: 'error' },
   error: { title: 'Trailhead Connect didn’t finish', text: 'It didn’t answer properly. Try again.', tone: 'error' },
-  noreset: { title: 'Password not changed', text: 'That Trailhead sign-in can’t change it. Use your recovery code.', tone: 'error' },
+  noreset: { title: 'Password not changed', text: 'That Trailhead isn’t connected to an account it can reset here. Use your FinanceOS recovery code.', tone: 'error' },
   stale: { title: 'Password not changed', text: 'Trailhead didn’t ask you to sign in again. Try again.', tone: 'error' },
   locked: { title: 'Password not changed', text: 'Too many tries. Wait 15 minutes and try again.', tone: 'error' },
 };
 
 const ERRORS = {
   wrong_password: 'That isn’t your password.',
-  wrong_proof: 'That isn’t the other account’s password or recovery code.',
+  wrong_proof: 'That isn’t the other account’s FinanceOS password or recovery code.',
   locked: 'Too many tries. Wait 15 minutes and try again.',
   already_connected: 'This account is already connected.',
   set_password_first: 'Set a password first, or you couldn’t get back in.',

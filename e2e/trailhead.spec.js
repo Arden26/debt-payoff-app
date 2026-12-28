@@ -94,6 +94,17 @@ test('Settings asks for the password before going to Trailhead', async ({ page, 
   expect(errors).toEqual([]);
 });
 
+for (const admin of [false, true]) {
+  test(`Settings ${admin ? 'never promises the owner a way back' : 'says Trailhead is a way back'}`, async ({ page }) => {
+    await mock(page, { account: { ...signedIn, admin } });
+    await page.goto('/#/settings');
+    await page.getByRole('button', { name: /Trailhead Connect/ }).click();
+    await expect(page.getByText(/If your Trailhead already has another/)).toBeVisible();
+    await expect(page.getByText(/one recovery key gets you back in here too/)).toHaveCount(admin ? 0 : 1);
+    await expect(page.getByText(/keep your FinanceOS recovery code/)).toHaveCount(admin ? 1 : 0);
+  });
+}
+
 test('combining: prove, choose, look, then do it', async ({ page, errors }) => {
   const calls = await mock(page, {
     account: signedIn,
@@ -158,8 +169,8 @@ test('forgot password: Trailhead comes after the recovery code, then a new passw
   const calls = await mock(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Forgot password?' }).click();
-  await expect(page.getByLabel('Recovery code')).toBeVisible();
-  await expect(page.getByText('Connected to Trailhead? Sign in with it and choose a new password.')).toBeVisible();
+  await expect(page.getByLabel('FinanceOS recovery code')).toBeVisible();
+  await expect(page.getByText('Connected to Trailhead? Sign in with it, or use your Trailhead recovery key there, and choose a new password.')).toBeVisible();
   await page.waitForLoadState('networkidle');
   await page.route('**/api/auth/trailhead/start?for=reset', (r) => r.fulfill({ contentType: 'text/html', body: 'Trailhead' }));
   const [start] = await Promise.all([page.waitForRequest('**/api/auth/trailhead/start?for=reset'), page.getByRole('button', { name: 'Sign in with Trailhead' }).click()]);
@@ -178,7 +189,7 @@ test('forgot password: Trailhead comes after the recovery code, then a new passw
 test('forgot password: a refusal says what to do instead', async ({ page }) => {
   await mock(page);
   await page.goto('/?trailhead=noreset');
-  await expect(page.getByRole('alert')).toHaveText(/Use your recovery code/);
+  await expect(page.getByRole('alert')).toHaveText(/isn’t connected to an account it can reset here.*Use your FinanceOS recovery code/);
 });
 
 test('at another address the button is a way to the main one', async ({ page }) => {
