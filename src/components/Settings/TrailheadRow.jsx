@@ -83,8 +83,9 @@ export function TrailheadRow() {
         <form onSubmit={go} className="p-4 space-y-2">
           <p className="text-xs text-muted-foreground">
             {linked
-              ? 'After this you sign in with your FinanceOS password only, and Trailhead can’t get you back in if you forget it.'
-              : 'Connect Trailhead to get back in if you forget this app’s password. If your Trailhead already has another FinanceOS account, you’ll choose which to keep and see everything before it’s combined.'}
+              ? `After this you sign in with your FinanceOS password only${account.admin ? '' : ', and Trailhead can’t get you back in if you forget it'}.`
+              // The owner's account is never reset through Trailhead (docs/TRAILHEAD.md), so it isn't promised that.
+              : `${account.admin ? 'Trailhead can’t reset the owner’s password, so keep your FinanceOS recovery code.' : 'Connect Trailhead and one recovery key gets you back in here too.'} If your Trailhead already has another FinanceOS account, you’ll choose which to keep and see everything before it’s combined.`}
           </p>
           <label htmlFor="th-current" className="block text-xs font-semibold text-foreground">Your FinanceOS password</label>
           <input id="th-current" type="password" autoComplete="current-password" className="input w-full text-sm" value={password}
@@ -129,7 +130,7 @@ function OtherAccount({ hasPassword, onReady, onCancel }) {
     setError('');
     const res = await trailheadStep('merge_other', form);
     setBusy(false);
-    if (res.error) setError(res.error === 'wrong_password' && !hasPassword ? 'That isn’t this account’s recovery code.' : res.message); else onReady();
+    if (res.error) setError(res.error === 'wrong_password' && !hasPassword ? 'That isn’t this account’s FinanceOS recovery code.' : res.message); else onReady();
   }
   return (
     <form onSubmit={go} className="px-4 pb-4 space-y-2">
@@ -138,7 +139,7 @@ function OtherAccount({ hasPassword, onReady, onCancel }) {
       <input id="oa-login" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} {...field('login')} />
       <label htmlFor="oa-password" className="block text-xs font-semibold text-foreground">The other account’s password</label>
       <input id="oa-password" type="password" autoComplete="off" {...field('password')} />
-      <label htmlFor="oa-proof" className="block text-xs font-semibold text-foreground">{hasPassword ? 'This account’s password' : 'This account’s recovery code'}</label>
+      <label htmlFor="oa-proof" className="block text-xs font-semibold text-foreground">{hasPassword ? 'This account’s password' : 'This account’s FinanceOS recovery code'}</label>
       <input id="oa-proof" type={hasPassword ? 'password' : 'text'} autoComplete={hasPassword ? 'current-password' : 'off'} {...field('proof')} />
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
       <div className="flex gap-2">

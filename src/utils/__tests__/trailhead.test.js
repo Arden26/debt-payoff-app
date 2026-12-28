@@ -463,6 +463,19 @@ withDb('what the security review asked for', () => {
     expect((await choose(c)).body.error).toBe('trailhead_expired');
   });
 
+  it('leaves 30 minutes at Trailhead, then has to start again', async () => {
+    const a = await signUp('a@x.test', 'aaa');
+    await connect(a);
+    const b = browser();
+    const { to } = await b.get('trailhead/start?for=reset');
+    const left = async () => (await db().prepare("SELECT expires_at FROM trailhead_steps WHERE kind = 'flow'").first()).expires_at - Date.now();
+    expect(await left()).toBeGreaterThan(20 * 60000);
+    expect(await left()).toBeLessThanOrEqual(30 * 60000);
+    await db().prepare("UPDATE trailhead_steps SET expires_at = ?1 WHERE kind = 'flow'").bind(Date.now() - 1).run();
+    person.auth_time = fresh();
+    expect(await b.trip(to)).toBe('expired');
+  });
+
   it('checks for the owner again at the last step', async () => {
     const a = await signUp('a@x.test', 'aaa');
     await connect(a);

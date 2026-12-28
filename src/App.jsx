@@ -228,7 +228,8 @@ function AuthFrame({ children }) {
 
 /** "Forgot password?": the recovery code gets you back in, with no email needed. */
 function RecoverAccount({ initial, onBack, onNoCode }) {
-  const { recover } = useAuth();
+  const { recover, trailhead } = useAuth();
+  const codeName = trailhead ? 'FinanceOS recovery code' : 'recovery code'; // Trailhead has a recovery key of its own
   const [login, setLogin] = useState(initial);
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
@@ -253,13 +254,13 @@ function RecoverAccount({ initial, onBack, onNoCode }) {
     <AuthFrame>
       <form onSubmit={handleSubmit} className="space-y-3">
         <h2 className="text-base font-semibold text-foreground">Forgot your password?</h2>
-        <p className="text-sm text-muted-foreground">Use the recovery code you saved to choose a new one.</p>
+        <p className="text-sm text-muted-foreground">Use the {codeName} you saved to choose a new one.</p>
         <div className="space-y-1.5">
           <label htmlFor="recover-login" className="text-sm font-medium text-foreground">Email or username</label>
           <Input id="recover-login" autoComplete="username" {...plain} autoFocus value={login} onChange={typing(setLogin)} />
         </div>
         <div className="space-y-1.5">
-          <label htmlFor="recover-code" className="text-sm font-medium text-foreground">Recovery code</label>
+          <label htmlFor="recover-code" className="text-sm font-medium text-foreground">{codeName[0].toUpperCase() + codeName.slice(1)}</label>
           <Input id="recover-code" autoComplete="off" {...plain} placeholder="XXXX-XXXX-XXXX-XXXX" className="font-mono uppercase" value={code} onChange={typing(setCode)} />
         </div>
         <div className="space-y-1.5">

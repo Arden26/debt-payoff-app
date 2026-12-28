@@ -67,7 +67,7 @@ export function TrailheadForgot() {
       <Or />
       {trailhead === 'elsewhere' ? <TrailheadElsewhere /> : (
         <>
-          <p className="text-xs text-muted-foreground">Connected to Trailhead? Sign in with it and choose a new password.</p>
+          <p className="text-xs text-muted-foreground">Connected to Trailhead? Sign in with it, or use your Trailhead recovery key there, and choose a new password.</p>
           <GoButton url={RESET_URL}>Sign in with Trailhead</GoButton>
         </>
       )}
@@ -96,7 +96,7 @@ export function TrailheadReset({ onDone }) {
   return (
     <form onSubmit={submit} className="space-y-3">
       <h2 className="text-base font-semibold text-foreground">Choose a new password</h2>
-      <p className="text-xs text-muted-foreground">You signed in with Trailhead. Your other devices will be signed out, and you’ll get a new recovery code.</p>
+      <p className="text-xs text-muted-foreground">You signed in with Trailhead. Your other devices will be signed out, and you’ll get a new FinanceOS recovery code.</p>
       <div className="space-y-1.5">
         <label htmlFor="th-new-password" className="text-sm font-medium text-foreground">New password</label>
         <Input id="th-new-password" type="password" autoComplete="new-password" minLength={10} maxLength={200} autoFocus value={password}

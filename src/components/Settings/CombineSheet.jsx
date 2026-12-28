@@ -85,7 +85,7 @@ export function CombineSheet({ onClose, proven = false }) {
       <Modal title="You have two accounts" onClose={onClose} size="sm">
         <form onSubmit={prove} className="space-y-3">
           <p className="text-sm text-muted-foreground">Your Trailhead already opens another FinanceOS account. Prove that one is yours too, and you can combine them. Nothing changes yet.</p>
-          <label htmlFor="combine-proof" className="block text-sm font-semibold text-foreground">The other account’s password or recovery code</label>
+          <label htmlFor="combine-proof" className="block text-sm font-semibold text-foreground">The other account’s password or FinanceOS recovery code</label>
           <input id="combine-proof" type="password" autoComplete="off" className="input w-full text-sm" value={proof} onChange={(e) => { setProof(e.target.value); setError(''); }} />
           {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
           <button type="submit" disabled={busy || !proof.trim()} className="btn-primary w-full text-sm flex items-center justify-center gap-1.5">

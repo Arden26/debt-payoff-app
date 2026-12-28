@@ -229,7 +229,7 @@ function FirstPasswordForm({ onDone, onCancel }) {
   }
   return (
     <form onSubmit={save} className="p-4 space-y-2">
-      <label htmlFor="fp-code" className="block text-xs font-semibold text-foreground">Your recovery code</label>
+      <label htmlFor="fp-code" className="block text-xs font-semibold text-foreground">Your FinanceOS recovery code</label>
       <input id="fp-code" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="XXXX-XXXX-XXXX-XXXX" className="input w-full text-sm font-mono uppercase" value={code}
         onChange={(e) => { setCode(e.target.value); setError(''); }} />
       <label htmlFor="fp-new" className="block text-xs font-semibold text-foreground">New password</label>
