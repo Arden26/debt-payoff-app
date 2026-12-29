@@ -1,5 +1,8 @@
 name = "debt-payoff-app"
 compatibility_date = "2024-01-01"
+# Lets fetch() reach a Worker of this same account on its workers.dev address (the door screen),
+# which otherwise fails with error 1042.
+compatibility_flags = ["global_fetch_strictly_public"]
 pages_build_output_dir = "dist"
 
 # Top level: local development (wrangler pages dev). Deployments use [env.production] or
@@ -58,6 +61,8 @@ service = "financeos-reminders"
 
 [env.production.vars]
 ENVIRONMENT = "production"
+# The screen by the door (docs/DOOR_SCREEN.md). Remove this line to stop sending.
+DOOR_SCREEN_URL = "https://nexus-dashboard.bbahmed133-d69.workers.dev/door/api/feeds/financeos"
 
 # ── Preview (every PR branch) ─────────────────────────────────────────────────
 # Its own empty database, so code that isn't merged yet never touches real accounts,
