@@ -5,8 +5,10 @@ Owner account only. Arden approved turning it on (Dec 29 2026) once both sides a
 
 ## Turning it on or off
 
-Set `DOOR_SCREEN_URL` (https) under `[env.production.vars]` in `wrangler.toml` and release.
-Remove it to stop. Nothing is sent while it's unset.
+On since Dec 29 2026: `DOOR_SCREEN_URL` under `[env.production.vars]` in `wrangler.toml`. Remove it
+and release to stop. The receiver's last answer is in `door_screen.last_status`, the last success in
+`sent_at`. The `global_fetch_strictly_public` flag is what lets the request reach a Worker of the
+same Cloudflare account.
 
 ## Sign-in
 

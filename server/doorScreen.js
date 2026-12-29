@@ -21,14 +21,19 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS door_screen (
   secret TEXT NOT NULL,
   secret_hash TEXT NOT NULL,
   sent_hash TEXT,
-  sent_at INTEGER
+  sent_at INTEGER,
+  last_status INTEGER
 )`;
 
 async function row(db) {
   await db.prepare(SCHEMA).run();
   const read = () => db.prepare('SELECT * FROM door_screen WHERE id = 1').first();
   const found = await read();
-  if (found) return found;
+  if (found) {
+    // Added after the table was first made.
+    if (!('last_status' in found)) await db.prepare('ALTER TABLE door_screen ADD COLUMN last_status INTEGER').run();
+    return found;
+  }
   const secret = randomToken();
   await db.prepare('INSERT OR IGNORE INTO door_screen (id, secret, secret_hash) VALUES (1, ?1, ?2)')
     .bind(secret, await hashToken(secret)).run();
@@ -83,6 +88,8 @@ export async function sendDoorScreen(env, { data, userId, now = new Date(), fetc
     redirect: 'manual', // the secret goes to this address only
     signal: AbortSignal.timeout(10000),
   });
+  // The receiver's answer, kept so a failure can be looked up (the code only).
+  await db.prepare('UPDATE door_screen SET last_status = ?1 WHERE id = 1').bind(res.status).run();
   if (!res.ok) return `failed_${res.status}`; // tried again at the next run
   await db.prepare('UPDATE door_screen SET sent_hash = ?1, sent_at = ?2 WHERE id = 1').bind(fingerprint, now.getTime()).run();
   return 'sent';

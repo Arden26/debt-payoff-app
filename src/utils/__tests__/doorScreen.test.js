@@ -98,6 +98,15 @@ describe('sending it', () => {
     expect(row.secret_hash).toBe(await hashToken(row.secret));
   });
 
+  it('notes the answer when refused, also on a table made before that was kept', async () => {
+    const { env, fetchImpl } = await setup();
+    await env.USAGE_DB.prepare('CREATE TABLE door_screen (id INTEGER PRIMARY KEY, secret TEXT, secret_hash TEXT, sent_hash TEXT, sent_at INTEGER)').run();
+    await env.USAGE_DB.prepare("INSERT INTO door_screen (id, secret, secret_hash) VALUES (1, 'a', 'b')").run();
+    await sendDoorScreen({ ...env, DOOR_SCREEN_URL: '' }, { data, now, fetchImpl });
+    expect(await sendDoorScreen(env, { data, now, fetchImpl: async () => new Response('', { status: 503 }) })).toBe('failed_503');
+    expect(await env.USAGE_DB.prepare('SELECT last_status, sent_at FROM door_screen').first()).toEqual({ last_status: 503, sent_at: null });
+  });
+
   it('sends the owner\'s only, once per change and again after a day', async () => {
     const { env, calls, fetchImpl } = await setup();
     expect(await sendDoorScreen(env, { data, userId: 'other', now, fetchImpl })).toBe('not_owner');
@@ -108,5 +117,6 @@ describe('sending it', () => {
     const { secret } = await env.USAGE_DB.prepare('SELECT secret FROM door_screen').first();
     expect(calls[0].init.headers.Authorization).toBe(`Bearer ${secret}`);
     expect(calls[0].init.redirect).toBe('manual');
+    expect((await env.USAGE_DB.prepare('SELECT last_status FROM door_screen').first()).last_status).toBe(200);
   });
 });
