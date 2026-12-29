@@ -45,6 +45,9 @@ const REPO_URL = process.env.REPO_URL || 'https://github.com/Arden26/debt-payoff
 const LIVE_URL = process.env.LIVE_URL || 'https://debt-payoff-app.pages.dev';
 const POLL = Math.max(60, Number(process.env.POLL_SECONDS) || 180) * 1000;
 const VERIFY_TIMEOUT = 60 * 60 * 1000;
+// Its own browsers: Playwright removes builds no project it knows of needs, so in the shared folder
+// another project's install can take this one's away.
+process.env.PLAYWRIGHT_BROWSERS_PATH ||= join(HOME, 'browsers');
 
 mkdirSync(HOME, { recursive: true });
 
@@ -132,8 +135,12 @@ async function installIfNeeded(state) {
   log('Installing packages');
   await must('npm', ['ci', '--no-audit', '--no-fund']);
   await must('npm', ['ci', '--no-audit', '--no-fund', '--prefix', 'workers/mcp']);
-  await must('npx', ['playwright', 'install', 'chromium', 'webkit']);
   writeState({ installed: key });
+}
+
+/** Makes sure this checkout's browser builds are there. Quick when they already are. */
+async function ensureBrowsers() {
+  await must('npx', ['playwright', 'install', 'chromium', 'webkit']);
 }
 
 function hash(text) {
@@ -180,6 +187,7 @@ async function release(sha, state) {
 
   log(`Releasing ${label}`);
   await installIfNeeded(state);
+  await ensureBrowsers();
 
   const verify = await run('npm', ['run', 'verify'], { env: { MINI_RELEASE: '1' }, timeout: VERIFY_TIMEOUT });
   if (verify.code !== 0) {
@@ -227,6 +235,7 @@ async function test(state, sha) {
   try {
     const { runTester, due, busy } = await import(pathToFileURL(join(REPO, 'scripts/mini/tester.mjs')).href);
     if (!due(state, sha) || busy()) return;
+    await ensureBrowsers();
     writeState({ testedSha: sha, testedAt: Date.now() }); // once, even if it fails
     await runTester({ home: HOME, repo: REPO, run, log, liveUrl: LIVE_URL });
   } catch (err) {

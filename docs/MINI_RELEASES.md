@@ -13,6 +13,9 @@ For each new commit on `main` it:
 3. checks `https://debt-payoff-app.pages.dev/version.json` serves the new build id, and
 4. posts a one-line note to `NOTIFY_URL` (optional; Arden's Workflow `/log` link works).
 
+It keeps its own test browsers in `~/financeos-release/browsers` (other projects' Playwright installs
+can't remove them) and checks they're there before every run.
+
 The job runs the browser tests two at a time and retries a failed one twice, because the mini is
 shared with other work. A commit that fails is not retried; the next commit is. Docs-only commits are skipped. After each
 attempt the job restarts itself, so it always runs the newest copy of the script from `main`.
