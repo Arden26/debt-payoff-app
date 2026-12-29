@@ -13,10 +13,20 @@
  */
 import { hasBackupToday, saveBackup } from '../../server/backups.js';
 import { cloudStore, whereSpace } from '../../server/cloudStore.js';
+import { tryDoorScreen } from '../../server/doorScreen.js';
 
 export const MAX_BODY_BYTES = 4 * 1024 * 1024;
 
-export async function onRequestPost({ request, env, data: ctx }) {
+export async function onRequestPost(context) {
+  const { env, data: ctx, waitUntil } = context;
+  const saved = {};
+  const res = await save(context, saved);
+  // The owner's screen by the door hears about changes right away (server/doorScreen.js).
+  if (res.ok && env.DOOR_SCREEN_URL && waitUntil) waitUntil(tryDoorScreen(env, { data: saved.data, userId: ctx.account.userId }));
+  return res;
+}
+
+async function save({ request, env, data: ctx }, saved) {
   const SUPABASE_URL = env.SUPABASE_URL;
   const SUPABASE_KEY = env.SUPABASE_KEY;
 
@@ -35,6 +45,7 @@ export async function onRequestPost({ request, env, data: ctx }) {
   }
 
   const { data } = body || {};
+  saved.data = data;
   const hasBase = body && Object.prototype.hasOwnProperty.call(body, 'baseAt');
   const baseAt = hasBase && Number.isFinite(body.baseAt) ? body.baseAt : null;
   const sessionId = ctx.account.sessionId;

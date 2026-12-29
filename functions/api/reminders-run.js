@@ -5,6 +5,7 @@
  * without a sign-in for that reason only.
  */
 import { runReminders } from '../../server/push.js';
+import { tryDoorScreen } from '../../server/doorScreen.js';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -29,5 +30,6 @@ export async function onRequest({ request, env }) {
   if (!secret || secret.length < 32 || !given || !(await sameSecret(given, secret))) return json({ error: 'auth' }, 401);
   if (!env.USAGE_DB) return json({ error: 'not_configured' }, 503);
   const result = await runReminders(env);
-  return json(result, result.error ? 503 : 200);
+  const doorScreen = await tryDoorScreen(env); // docs/DOOR_SCREEN.md
+  return json({ ...result, doorScreen }, result.error ? 503 : 200);
 }
