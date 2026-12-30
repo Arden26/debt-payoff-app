@@ -1,3 +1,4 @@
+import { isSpending } from '../utils/spending.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Plus, ArrowDownLeft, ArrowUpRight, ChevronRight, ChevronLeft, CalendarClock, TrendingUp, TrendingDown,
@@ -214,7 +215,7 @@ function SpendCard({ model }) {
   const [at, setAt] = useState(null);
   const today = model.todayIso;
   const out = useMemo(() => {
-    const exp = state.transactions.filter((t) => t.type === 'expense');
+    const exp = state.transactions.filter(isSpending);
     const since = addDays(today, -6);
     const sum = (f) => exp.filter(f).reduce((s, t) => s + (t.amount || 0), 0);
     return { today: sum((t) => t.date === today), week: sum((t) => t.date >= since && t.date <= today), month: model.monthOut };
@@ -240,6 +241,7 @@ function SpendCard({ model }) {
       />
       <p className="ps-spend-label">{when}</p>
       <p className="ps-spend-num">{money(shown, { cents: true })}</p>
+      {range === 'month' && !scrubbing && model.spendNote && <p className="ps-spend-note">{model.spendNote}</p>}
       {range === 'month' && run === 0 ? (
         <p className="ps-spend-note">Nothing spent in {model.monthName} yet. Your month draws itself here as you log.</p>
       ) : range === 'month' ? (

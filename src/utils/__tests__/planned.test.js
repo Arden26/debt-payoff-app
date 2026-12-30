@@ -169,21 +169,23 @@ describe('reducer', () => {
     expect(item.doneAt).toBe(TODAY);
     expect(item.paid).toBe(420);
     expect(item.usedSaved).toBe(200);
-    // Only the $220 not set aside comes out now.
-    expect(s.transactions[0]).toMatchObject({ name: 'Windshield', amount: 220, category: 'Transport', plannedKind: 'paid' });
+    // You spent $420; only the $220 not set aside comes out of what you have now.
+    expect(s.transactions[0]).toMatchObject({ name: 'Windshield', amount: 420, fromSaved: 200, category: 'Transport', plannedKind: 'paid' });
 
     s = reducer(s, { type: 'REOPEN_PLANNED', id });
     expect(s.plannedExpenses[0].doneAt).toBeUndefined();
   });
 
-  it('paying less than was set aside leaves the rest over and logs nothing new', () => {
+  it('paying less than was set aside leaves the rest over and takes nothing more out', () => {
     let s = reducer(start(), { type: 'ADD_PLANNED', payload: { name: 'Tyres', low: 400, how: 'save', saved: 0 } });
     const id = s.plannedExpenses[0].id;
     s = reducer(s, { type: 'SET_ASIDE_PLANNED', id, amount: 400 });
     const count = s.transactions.length;
     s = reducer(s, { type: 'PAY_PLANNED', id, amount: 350 });
     expect(s.plannedExpenses[0].leftOver).toBe(50);
-    expect(s.transactions.length).toBe(count);
+    // Spent once, when paid; none of it comes out of what you have again.
+    expect(s.transactions.length).toBe(count + 1);
+    expect(s.transactions[0]).toMatchObject({ amount: 350, fromSaved: 350 });
   });
 
   it('deleting a set-aside entry takes it back off', () => {

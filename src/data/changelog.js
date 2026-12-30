@@ -25,6 +25,16 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.49.0',
+    date: '2026-12-30',
+    title: 'Spent means spent',
+    items: [
+      { icon: 'wallet', title: 'Saving isn’t spending', text: 'Money you move to your own savings no longer counts in what you spent.' },
+      { icon: 'card', title: 'Debt shown on its own', text: 'Under your month’s total you’ll see how much of it paid down debt.' },
+      { icon: 'search', title: 'Catch double entries', text: 'Today now asks about entries that may be counted twice or belong to an earlier time.' },
+    ],
+  },
+  {
     version: '1.48.0',
     date: '2026-12-30',
     title: 'An assistant that listens',

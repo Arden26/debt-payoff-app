@@ -240,7 +240,7 @@ export function Today({ model, go, onAdd }) {
   const { upcoming, needs, budget, debt, recent, status, goals } = model;
   const [nextRows, moreNext] = useMore(upcoming, 3);
   const [needRows, moreNeeds] = useMore(needs, 4);
-  const spent = budget.active.filter((c) => c.spent > 0).sort((a, b) => b.spent - a.spent);
+  const spent = budget.active.filter((c) => c.spent > 0 && c.name !== 'Savings').sort((a, b) => b.spent - a.spent);
   return (
     <div className="au au-bespoke">
       <Hero
@@ -249,7 +249,8 @@ export function Today({ model, go, onAdd }) {
         foot={(
           <div className="au-inout">
             <span>In <b>{money(model.monthIn)}</b></span>
-            <span>Out <b>{money(model.monthOut)}</b></span>
+            <span>Spent <b>{money(model.monthOut)}</b></span>
+            {model.monthSaved >= 0.5 && <span>Saved <b>{money(model.monthSaved)}</b></span>}
           </div>
         )}
       >
@@ -295,6 +296,7 @@ export function Today({ model, go, onAdd }) {
               </ul>
             </>
           )}
+          {model.spendNote && <p className="au-empty">{model.spendNote}</p>}
         </section>
 
         {(needs.length > 0 || debt.has) && (

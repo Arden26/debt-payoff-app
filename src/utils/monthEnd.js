@@ -18,6 +18,7 @@
 import { simulatePayoff, getPriorityOrder, aprOn } from './debtCalc.js';
 import { debtBudget, normalizeMerchant } from './insights.js';
 import { isDebtPayment } from './debtLink.js';
+import { spendingTotals } from './spending.js';
 import { addMonths } from './debtProgress.js';
 import { moneyOnHand } from './freedom.js';
 import { countedIncome } from './incomeSource.js';
@@ -305,8 +306,8 @@ export function monthRecap(state, month, { today = new Date(), budget = null } =
   const txns = (state?.transactions || []).filter((t) => t.date?.startsWith(month) && t.date <= lastDay);
   // Income counts the same way as everywhere else (cash / bank / both setting, same-money pairs).
   const income = round2(countedIncome(state?.transactions || [], state?.settings).filter((t) => t.date?.startsWith(month) && t.date <= lastDay).reduce((s, t) => s + num(t.amount), 0));
-  const spent = round2(txns.filter((t) => t.type === 'expense').reduce((s, t) => s + num(t.amount), 0));
-  const toDebt = round2(txns.filter((t) => isDebtPayment(t) && !isInterestCharge(t)).reduce((s, t) => s + num(t.amount), 0));
+  const { spent, saved } = spendingTotals(txns);
+  const toDebt = round2(txns.filter((t) => isDebtPayment(t) && !t.pastRecord && !isInterestCharge(t)).reduce((s, t) => s + num(t.amount), 0));
 
   // Balances at the start and end of the month, for the debts we know both of.
   const ids = new Set([...Object.keys(startEntry?.byDebt || {}), ...(isNow ? debts.map((d) => d.id) : Object.keys(endEntry?.byDebt || {}))]);
@@ -365,7 +366,7 @@ export function monthRecap(state, month, { today = new Date(), budget = null } =
   const hasAnything = txns.length > 0 || known.length > 0;
   return {
     month, isNow, hasAnything,
-    income, spent, left: round2(income - spent),
+    income, spent, saved, left: round2(income - spent - saved),
     toDebt,
     startTotal, endTotal, debtDown: startTotal != null ? round2(startTotal - endTotal) : null,
     paidOff,

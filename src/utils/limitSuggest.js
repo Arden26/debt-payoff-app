@@ -1,6 +1,7 @@
 import { addDays, toISODate, monthlyEquivalent } from './formatters.js';
 import { buildIncomePlan, SPEND_GROUP, INCOME_WEEKS } from './incomePlan.js';
 import { isDebtPayment, effectiveBudgetLimit, DEBT_CATEGORY, debtPaymentSummary } from './debtLink.js';
+import { spendCategory } from './spending.js';
 import { debtBudget, detectRecurring, normalizeMerchant, payoffImpact } from './insights.js';
 import { getPriorityOrder } from './debtCalc.js';
 
@@ -38,7 +39,7 @@ const GROUP_LABEL = { bills: 'Bills', shopping: 'Shopping', everyday: 'Day-to-da
 
 /** Up to 13 weeks of expense history, ending today. */
 function spendWindow(transactions, end) {
-  const expenses = (transactions || []).filter((t) => t.type === 'expense' && t.date && t.date <= end && (t.amount || 0) > 0);
+  const expenses = (transactions || []).filter((t) => t.type === 'expense' && !t.pastRecord && t.date && t.date <= end && (t.amount || 0) > 0);
   if (!expenses.length) return { weeks: 0, expenses: [] };
   const first = expenses.reduce((min, t) => (t.date < min ? t.date : min), end);
   const weeks = Math.min(INCOME_WEEKS, Math.floor(daysBetween(first, end) / 7) + 1);
@@ -56,7 +57,7 @@ export function categorySpending(transactions, today = new Date()) {
   const { weeks, start, expenses } = spendWindow(transactions, end);
   const byCat = new Map();
   for (const t of expenses) {
-    const name = isDebtPayment(t) ? DEBT_CATEGORY : t.category || 'Other';
+    const name = spendCategory(t);
     if (!byCat.has(name)) byCat.set(name, []);
     byCat.get(name).push(t);
   }
@@ -274,7 +275,7 @@ export function costTips(state, { today = new Date(), spending, rows, plan, grou
   const merchants = new Map();
   for (const t of state.transactions || []) {
     if (t.type !== 'expense' || !t.date || t.date < spending.start || t.date > spending.end) continue;
-    const g = groupOf(isDebtPayment(t) ? DEBT_CATEGORY : t.category);
+    const g = groupOf(spendCategory(t));
     if (g !== 'shopping' && g !== 'everyday') continue;
     const key = normalizeMerchant(t.name);
     if (!key) continue;
@@ -305,7 +306,7 @@ export function costTips(state, { today = new Date(), spending, rows, plan, grou
       let recent = 0;
       let earlier = 0;
       for (const t of state.transactions || []) {
-        if (t.type !== 'expense' || isDebtPayment(t) || (t.category || 'Other') !== r.name || !t.date) continue;
+        if (t.type !== 'expense' || isDebtPayment(t) || spendCategory(t) !== r.name || !t.date) continue;
         const oneOff = spending.byCategory[r.name]?.oneOff;
         if (oneOff && t.date === oneOff.date && t.amount === oneOff.amount && t.name === oneOff.name) continue;
         if (t.date >= recentStart && t.date <= spending.end) recent += t.amount || 0;

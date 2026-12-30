@@ -1,3 +1,4 @@
+import { isSpending } from './spending.js';
 import { monthlyEquivalent, toISODate, addDays } from './formatters.js';
 import { simulatePayoff } from './debtCalc.js';
 import { buildIncomePlan, categoryAverage, INCOME_WEEKS } from './incomePlan.js';
@@ -164,7 +165,7 @@ export function buildSnapshot(state, today = new Date()) {
 
   const merchants = new Map();
   for (const t of state.transactions || []) {
-    if (t.type !== 'expense' || !t.date || t.date < since) continue;
+    if (!isSpending(t) || !t.date || t.date < since) continue;
     const key = normalizeMerchant(t.name) || t.category;
     const m = merchants.get(key) || { name: t.name, category: t.category || 'Other', total: 0, count: 0 };
     m.total += t.amount || 0;

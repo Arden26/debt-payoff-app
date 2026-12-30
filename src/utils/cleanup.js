@@ -20,6 +20,10 @@ function namesAgree(a, b) {
   return y.split(' ').some((w) => words.has(w));
 }
 
+// The bank names the company ("GEICO"); you type what it's for ("Car insurance").
+const INSURERS = /\b(geico|progressive|state farm|allstate|usaa|farmers|liberty mutual|nationwide|travelers|lemonade)\b/i;
+const insurerMatch = (bankName, handName) => INSURERS.test(bankName || '') && /\binsurance\b/i.test(handName || '');
+
 /** The one to keep: linked to the bank, then the one with notes, then the first entered. */
 function pickKeeper(items) {
   return [...items].sort((a, b) =>
@@ -31,6 +35,7 @@ function pickKeeper(items) {
  * Groups of transactions that look like the same thing recorded more than once.
  * - kind 'exact': same type, amount, day and name.
  * - kind 'bank':  something you entered by hand, and the bank's copy of it a day or two apart.
+ * - kind 'likely': the same, but the amounts differ a little (a fee, a rounded figure).
  * `kept` lists group keys the person said are fine.
  */
 export function findDuplicates(transactions, kept = []) {
@@ -62,6 +67,19 @@ export function findDuplicates(transactions, kept = []) {
     used.add(m.id);
     const key = `dup:${[m.id, match.id].sort().join('+')}`;
     if (!keptSet.has(key)) groups.push({ key, kind: 'bank', items: [m, match], keepId: match.id });
+  }
+
+  // Close but not exact: within 10%, three days, and clearly the same payee.
+  for (const m of manual) {
+    if (used.has(m.id) || cents(m.amount) < 2000) continue;
+    const match = bank.find((b) => !used.has(b.id) && b.type === m.type
+      && Math.abs(cents(b.amount) - cents(m.amount)) <= cents(m.amount) / 10
+      && Math.abs(day(b.date) - day(m.date)) <= 3 && (namesAgree(b.name, m.name) || insurerMatch(b.name, m.name)));
+    if (!match) continue;
+    used.add(match.id);
+    used.add(m.id);
+    const key = `dup:${[m.id, match.id].sort().join('+')}`;
+    if (!keptSet.has(key)) groups.push({ key, kind: 'likely', items: [m, match], keepId: match.id });
   }
 
   return groups.sort((a, b) => String(b.items[0].date).localeCompare(String(a.items[0].date)));

@@ -34,7 +34,7 @@ for (const style of STYLES) {
     await pay.getByLabel('What did it cost?').fill('420');
     await expect(pay.getByText('$300.00', { exact: true })).toBeVisible(); // from your money now
     await pay.getByRole('button', { name: 'Mark as paid' }).click();
-    await waitForSave(saves, (s) => s.plannedExpenses?.[0]?.doneAt && s.transactions.some((t) => t.name === 'Windshield' && t.amount === 300 && t.category === 'Transport'));
+    await waitForSave(saves, (s) => s.plannedExpenses?.[0]?.doneAt && s.transactions.some((t) => t.name === 'Windshield' && t.amount === 420 && t.fromSaved === 120 && t.category === 'Transport'));
     await expect(page.getByText('Nothing planned yet')).toBeVisible();
     await page.getByRole('button', { name: /Show done/ }).click();
     await expect(page.getByText(/Paid \$420/)).toBeVisible();
