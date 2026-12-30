@@ -35,6 +35,11 @@ html.kb-open .as-sheet { padding-bottom: 10px; }
 
 .as-msg { max-width: 88%; font-size: 15.5px; line-height: 1.45; overflow-wrap: anywhere; }
 .as-msg p { white-space: pre-wrap; }
+.as-points { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.as-points li { position: relative; padding-left: 15px; }
+.as-points li::before { content: ''; position: absolute; left: 2px; top: .62em; width: 5px; height: 5px; border-radius: 99px; background: var(--ad-muted); }
+.as-picks { display: flex; flex-wrap: wrap; gap: 8px; }
+.as-picks .ad-chip { min-height: 44px; white-space: normal; text-align: left; }
 .as-msg.is-me > span { white-space: pre-wrap; }
 .as-msg.is-me {
   align-self: flex-end;

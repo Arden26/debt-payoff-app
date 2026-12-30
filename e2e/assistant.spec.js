@@ -517,10 +517,51 @@ test('spending on its own is offered to log at once, without the AI (Dec 27 2026
   const sheet = await openAssistant(page);
   await sheet.getByLabel('Message the assistant').fill('I spent $23.50 at Chipotle today');
   await sheet.getByRole('button', { name: 'Send' }).click();
-  await expect(sheet.getByText('Got it, $23.50 at Chipotle. Tap Add to log it.')).toBeVisible();
+  await expect(sheet.locator('.as-msg.is-bot').last()).toContainText('Got it, $23.50 at Chipotle.');
   expect(aiCalls).toHaveLength(0);
   expect(saves.some((s) => s.transactions?.some((t) => t.amount === 23.5))).toBe(false); // only after a tap
   await sheet.locator('.as-card').getByRole('button', { name: 'Add' }).click();
   await waitForSave(saves, (s) => s.transactions.some((t) => t.name === 'Chipotle' && t.amount === 23.5));
   expect(errors).toEqual([]);
+});
+
+test('"I used up $1200 from it" offers the change, asks which money when unsure, and Undo puts it back', async ({ page, errors }) => {
+  const data = SCENARIOS.full();
+  data.savingsGoals = [
+    { id: 'g1', name: 'Starter fund', targetAmount: 2000, currentAmount: 1500, color: '#10b981', icon: '🏦' },
+    { id: 'g2', name: 'Summer trip', targetAmount: 3000, currentAmount: 1300, color: '#10b981', icon: '🏖️' },
+  ];
+  const { saves, aiCalls } = await openApp(page, { data });
+  const sheet = await openAssistant(page);
+  await sheet.getByLabel('Message the assistant').fill('Change it I used up $1200 from it');
+  await sheet.getByRole('button', { name: 'Send' }).click();
+  await expect(sheet.getByText('Where did the $1,200 come from?')).toBeVisible();
+  await sheet.getByRole('button', { name: /Starter fund \(\$1,500\)/ }).click();
+  const card = sheet.locator('.as-card').last();
+  await expect(card).toContainText('Was$1,500');
+  await expect(card).toContainText('Now$300');
+  await expect(sheet.locator('.as-picks')).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('change.png') });
+  await card.getByRole('button', { name: 'Save' }).click();
+  await waitForSave(saves, (s) => s.savingsGoals?.find((g) => g.id === 'g1')?.currentAmount === 300);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await waitForSave(saves.slice(-1), () => lastSave(saves).savingsGoals.find((g) => g.id === 'g1').currentAmount === 1500);
+  expect(aiCalls).toHaveLength(0);
+  expect(errors).toEqual([]);
+});
+
+test('an AI answer is laid out in short lines without repeating itself', async ({ page }) => {
+  const data = SCENARIOS.full();
+  data.settings.aiEnabled = true;
+  const replies = ['Your internet is $60 a month. It is due on the 14th. It comes out of checking.', 'Your internet is $60 a month. It went up by $5 in October.'];
+  await openApp(page, { data, ai: async () => ({ chat: { reply: replies.shift(), proposals: [] } }) });
+  const sheet = await openAssistant(page);
+  const send = async (t) => { await sheet.getByLabel('Message the assistant').fill(t); await sheet.getByRole('button', { name: 'Send' }).click(); };
+  await send('tell me about my internet');
+  const last = sheet.locator('.as-msg.is-bot').last();
+  await expect(last.locator('b')).toHaveText('$60');
+  await expect(last.locator('li')).toHaveCount(2);
+  await page.screenshot({ path: test.info().outputPath('layout.png') });
+  await send('did the internet price change');
+  await expect(last).toHaveText('It went up by $5 in October.');
 });

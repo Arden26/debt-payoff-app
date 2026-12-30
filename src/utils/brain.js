@@ -473,18 +473,19 @@ export function nextMoves(state, { today = new Date() } = {}, ctx = context(stat
   // The forecast counts bills you're behind on as due today: only the rest is a new problem.
   const warn = f?.forecast?.ready ? f.forecast.warning : null;
   const gap = warn ? warn.short - missed.reduce((s, m) => s + m.owed, 0) : 0;
-  if (warn && gap > 0.5) moves.push({ id: 'short', title: `You’ll be ${usd(gap)} short around ${dayText(warn.date)}`, detail: `${warn.bill && !missed.length ? `${warn.bill.name} comes out then. ` : ''}The Plan page shows trades that cover it, like paying a minimum instead of the full amount.` });
+  const fix = f?.safe?.short?.options?.[0]; // the same first choice as Plan's "Ways to close the gap"
+  if (warn && gap > 0.5) moves.push({ id: 'short', title: `You’ll be ${usd(gap)} short around ${dayText(warn.date)}`, detail: `${warn.bill && !missed.length ? `${warn.bill.name} comes out then. ` : ''}${fix ? `To cover it: ${fix.title.charAt(0).toLowerCase()}${fix.title.slice(1)} (frees ${usd(fix.amount)}).` : 'Plan shows ways to cover it.'}` });
   for (const u of safely(() => underwaterDebts(debts), []).filter((u) => u.monthlyInterest > u.minPayment + 0.5).slice(0, 1)) {
-    moves.push({ id: `underwater:${u.id}`, title: `${u.name} is growing`, detail: `Its minimum (${usd(u.minPayment)}) doesn’t cover the ${usd(u.monthlyInterest)} interest each month. Pay more, or ask for a lower rate.` });
+    moves.push({ id: `underwater:${u.id}`, title: `${u.name} is growing`, detail: `Interest adds ${usd(u.monthlyInterest)} a month, and ${u.minPayment > 0 ? `you pay ${usd(u.minPayment)}` : 'no payment is set'}. Pay more than the interest, or ask for a lower rate.` });
   }
   const fund = f?.starter;
   if (fund && fund.first && fund.gap > 0.5) {
-    moves.push({ id: 'starter', title: `Build your starter fund (${usd(fund.gap)} to go)`, detail: fund.monthsToFill ? `At your plan’s pace it’s full in about ${plural(fund.monthsToFill, 'month')}.` : 'Even $20 a paycheck gets it going.' });
+    moves.push({ id: 'starter', title: `Build your starter fund (${usd(fund.gap)} to go)`, detail: fund.monthsToFill ? `You’ll fill it in about ${plural(fund.monthsToFill, 'month')}.` : 'Even $20 a paycheck gets it going.' });
   }
   const ask = f?.lowerRate?.debts?.[0];
   if (ask?.best >= 50) {
     const idea = ask.ideas.find((i) => i.saves === ask.best) ?? ask.ideas[0];
-    moves.push({ id: `rate:${ask.id}`, title: `${idea.title} on ${ask.name}`, detail: `Could save about ${usd(ask.best)}. The Debt page has a script for the call.` });
+    moves.push({ id: `rate:${ask.id}`, title: `Call about ${ask.name}: ${idea.title.charAt(0).toLowerCase()}${idea.title.slice(1)}`, detail: `It could save about ${usd(ask.best)}. The Debt page has what to say.` });
   }
   for (const p of (f?.planned?.items || []).filter((x) => x.status === 'late').slice(0, 1)) {
     moves.push({ id: `planned:${p.id}`, title: `${p.name} is overdue`, detail: `${usd(p.gap)} still needed for it.` });

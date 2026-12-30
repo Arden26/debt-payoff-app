@@ -198,7 +198,7 @@ describe('/api/ai with the homelab first', () => {
     aiRun.mockClear();
     const strict = await call({ ...SECRETS, LOCAL_AI_FALLBACK: 'none' });
     expect(strict.status).toBe(200);
-    expect(strict.body.chat.reply).toMatch(/^This answer didn’t change anything/);
+    expect(strict.body.chat.reply).toMatch(/^Nothing changed in your app/);
     expect(aiRun).not.toHaveBeenCalled();
   });
 
