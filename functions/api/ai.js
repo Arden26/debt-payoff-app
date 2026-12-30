@@ -29,6 +29,7 @@ import {
   sanitizeFacts, sanitizeTurns, turnsHaveImages, chatMessages, validateChat, CHAT_SCHEMA,
   claimsUnmadeChange, withoutBadAdvice, withUnchangedNote, splitFacts, recentTurns, BRIEF_CHAT_SCHEMA, compactFacts, partialReply, asksForChange,
 } from '../../server/aiPrompts.js';
+import { withRealAmounts, UNSURE_NOTE } from '../../src/utils/realAmounts.js';
 import { runHaikuChat, HAIKU_MODEL, HAIKU_DAILY_CHATS } from '../../server/claudeChat.js';
 import { runLocal, localFirst, localOnly, localMaxFacts, LOCAL_EXTRA_TOKENS } from '../../server/localAI.js';
 import { mayUse } from '../../server/access.js';
@@ -89,12 +90,12 @@ async function readAhead(env, account, body) {
 /** Characters of conversation the homelab gets on top of the summary; its models have a small memory. */
 const LOCAL_MAX_TALK = 4000;
 
-/** An answer that claimed a change it didn't make, sent with a note saying so when no AI did better. */
+/** When no AI did better: a note for a change that wasn't made, or an answer without the amounts that didn't check out. */
 async function heldAnswer(chat) {
-  if (!chat?.held) return null;
+  if (!chat?.held && !chat?.unsure) return null;
   // Its try was given back when the next model was asked, so count the question here.
   await reserve(chat.db, await hashScope(`${chat.sessionId}:chat`), 0, { perSession: SESSION_DAILY_CHATS }).catch(() => {});
-  return json({ chat: withUnchangedNote(chat.held), model: 'held' });
+  return json({ chat: chat.held ? withUnchangedNote(chat.held) : { ...chat.unsure, reply: chat.unsure.reply || UNSURE_NOTE }, model: 'held' });
 }
 
 /**
@@ -283,8 +284,12 @@ async function answer({ env, waitUntil, data: ctx }, body, onPartial) {
     // a last resort (heldAnswer).
     finish = (raw) => {
       const out = withoutBadAdvice(validateChat(raw), rest, turns);
-      if (!claimsUnmadeChange(out, turns)) return out;
-      chat.held ??= out;
+      if (claimsUnmadeChange(out, turns)) { chat.held ??= out; return null; }
+      if (!out || photos) return out; // what a photo says can't be checked here
+      // An amount that isn't in their numbers, their words, or a simple sum of those: ask another model.
+      const checked = withRealAmounts(out, { ...sanitizeFacts(rest), ...now }, turns);
+      if (checked.reply === out.reply || out.proposals.length) return checked;
+      chat.unsure ??= checked;
       return null;
     };
     chat = { env, db: env.USAGE_DB, sessionId, messages, finish, photos, triedHaiku: false };

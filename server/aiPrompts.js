@@ -5,6 +5,7 @@
  * transactions or notes. Everything is re-validated here: the endpoint only ever runs these two
  * fixed tasks, so it can't be used as a general-purpose chatbot on our neuron budget.
  */
+import { ASKS_CHANGE, claimsUnmadeChange, UNCHANGED_NOTE } from '../src/utils/claims.js';
 import { isEcho, onlyRepeats } from '../src/utils/readable.js';
 
 export const EXPENSE_CATEGORIES = [
@@ -502,38 +503,7 @@ export function withoutBadAdvice(chat, facts, turns = []) {
   return { ...chat, reply: reply || 'Here’s what I can add for you:' };
 }
 
-// "Done! I added Netflix" with no proposal behind it: nothing was saved, so it isn't true.
-const CHANGED = '(?:added|logged|saved|recorded|created|entered|removed|deleted|cancell?ed|updated|changed|corrected|fixed|renamed|moved|set|put|marked|adjusted|increased|raised|lowered|reduced)';
-const CLAIMS = [
-  // Saying their own words back ("You used up $1,200 from your starter fund") as if that did it.
-  /^(?:(?:ok(?:ay)?|sure|got it|great)[\s,.!]*)?you(?:['’]ve| have)? (?:just )?(?:used|took|taken|spent|moved|withdrew|put|added|paid|changed)\b[^.!?]*\$\s?\d/i,
-  new RegExp(`\\b(?:i|we)(?:['’]ve| have)?(?: just| now| also| gone ahead and| went ahead and)* ${CHANGED}\\b(?! (?:up|together|aside)\\b)`, 'i'),
-  new RegExp(`\\b(?:has|have|['’]s|['’]ve) (?:now |just )?been (?:successfully )?${CHANGED}\\b`, 'i'),
-  new RegExp(`\\b(?:is|are|['’]s|['’]re) now (?:${CHANGED}|on your list|in your (?:list|app|bills|budget|debts))\\b`, 'i'),
-  /^(?:ok(?:ay)?|sure|great|perfect|got it|yes)?[\s,.!]*(?:all )?(?:done|all set)\b/i,
-  new RegExp(`^(?:successfully )?${CHANGED}\\b(?! (?:up|together|aside|to|by)\\b)`, 'i'),
-];
-// Before the claim in the same sentence: "nothing has been added", "once I've added it".
-const NOT_A_CLAIM = /\b(?:nothing|not|never|no|once|after|if|when|until|unless|before|already)\b|n['’]t\b/i;
-// The person asks for a change, tells the app something to log, or says yes to an offer.
-const ASKS_CHANGE = /\b(?:add|log|save|record|create|enter|remove|delete|cancel|update|change|correct|fix|rename|move|set|put|mark|adjust|increase|raise|lower|reduce|track|include|make it|get rid of|take off)\b|\bi(?:['’]ve)?(?: just)? (?:bought|spent|paid|got|opened|earned|received|used|took|moved|withdrew)\b|^\s*(?:yes|yeah|yep|yup|sure|ok|okay|please|do it|go ahead)\b/i;
-// "Did you add Netflix?" is about the past, so "Yes, it's been added" can be true.
-const ASKS_ABOUT_PAST = /^\s*(?:so |and |ok |wait )?(?:did|have|has|was|were|is|are|when|why|what|which|who|how|where)\b/i;
-
-/**
- * True when a reply says a change was made but carries no proposal, so nothing changed. Only
- * looks at answers to a request for a change: talk about something saved earlier stays.
- */
-export function claimsUnmadeChange(chat, turns) {
-  if (!chat || chat.proposals?.length) return false;
-  const asked = (turns || []).filter((t) => t.role === 'user').at(-1)?.content || '';
-  if (!ASKS_CHANGE.test(asked) || ASKS_ABOUT_PAST.test(asked) || (/\?\s*$/.test(asked) && !/^\W*(?:can|could|will|would) you\b/i.test(asked))) return false;
-  return chat.reply.split(/(?<=[.!?])\s+|\n+/).some((sentence) => CLAIMS.some((claim) => {
-    const hit = claim.exec(sentence);
-    return hit && !/\balready\b/i.test(sentence) && !NOT_A_CLAIM.test(sentence.slice(0, hit.index));
-  }));
-}
-
-/** Put before such a reply when no AI gave a better one. True even if something was saved earlier. */
-export const UNCHANGED_NOTE = 'Nothing changed in your app. I couldn’t work out the change. Try it with a name and an amount, like “Starter fund is $300 now”.';
+// "Done! I added Netflix" with nothing to tap isn't true: src/utils/claims.js.
+export { claimsUnmadeChange, UNCHANGED_NOTE };
+/** Sent instead of such a reply when no AI gave a better one. True even if something was saved earlier. */
 export const withUnchangedNote = (chat) => ({ ...chat, reply: UNCHANGED_NOTE });

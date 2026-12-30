@@ -28,6 +28,9 @@ const ASKS_ADVICE = /\b(should|focus|next|first|advice|tips?|help|priorit\w*|wor
 const SAME_AGAIN = /^\W*(?:again|repeat|what|huh|sorry|explain|say that)\b|^\W*$/i;
 const COMMON = new Set(['your', 'youll', 'with', 'about', 'around', 'short', 'extra', 'more', 'page', 'fund', 'plan', 'this', 'that', 'from', 'used', 'using']);
 
+/** Bullets run together on one line ("…left. - You owe…") each get their own. */
+const ownLines = (text) => String(text || '').replace(/([.!?:]) [-•] (?=[A-Z“"$\d])/g, '$1\n- ');
+
 /** `previous`: the last answer. `moves`: the app's own advice ("title: detail"), which the AI was given. */
 export function tidyAnswer(text, { previous = '', moves = [], question = '' } = {}) {
   const before = previous && !SAME_AGAIN.test(question) ? previous.split('\n').flatMap(sentences) : [];
@@ -37,7 +40,7 @@ export function tidyAnswer(text, { previous = '', moves = [], question = '' } = 
     .flatMap((m) => { const at = m.indexOf(': '); return [m, ...(at < 0 ? [] : [m.slice(0, at), ...sentences(m.slice(at + 2))])]; });
   const drop = (s) => isEcho(s, question) || before.some((b) => same(s, b)) || advice.some((a) => same(s, a));
   const seen = [];
-  const lines = String(text || '').split('\n').map((line) => {
+  const lines = ownLines(text).split('\n').map((line) => {
     const bullet = /^\s*(?:[-•*]|\d+[.)])\s+/.exec(line)?.[0] ?? '';
     const kept = sentences(line.slice(bullet.length)).filter((s) => {
       if (drop(s) || seen.some((x) => words(x).length >= 4 && words(x).join(' ') === words(s).join(' '))) return false;
@@ -51,7 +54,7 @@ export function tidyAnswer(text, { previous = '', moves = [], question = '' } = 
 
 /** [{ type: 'p', text } | { type: 'list', items }]: the answer first, one line per fact after it. */
 export function layOut(text) {
-  const plain = String(text || '').replace(/\*\*|__|^#+\s+/gm, '');
+  const plain = ownLines(text).replace(/\*\*|__|^#+\s+/gm, '');
   const out = [];
   const list = (item) => { if (out.at(-1)?.type === 'list') out.at(-1).items.push(item); else out.push({ type: 'list', items: [item] }); };
   for (const line of plain.split('\n')) {

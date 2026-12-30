@@ -25,6 +25,15 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.49.1',
+    date: '2026-12-30',
+    title: 'Answers you can trust',
+    items: [
+      { icon: 'shield', title: 'No false “I added it”', text: 'The assistant never says something is saved before you tap to save it.' },
+      { icon: 'search', title: 'Amounts are checked', text: 'Amounts it writes are checked against your real numbers, and made-up ones are left out.' },
+    ],
+  },
+  {
     version: '1.49.0',
     date: '2026-12-30',
     title: 'Spent means spent',

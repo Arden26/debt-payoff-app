@@ -29,6 +29,9 @@ describe('layOut', () => {
   it('keeps bullets, drops markdown signs', () => {
     expect(layOut('**Two bills:**\n- Rent $900\n- Phone $45')).toEqual([{ type: 'p', text: 'Two bills:' }, { type: 'list', items: ['Rent $900', 'Phone $45'] }]);
   });
+  it('splits bullets run together on one line', () => {
+    expect(layOut('You have $292 left. - PG&E is $257. - Rent is late.')).toEqual([{ type: 'p', text: 'You have $292 left.' }, { type: 'list', items: ['PG&E is $257.', 'Rent is late.'] }]);
+  });
   it('finds amounts', () => {
     expect(amountsIn('You have $1,200.50 left.')).toEqual([{ text: 'You have ', strong: false }, { text: '$1,200.50', strong: true }, { text: ' left.', strong: false }]);
   });

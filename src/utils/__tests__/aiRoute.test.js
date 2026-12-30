@@ -187,7 +187,7 @@ describe('the answer shows while it’s being written (Dec 27 2026)', () => {
 
   it('sends the reply so far, then the whole answer', async () => {
     globalThis.fetch = slowly({ reply, proposals: [] });
-    const lines = await pieces(ask);
+    const lines = await pieces({ ...ask, facts: { ...FACTS, money: { total: 857.45, cashAndChecking: 477.45, savings: 380 } } });
     const parts = lines.slice(0, -1).map((l) => l.partial);
     expect(parts.length).toBeGreaterThan(0);
     for (const p of parts) expect(reply.startsWith(p)).toBe(true);
@@ -206,6 +206,13 @@ describe('the answer shows while it’s being written (Dec 27 2026)', () => {
     const lines = await pieces(ask);
     expect(lines.at(-2)).toEqual({ partial: '' });
     expect(lines.at(-1).body.chat.reply).toBe('Cloud answer.');
+  });
+  it('an amount that isn’t in their numbers goes to the next AI, and is left out when none does better', async () => {
+    globalThis.fetch = slowly({ reply: 'You owe $99,999 in total.', proposals: [] });
+    expect((await pieces(ask)).at(-1).body.chat.reply).toBe('Cloud answer.');
+    globalThis.fetch = slowly({ reply: 'Rent is the biggest one. You owe $99,999 in total.', proposals: [] });
+    aiRun.mockImplementation(async () => { throw new Error('3040 capacity'); });
+    expect((await pieces(ask)).at(-1).body.chat.reply).toBe('Rent is the biggest one.');
   });
   it('a change is checked before anything shows', async () => {
     globalThis.fetch = slowly({ reply: 'Done, I added Hulu for you.', proposals: [] });
