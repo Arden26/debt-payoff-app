@@ -189,7 +189,8 @@ export function moneyOnHand(state, { today = new Date() } = {}) {
     for (const t of state.transactions || []) {
       if (!t.date || t.date <= typed.at || t.date > todayIso) continue;
       if (t.type === 'income' && counted.has(t.id)) { amount += t.amount || 0; moves++; }
-      else if (t.type === 'expense') { amount -= (t.amount || 0) - fromPocket(t); moves++; }
+      // Not a record of earlier payments, and not the part savings had already taken out.
+      else if (t.type === 'expense' && !t.pastRecord) { amount -= Math.max(0, (t.amount || 0) - fromPocket(t) - num(t.fromSaved)); moves++; }
     }
     return { amount: round2(amount), source: 'typed', at: typed.at, typed: round2(Number(typed.amount) + num(typed.moved)), moves };
   }

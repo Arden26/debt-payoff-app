@@ -242,7 +242,7 @@ function PayForm({ p, onDone, onCancel }) {
       )}
       <label className="flex items-start gap-2 text-sm cursor-pointer min-h-[32px]">
         <input type="checkbox" className="mt-1" checked={log} onChange={(e) => setLog(e.target.checked)} />
-        <span>Log it in Activity{fromNow > 0 ? ` (${usd(fromNow, true)})` : ''}. Untick if it’s already there from your bank.</span>
+        <span>Log it in Activity{cost > 0 ? ` (${usd(cost, true)})` : ''}. Untick if it’s already there from your bank.</span>
       </label>
       <div className="flex gap-2 pt-1">
         <button type="submit" className="btn-primary flex-1" disabled={!cost}>Mark as paid</button>

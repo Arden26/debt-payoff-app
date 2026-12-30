@@ -11,6 +11,7 @@ export const GUIDE = [
       'Safe to spend is what’s left after bills, debt payments and money you’ve set aside.',
       'The bar shows today’s spending against it. The chart shows past days; tap one for its numbers.',
       'Bills, subscriptions, debt payments, bank fees and moves to savings don’t count as spending there.',
+      'Spent totals include debt payments, but not money moved to your own savings.',
       'Debt payments shows what’s next. Tap Paycheck by paycheck for the rest.',
       'For yearly and quarterly bills, tap Add what I set aside to track what you’ve saved.',
       'If a due date passes with nothing logged, you’ll be asked “Did you pay this?”.',
@@ -21,6 +22,7 @@ export const GUIDE = [
     tips: [
       'Tap the + button to log money in or out.',
       'Activity lists everything. You can search it, and import a bank statement as a CSV file.',
+      'Activity → To review asks about possible doubles and records of earlier payments.',
       'Swipe a row on a phone to edit or delete it. Deleting offers Undo.',
     ],
   },

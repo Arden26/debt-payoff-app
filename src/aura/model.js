@@ -3,7 +3,9 @@ import { useFinance, useSelectors } from '../context/FinanceContext.jsx';
 import { monthISO, toISODate, addDays } from '../utils/formatters.js';
 import { getCategoryConfig } from '../utils/categoryConfig.js';
 import { getUpcomingReminders } from '../utils/reminders.js';
-import { effectiveBudgetLimit, debtPaidStats, isDebtPayment, DEBT_CATEGORY } from '../utils/debtLink.js';
+import { effectiveBudgetLimit, debtPaidStats } from '../utils/debtLink.js';
+import { isSpending, spendCategory, spendingTotals, spendingNote, asksIfPast, SAVINGS_CATEGORY } from '../utils/spending.js';
+import { findDuplicates } from '../utils/cleanup.js';
 import { debtBudget } from '../utils/insights.js';
 import { simulatePayoff, getPriorityOrder, aprOn, STRATEGIES } from '../utils/debtCalc.js';
 import { debtProgress } from '../utils/debtProgress.js';
@@ -70,15 +72,17 @@ function monthsText(n) {
 
 /** A month's budget: every category with what was spent, its limit, and how the limits add up. */
 export function budgetOf(state, ym, now = new Date()) {
-  const expenses = state.transactions.filter((t) => t.type === 'expense' && t.date?.startsWith(ym));
+  const outgoing = state.transactions.filter((t) => t.type === 'expense' && !t.pastRecord && t.date?.startsWith(ym));
+  // Savings moves show under Savings, but aren't part of what was spent.
+  const expenses = outgoing.filter(isSpending);
   const isThisMonth = ym === monthISO(now);
   const [y, m] = ym.split('-').map(Number);
   const daysInMonth = new Date(y, m, 0).getDate();
   const spentBy = {};
   // A payment linked to a debt (a Klarna instalment filed under Shopping, say) is a debt payment,
   // the same rule as What you can afford and Suggested limits.
-  for (const t of expenses) {
-    const c = isDebtPayment(t) ? DEBT_CATEGORY : t.category;
+  for (const t of outgoing) {
+    const c = spendCategory(t);
     spentBy[c] = (spentBy[c] || 0) + (t.amount || 0);
   }
   const known = new Set(state.budgetCategories.map((c) => c.name));
@@ -98,19 +102,20 @@ export function budgetOf(state, ym, now = new Date()) {
       pct,
       left: c.limit > 0 ? c.limit - spent : null,
       // Paying more than your debts' minimums + extra is good, not overspending.
-      over: c.limit > 0 && spent > c.limit + 0.005 && !c.auto,
+      // Nor is putting away more than planned.
+      over: c.limit > 0 && spent > c.limit + 0.005 && !c.auto && c.name !== SAVINGS_CATEGORY,
     };
   });
   const active = cats.filter((c) => c.spent > 0 || c.limit > 0)
     .sort((a, b) => Number(b.over) - Number(a.over) || (b.pct ?? -1) - (a.pct ?? -1) || b.spent - a.spent);
   const quiet = cats.filter((c) => c.spent === 0 && c.limit === 0);
-  const limited = active.filter((c) => c.limit > 0);
+  const limited = active.filter((c) => c.limit > 0 && c.name !== SAVINGS_CATEGORY);
   const totalLimit = limited.reduce((s, c) => s + c.limit, 0);
   const spentLimited = limited.reduce((s, c) => s + c.spent, 0);
   return {
     cats, active, quiet, totalLimit, spentLimited,
     spent: expenses.reduce((s, t) => s + (t.amount || 0), 0),
-    noLimitSpent: active.filter((c) => c.limit === 0).reduce((s, c) => s + c.spent, 0),
+    noLimitSpent: active.filter((c) => c.limit === 0 && c.name !== SAVINGS_CATEGORY).reduce((s, c) => s + c.spent, 0),
     overCats: active.filter((c) => c.over),
     // Where an even month would be today (past months are complete).
     expectedPct: isThisMonth ? (now.getDate() / daysInMonth) * 100 : null,
@@ -129,7 +134,9 @@ export function useAuraModel() {
     const todayIso = toISODate(now);
     const monthIn = getMonthIncome(ym);
     const monthOut = getMonthExpenses(ym);
-    const left = monthIn - monthOut;
+    const totals = spendingTotals(getMonthTransactions(ym));
+    // What's left is after spending and after what went to savings.
+    const left = monthIn - monthOut - totals.saved;
     const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
     const daysLeft = daysInMonth - now.getDate() + 1;
     const monthName = now.toLocaleDateString('en-US', { month: 'long' });
@@ -143,10 +150,10 @@ export function useAuraModel() {
     for (const t of monthTx) {
       const d = Number(t.date?.slice(8, 10));
       if (!d || !byDay[d - 1]) continue;
-      if (t.type === 'expense') byDay[d - 1].out += t.amount || 0;
+      if (isSpending(t)) byDay[d - 1].out += t.amount || 0;
       else if (t.type === 'income') byDay[d - 1].in += t.amount || 0;
       // Kept for the ribbon's day pop-up (what went out / came in that day).
-      if (t.type === 'expense' || t.type === 'income') byDay[d - 1].tx.push({ id: t.id, name: t.name, amount: t.amount || 0, type: t.type, category: t.category });
+      if (isSpending(t) || t.type === 'income') byDay[d - 1].tx.push({ id: t.id, name: t.name, amount: t.amount || 0, type: t.type, category: t.category });
     }
 
     // ── Coming up ─────────────────────────────────────────────────────────────
@@ -262,12 +269,13 @@ export function useAuraModel() {
       headline = `${money(-left)} more went out than came in`;
       detail = biggest ? `${biggest.name} is the biggest part, ${money(biggest.spent)}.` : '';
     } else {
-      status = monthIn > 0 && monthOut / monthIn > 0.85 ? 'tight' : 'ok';
+      status = monthIn > 0 && (monthOut + totals.saved) / monthIn > 0.85 ? 'tight' : 'ok';
       headline = `${money(left)} left for ${daysLeft} day${daysLeft === 1 ? '' : 's'}`;
       detail = ''; // Safe to spend, right below, says what a day comes to
     }
 
     const sameMoney = findSameMoney(state.transactions, state.settings);
+    const twice = findDuplicates(state.transactions, state.settings.keptDuplicates).length + state.transactions.filter(asksIfPast).length;
     const fixes = findCategoryFixes(state.transactions, { debts: state.debts, since: addDays(todayIso, -30) });
     const modeCheck = incomeModeCheck(state.transactions, state.settings, now);
     // Safe to spend, the forecast and the weekly check-in (utils/freedom.js), from the same plan.
@@ -336,6 +344,9 @@ export function useAuraModel() {
       }] : []),
       ...(sameMoney.length > 0 ? [{
         key: 'same', title: 'Cash you deposited?', detail: `${sameMoney.length} bank deposit${sameMoney.length === 1 ? '' : 's'} might be cash you already logged`, tag: 'Review', tone: 'warn', go: 'transactions',
+      }] : []),
+      ...(twice > 0 ? [{
+        key: 'twice', title: 'Spending to check', detail: `${twice} ${twice === 1 ? 'entry' : 'entries'} may be counted twice or be from earlier`, tag: 'Review', tone: 'warn', go: 'transactions',
       }] : []),
       ...(fixes.length > 0 ? [{
         key: 'fixes', title: 'Categories to check', detail: `${fixes.length} recent merchant${fixes.length === 1 ? ' looks' : 's look'} like the wrong category`, tag: 'Review', tone: 'warn', go: 'transactions',
@@ -406,7 +417,7 @@ export function useAuraModel() {
       now, todayIso, monthName, daysLeft, daysInMonth, dayOfMonth: now.getDate(),
       dateLong: now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }),
       greeting,
-      monthIn, monthOut, left, perDay, status, headline, detail,
+      monthIn, monthOut, monthSaved: totals.saved, spendNote: spendingNote(totals), left, perDay, status, headline, detail,
       spentShare: monthIn > 0 ? monthOut / monthIn : monthOut > 0 ? Infinity : 0,
       byDay,
       upcoming: upcoming.slice(0, 6), dueSoonTotal,

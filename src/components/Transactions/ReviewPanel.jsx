@@ -11,11 +11,11 @@ import { viewDeposits, depositsUpTo, DEPOSIT_SORTS } from '../../utils/cleanup.j
  * Activity → To review: bank deposits waiting to be confirmed as income, transactions that look
  * like they're in the wrong category, and transactions that look like they were recorded twice.
  */
-export function ReviewPanel({ duplicates, categoryFixes = [], sameMoney = [] }) {
+export function ReviewPanel({ duplicates, categoryFixes = [], sameMoney = [], past = [] }) {
   const { state } = useFinance();
   const inbox = state.bankInbox || [];
 
-  if (!inbox.length && !duplicates.length && !categoryFixes.length && !sameMoney.length) {
+  if (!past.length && !inbox.length && !duplicates.length && !categoryFixes.length && !sameMoney.length) {
     return (
       <div className="card p-6 text-center space-y-1">
         <Check className="w-6 h-6 text-income mx-auto" />
@@ -27,11 +27,44 @@ export function ReviewPanel({ duplicates, categoryFixes = [], sameMoney = [] }) 
 
   return (
     <div className="space-y-5">
+      {past.length > 0 && <Earlier items={past} />}
       {sameMoney.length > 0 && <SameMoney pairs={sameMoney} />}
       {inbox.length > 0 && <Deposits inbox={inbox} />}
       {categoryFixes.length > 0 && <CategoryFixes groups={categoryFixes} />}
       {duplicates.length > 0 && <Duplicates groups={duplicates} />}
     </div>
+  );
+}
+
+/** Debt payments that read like a record of earlier ones: counted this month, or left out? */
+function Earlier({ items }) {
+  const { dispatch } = useFinance();
+  const answer = (t, pastRecord) => dispatch({ type: 'UPDATE_TRANSACTION', payload: { ...t, pastRecord } });
+  return (
+    <section className="card p-4 md:p-5 space-y-3">
+      <CardHead eyebrow={`${items.length} to check`} title="Paid earlier?" />
+      <p className="text-xs text-muted-foreground -mt-1">
+        This looks like a record of payments you made before. Leaving it out keeps the debt as it is and takes it
+        off what you spent that month.
+      </p>
+      <ul className="space-y-2.5">
+        {items.map((t) => (
+          <li key={t.id} className="rounded-xl bg-muted/40 p-3 space-y-2">
+            <div className="flex items-start gap-3">
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-semibold text-foreground break-words">{t.name}</div>
+                <div className="text-xs text-muted-foreground break-words">{fmt.dateShort(t.date)}{t.notes ? ` · ${t.notes}` : ''}</div>
+              </div>
+              <span className="text-sm font-semibold tabular-nums">{fmt.currencyExact(t.amount)}</span>
+            </div>
+            <div className="flex gap-2 justify-end flex-wrap">
+              <button onClick={() => answer(t, false)} className="btn-secondary !py-1 !px-3 text-xs">I paid it then</button>
+              <button onClick={() => answer(t, true)} className="btn-primary !py-1 !px-3 text-xs">Paid earlier, leave it out</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -263,6 +296,7 @@ function Duplicates({ groups }) {
                   <div className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
                     {g.items.map((t) => fmt.dateShort(t.date)).join(' · ')} · {first.category}
                     {g.kind === 'bank' ? ' · you entered it and the bank has it too' : ''}
+                    {g.kind === 'likely' ? ` · you entered it, and the bank shows ${fmt.currencyExact(g.items[1].amount)}` : ''}
                   </div>
                 </div>
                 <span className={`text-sm font-semibold tabular-nums ${first.type === 'income' ? 'text-income' : 'text-foreground'}`}>

@@ -284,7 +284,7 @@ export function compactFacts(facts) {
   if (facts?.today) out.today = facts.today; // proposals need today's date written this way
   const history = facts?.history;
   const lines = (key, line) => { if (Array.isArray(history?.[key]) && history[key].length) out.history[key] = history[key].map(line); };
-  const sums = (x) => `in ${x.in}, out ${x.out}, left ${x.net}${x.debtPaid ? `, paid on debt ${x.debtPaid}` : ''}${x.topSpending ? `; most on ${x.topSpending}` : ''}`;
+  const sums = (x) => `in ${x.in}, out ${x.out}${x.saved ? `, moved to savings ${x.saved}` : ''}, left ${x.net}${x.debtPaid ? `, paid on debt ${x.debtPaid}` : ''}${x.topSpending ? `; most on ${x.topSpending}` : ''}`;
   lines('paydays', (p) => `${day(p.date)}: ${p.amount} ${p.name}`);
   lines('payPeriods', (p) => `${day(p.from)} to ${day(p.to)}${p.current ? ' (still running)' : ''}: ${sums(p)}`);
   lines('months', (m) => `${m.month}${m.soFar ? ' so far' : ''}: ${sums(m)}; ${m.entries} entries`);

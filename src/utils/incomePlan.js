@@ -1,6 +1,7 @@
 import { addDays, toISODate } from './formatters.js';
 import { BREAKDOWNS, splitAmount, SPLIT_STEP, chosenPlanId } from './splitCalc.js';
 import { debtPaymentSummary, isDebtPayment } from './debtLink.js';
+import { isSavingsMove, spendCategory } from './spending.js';
 import { countedIncome } from './incomeSource.js';
 import { flexPlan, FLEX_ID } from './flexPlan.js';
 
@@ -99,9 +100,9 @@ export function spendingAverage(transactions, weeks, today = new Date()) {
   const end = toISODate(today);
   const start = addDays(end, -(weeks * 7 - 1));
   for (const t of transactions || []) {
-    if (t.type !== 'expense' || !t.date || t.date < start || t.date > end) continue;
+    if (t.type !== 'expense' || t.pastRecord || !t.date || t.date < start || t.date > end) continue;
     // Same rule as everywhere else: a payment linked to a debt is a debt payment.
-    out[isDebtPayment(t) ? 'debt' : SPEND_GROUP[t.category] ?? 'everyday'] += t.amount || 0;
+    out[isDebtPayment(t) ? 'debt' : isSavingsMove(t) ? 'savings' : SPEND_GROUP[t.category] ?? 'everyday'] += t.amount || 0;
   }
   for (const k of Object.keys(out)) out[k] = (out[k] / weeks) * WEEKS_PER_MONTH;
   return out;
@@ -115,7 +116,7 @@ export function categoryAverage(transactions, weeks, today = new Date()) {
   const start = addDays(end, -(weeks * 7 - 1));
   for (const t of transactions || []) {
     if (t.type !== 'expense' || !t.date || t.date < start || t.date > end || isDebtPayment(t)) continue;
-    const c = t.category || 'Other';
+    const c = spendCategory(t);
     out[c] = (out[c] || 0) + (t.amount || 0);
   }
   for (const k of Object.keys(out)) out[k] = (out[k] / weeks) * WEEKS_PER_MONTH;

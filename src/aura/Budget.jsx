@@ -30,7 +30,7 @@ export function Budget() {
   };
 
   const over = b.spentLimited > b.totalLimit + 0.005;
-  const spent = b.active.filter((c) => c.spent > 0).sort((a, c) => c.spent - a.spent);
+  const spent = b.active.filter((c) => c.spent > 0 && c.name !== 'Savings').sort((a, c) => c.spent - a.spent);
   const day = b.isThisMonth ? ` on day ${new Date().getDate()} of ${b.daysInMonth}` : '';
   const [showQuiet, setShowQuiet] = useState(false);
   const quiet = b.quiet.filter((c) => c.editable && !(c.limit > 0));

@@ -267,8 +267,8 @@ function Recap({ go }) {
           <div className="grid grid-cols-2 gap-2">
             <Tile label="Went to debt" value={usd(r.toDebt)} sub={r.debtDown != null ? (r.debtDown >= 0 ? `Debt down ${usd(r.debtDown)}` : `Debt up ${usd(-r.debtDown)}`) : 'Payments logged'} tone={r.toDebt > 0 ? 'good' : undefined} />
             <Tile label={r.interestEstimated ? 'Interest (about)' : 'Interest'} value={usd(r.interest)} sub={r.interest > 0 ? 'Cost of the debt' : 'None this month'} tone={r.interest > 0 ? 'bad' : 'good'} />
-            <Tile label="Came in" value={usd(r.income)} sub={`${usd(r.spent)} went out`} />
-            <Tile label={r.left >= 0 ? 'Left over' : 'Short'} value={usd(Math.abs(r.left))} sub={r.left >= 0 ? 'In minus out' : 'More out than in'} tone={r.left >= 0 ? 'good' : 'bad'} />
+            <Tile label="Came in" value={usd(r.income)} sub={`${usd(r.spent)} spent${r.saved >= 0.5 ? `, ${usd(r.saved)} saved` : ''}`} />
+            <Tile label={r.left >= 0 ? 'Left over' : 'Short'} value={usd(Math.abs(r.left))} sub={r.left >= 0 ? (r.saved >= 0.5 ? 'After spending and saving' : 'In minus spent') : 'More out than in'} tone={r.left >= 0 ? 'good' : 'bad'} />
           </div>
 
           {r.paidOff.length > 0 && (

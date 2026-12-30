@@ -167,7 +167,7 @@ export function debtPaidStats(debt, transactions, today = new Date()) {
   for (const t of transactions || []) {
     if (t.debtId !== debt.id || t.type !== 'expense') continue;
     total += t.amount || 0;
-    if (t.date >= monthStart) month += t.amount || 0;
+    if (t.date >= monthStart && !t.pastRecord) month += t.amount || 0;
     if (!last || t.date > last) last = t.date;
   }
   // Never more than was owed this month (a pay-in-4 plan with one payment to go).
@@ -200,7 +200,7 @@ export function debtPaymentSummary(state, { weeks = 13, today = new Date() } = {
     const end = toISODate(today);
     const start = addDays(end, -(weeks * 7 - 1));
     for (const t of state?.transactions || []) {
-      if (!isDebtPayment(t) || !t.date || t.date < start || t.date > end) continue;
+      if (!isDebtPayment(t) || t.pastRecord || !t.date || t.date < start || t.date > end) continue;
       total += t.amount || 0;
       count += 1;
       if (t.debtId) paidIds.add(t.debtId);

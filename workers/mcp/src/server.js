@@ -81,7 +81,7 @@ export function createServer(env) {
     { ...READ, title: 'List transactions' },
     read(listTransactions));
   tool('get_summary',
-    'Totals for a date range: income, expenses, net cash flow, and totals by category. money_now is what the user has today (bank, cash, pockets and savings), whatever the date range.',
+    'Totals for a date range: income, expenses, net cash flow, and totals by category. Money moved to the user’s own savings is not an expense (moved_to_savings); paid_to_debts is part of expense. money_now is what the user has today (bank, cash, pockets and savings), whatever the date range.',
     { ...READ, title: 'Cash flow summary' },
     read(summary));
   tool('list_bills',

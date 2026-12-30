@@ -10,6 +10,7 @@ import { EmptyState } from '../Shared/EmptyState.jsx';
 import { PageHeader, StatTile, MonthStepper } from '../ui/layout.jsx';
 import { ReviewPanel } from './ReviewPanel.jsx';
 import { findDuplicates } from '../../utils/cleanup.js';
+import { spendingTotals, spendingNote, asksIfPast } from '../../utils/spending.js';
 import { findSameMoney, incomeStatus, notCountedText } from '../../utils/incomeSource.js';
 import { findCategoryFixes, REVIEW_DAYS } from '../../utils/categorySuggest.js';
 import { addDays, toISODate } from '../../utils/formatters.js';
@@ -50,7 +51,8 @@ export function TransactionsView() {
     () => new Set(findSameMoney(state.transactions, state.settings).map((p) => p.bank.id)),
     [state.transactions, state.settings]
   );
-  const reviewCount = (state.bankInbox?.length || 0) + duplicates.length + categoryFixes.length + sameMoney.length;
+  const past = useMemo(() => state.transactions.filter(asksIfPast), [state.transactions]);
+  const reviewCount = past.length + (state.bankInbox?.length || 0) + duplicates.length + categoryFixes.length + sameMoney.length;
   const [showImport, setShowImport] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -81,7 +83,8 @@ export function TransactionsView() {
   }, [state.transactions, filter]);
 
   const totalIncome = filtered.filter((t) => incomeStatus(t, state.settings, flagged).counted).reduce((s, t) => s + t.amount, 0);
-  const totalExpenses = filtered.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+  const totals = spendingTotals(filtered);
+  const totalExpenses = totals.spent;
 
   const handleSave = (data) => {
     if (data.id) {
@@ -142,7 +145,7 @@ export function TransactionsView() {
         ))}
       </div>
 
-      {view === 'review' ? <div className="max-w-3xl"><ReviewPanel duplicates={duplicates} categoryFixes={categoryFixes} sameMoney={sameMoney} /></div> : (
+      {view === 'review' ? <div className="max-w-3xl"><ReviewPanel past={past} duplicates={duplicates} categoryFixes={categoryFixes} sameMoney={sameMoney} /></div> : (
       <>
       {/* Wide screens: totals and filters stay pinned on the left while the list scrolls. */}
       <div className="grid gap-6 xl:grid-cols-[300px_minmax(0,1fr)] xl:items-start">
@@ -150,8 +153,9 @@ export function TransactionsView() {
       <div className="grid grid-cols-3 xl:grid-cols-1 gap-3">
         <StatTile label="Income" value={fmt.currency(totalIncome)} tone="income" colorValue />
         <StatTile label="Spent" value={fmt.currency(totalExpenses)} tone="expense" />
-        <StatTile label="Net" value={fmt.currency(totalIncome - totalExpenses)} tone={totalIncome - totalExpenses >= 0 ? 'income' : 'destructive'} colorValue />
+        <StatTile label="Net" value={fmt.currency(totalIncome - totalExpenses - totals.saved)} tone={totalIncome - totalExpenses - totals.saved >= 0 ? 'income' : 'destructive'} colorValue />
       </div>
+      {spendingNote(totals) && <p className="text-xs text-muted-foreground">{spendingNote(totals)}</p>}
 
       {/* Filters: search always, the two dropdowns tucked behind one button on a phone. */}
       <div className="space-y-2">

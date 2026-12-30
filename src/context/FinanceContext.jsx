@@ -1,3 +1,4 @@
+import { isSpending } from '../utils/spending.js';
 import { saveFile } from '../lib/saveFile.js';
 import { confirmSheet } from '../lib/confirm.js';
 import { notify } from '../lib/notify.js';
@@ -315,7 +316,7 @@ export function useSelectors() {
   const getMonthExpenses = useCallback(
     (yearMonth) =>
       getMonthTransactions(yearMonth)
-        .filter((t) => t.type === 'expense')
+        .filter(isSpending)
         .reduce((s, t) => s + (t.amount || 0), 0),
     [getMonthTransactions]
   );

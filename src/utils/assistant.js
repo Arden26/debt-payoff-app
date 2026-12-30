@@ -7,6 +7,7 @@
  * getUpcomingReminders, effectiveBudgetLimit). The AI only ever reads these "facts"; it never does
  * its own maths on raw transactions, so its answers match what the app shows.
  */
+import { isSpending, isSavingsMove } from './spending.js';
 import { todaySpend } from './dailySpend.js';
 import { buildFreedom } from './freedom.js';
 import { simulatePayoff, aprOn, STRATEGY_LABELS } from './debtCalc.js';
@@ -66,13 +67,16 @@ export function buildAssistantFacts(state, { today = new Date(), page } = {}) {
   const counted = new Set(safely(() => countedIncome(state.transactions || [], state.settings).map((t) => t.id), []));
   let monthIn = 0;
   let monthOut = 0;
+  let monthSaved = 0;
   const spentBy = {};
   for (const t of state.transactions || []) {
     if (!t.date?.startsWith(ym)) continue;
     if (t.type === 'income' && counted.has(t.id)) monthIn += t.amount || 0;
-    if (t.type === 'expense') {
-      monthOut += t.amount || 0;
-      spentBy[t.category || 'Other'] = (spentBy[t.category || 'Other'] || 0) + (t.amount || 0);
+    if (t.type === 'expense' && !t.pastRecord) {
+      if (isSavingsMove(t)) monthSaved += t.amount || 0;
+      else monthOut += t.amount || 0;
+      const c = isSavingsMove(t) ? 'Savings' : t.category || 'Other';
+      spentBy[c] = (spentBy[c] || 0) + (t.amount || 0);
     }
   }
   const daysInMonth = new Date(day.getFullYear(), day.getMonth() + 1, 0).getDate();
@@ -94,7 +98,7 @@ export function buildAssistantFacts(state, { today = new Date(), page } = {}) {
     page: page || null,
     month: {
       name: day.toLocaleDateString('en-US', { month: 'long' }),
-      in: r2(monthIn), out: r2(monthOut), left: r2(monthIn - monthOut),
+      in: r2(monthIn), out: r2(monthOut), saved: r2(monthSaved), left: r2(monthIn - monthOut - monthSaved),
       daysLeft: daysInMonth - day.getDate() + 1,
     },
     income: plan?.ready ? {
@@ -259,7 +263,7 @@ export function buildHistory(transactions, counted, todayIso) {
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   if (!list.length) return { from: null, entries: 0 };
   const isIn = (t) => t.type === 'income' && counted.has(t.id);
-  const isOut = (t) => t.type === 'expense';
+  const isOut = isSpending;
 
   // Paychecks (income that counts), newest first; same-day entries stay separate.
   const paydays = list.filter(isIn).slice(0, 16).map((t) => ({ date: t.date, name: clean(t.name, 30), amount: r2(t.amount) }));
@@ -268,18 +272,19 @@ export function buildHistory(transactions, counted, todayIso) {
   const payDates = [...new Set(list.filter(isIn).map((t) => t.date))].slice(0, 9); // newest first
   const payPeriods = payDates.map((from, i) => {
     const to = i === 0 ? todayIso : addDays(payDates[i - 1], -1);
-    let inSum = 0; let out = 0; let debtPaid = 0;
+    let inSum = 0; let out = 0; let debtPaid = 0; let saved = 0;
     const byCat = {};
     for (const t of list) {
       if (t.date < from || t.date > to) continue;
       if (isIn(t)) inSum += num(t.amount);
+      if (!t.pastRecord && isSavingsMove(t)) saved += num(t.amount);
       if (isOut(t)) {
         out += num(t.amount);
         byCat[t.category || 'Other'] = (byCat[t.category || 'Other'] || 0) + num(t.amount);
         if (t.category === DEBT_CATEGORY || t.debtId) debtPaid += num(t.amount);
       }
     }
-    return { from, to, ...(i === 0 ? { current: true } : {}), in: r2(inSum), out: r2(out), net: r2(inSum - out), debtPaid: r2(debtPaid), topSpending: sumTop(byCat) };
+    return { from, to, ...(i === 0 ? { current: true } : {}), in: r2(inSum), out: r2(out), saved: r2(saved), net: r2(inSum - out - saved), debtPaid: r2(debtPaid), topSpending: sumTop(byCat) };
   });
 
   // Month by month, last 12 months with anything logged.
@@ -288,11 +293,12 @@ export function buildHistory(transactions, counted, todayIso) {
     const ym = t.date.slice(0, 7);
     if (!months.has(ym)) {
       if (months.size >= 12) continue;
-      months.set(ym, { in: 0, out: 0, debtPaid: 0, byCat: {}, count: 0 });
+      months.set(ym, { in: 0, out: 0, saved: 0, debtPaid: 0, byCat: {}, count: 0 });
     }
     const m = months.get(ym);
     m.count += 1;
     if (isIn(t)) m.in += num(t.amount);
+    if (!t.pastRecord && isSavingsMove(t)) m.saved += num(t.amount);
     if (isOut(t)) {
       m.out += num(t.amount);
       m.byCat[t.category || 'Other'] = (m.byCat[t.category || 'Other'] || 0) + num(t.amount);
@@ -302,7 +308,7 @@ export function buildHistory(transactions, counted, todayIso) {
   const monthList = [...months.entries()].map(([ym, m]) => ({
     month: new Date(`${ym}-15T12:00:00`).toLocaleDateString('en-US', MONTH_FMT),
     ...(ym === todayIso.slice(0, 7) ? { soFar: true } : {}),
-    in: r2(m.in), out: r2(m.out), net: r2(m.in - m.out), debtPaid: r2(m.debtPaid), entries: m.count, topSpending: sumTop(m.byCat),
+    in: r2(m.in), out: r2(m.out), saved: r2(m.saved), net: r2(m.in - m.out - m.saved), debtPaid: r2(m.debtPaid), entries: m.count, topSpending: sumTop(m.byCat),
   }));
 
   // Every entry from the last few weeks, newest first, one short line each.

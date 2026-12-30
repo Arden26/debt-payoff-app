@@ -282,12 +282,14 @@ export function reducer(state, action) {
       const cost = toCents(action.amount);
       if (!item || item.doneAt || !(cost > 0)) return state;
       const saved = toCents(item.saved || 0);
-      const fromNow = toCents(Math.max(0, cost - saved));
       const date = action.date || todayISO();
       const done = { ...item, doneAt: date, paid: cost, usedSaved: toCents(Math.min(saved, cost)), leftOver: toCents(Math.max(0, saved - cost)) };
-      const txn = action.log !== false && fromNow > 0 ? {
-        id: generateId(), type: 'expense', name: item.name, amount: fromNow, date, category: action.category || item.category || 'Other',
-        notes: saved > 0 ? `${cost.toFixed(2)} in all; ${Math.min(saved, cost).toFixed(2)} came from what you set aside` : '',
+      // The whole price is what you spent; `fromSaved` had already left what you have.
+      const fromSaved = toCents(Math.min(saved, cost));
+      const txn = action.log !== false ? {
+        id: generateId(), type: 'expense', name: item.name, amount: cost, date, category: action.category || item.category || 'Other',
+        notes: fromSaved > 0 ? `${fromSaved.toFixed(2)} came from what you set aside` : '',
+        ...(fromSaved > 0 ? { fromSaved } : {}),
         plannedId: item.id, plannedKind: 'paid',
       } : null;
       return {

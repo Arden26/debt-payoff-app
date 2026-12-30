@@ -8,6 +8,8 @@
  * Changes go through the app's reducer (src/context/financeState.js), so a debt payment comes off
  * its debt, a deleted payment goes back on, and so on, exactly as in the app.
  */
+import { isSpending } from '../../../src/utils/spending.js';
+import { isDebtPayment } from '../../../src/utils/debtLink.js';
 import { z } from 'zod';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../../../src/utils/categoryConfig.js';
 import { DIRECTIONS } from '../../../src/utils/friendDebts.js';
@@ -223,9 +225,18 @@ export function summary(state, { start_date, end_date }) {
   const totals = { income: 0, expense: 0 };
   const groups = { income: new Map(), expense: new Map() };
   let count = 0;
+  let saved = 0;
+  let toDebt = 0;
   for (const t of state.transactions || []) {
     if ((t.type !== 'income' && t.type !== 'expense') || t.date < start_date || t.date > end_date) continue;
     const amt = Number(t.amount) || 0;
+    // Money moved to savings, or paid at an earlier time, isn't spending: same rule as the app.
+    if (t.type === 'expense' && !isSpending(t)) {
+      if (!t.pastRecord) saved += amt;
+      count += 1;
+      continue;
+    }
+    if (isDebtPayment(t)) toDebt += amt;
     totals[t.type] += amt;
     const g = groups[t.type].get(t.category) || { category: t.category, total: 0, count: 0 };
     g.total += amt;
@@ -239,7 +250,11 @@ export function summary(state, { start_date, end_date }) {
     end_date,
     transaction_count: count,
     totals: { income: cents(totals.income), expense: cents(totals.expense) },
-    net_cash_flow: cents(totals.income - totals.expense),
+    // Part of expense.
+    paid_to_debts: cents(toDebt),
+    // Not part of expense: still the user's money.
+    moved_to_savings: cents(saved),
+    net_cash_flow: cents(totals.income - totals.expense - saved),
     by_category: { income: list(groups.income), expense: list(groups.expense) },
     money_now: moneyNow(state),
   };
