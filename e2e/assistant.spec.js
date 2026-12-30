@@ -565,3 +565,25 @@ test('an AI answer is laid out in short lines without repeating itself', async (
   await send('did the internet price change');
   await expect(last).toHaveText('It went up by $5 in October.');
 });
+
+test('never says it saved something: a card that fits nothing is dropped, and one that fits says to tap', async ({ page, errors }) => {
+  const data = SCENARIOS.full();
+  data.settings.aiEnabled = true;
+  const replies = [
+    { reply: 'I took Hulu off. I removed Hulu from your bills.', proposals: [{ kind: 'delete_recurring', name: 'Hulu' }] },
+    { reply: 'I added Hulu to your subscriptions.', proposals: [{ kind: 'add_recurring', name: 'Hulu', amount: 9.99, frequency: 'monthly', type: 'subscription' }] },
+  ];
+  const { saves } = await openApp(page, { data, ai: async () => ({ chat: replies.shift() }) });
+  const sheet = await openAssistant(page);
+  const send = async (t) => { await sheet.getByLabel('Message the assistant').fill(t); await sheet.getByRole('button', { name: 'Send' }).click(); };
+  const last = sheet.locator('.as-msg.is-bot').last();
+  await send('remove hulu please');
+  await expect(last).toContainText('Nothing changed in your app.');
+  await expect(sheet.locator('.as-card')).toHaveCount(0);
+  await send('add hulu 9.99 monthly');
+  await expect(last).toContainText('Check it, then tap Add.');
+  await expect(last).not.toContainText('I added');
+  await expect(last.locator('.as-card').getByRole('button', { name: 'Add' })).toBeVisible();
+  expect(saves.some((s) => s.recurringItems?.some((r) => r.name === 'Hulu'))).toBe(false);
+  expect(errors).toEqual([]);
+});

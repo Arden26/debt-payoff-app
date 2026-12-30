@@ -13,6 +13,7 @@ import {
 import { thinkLocally, movesForAi, planForAi, BRAIN_QUESTIONS } from '../../utils/brain.js';
 import { spendingIn, withSpending, withSpendingCard } from '../../utils/spendingReport.js';
 import { moneyChange, placeLabel, fitsWords } from '../../utils/moneyChange.js';
+import { honestReply, withoutClaims } from '../../utils/claims.js';
 import { tidyAnswer, layOut, amountsIn } from '../../utils/readable.js';
 import { AiPicker } from './AiPicker.jsx';
 import { useAiEngine } from '../../hooks/useAiEngine.js';
@@ -274,6 +275,8 @@ function AssistantSheet({ page, onClose }) {
 
     if (images.length) track('assistant:photo');
     const tidy = { previous: messages.filter((m) => m.role === 'assistant' && m.content).at(-1)?.content, moves: facts.moves, question: q };
+    // Nothing saved in this chat yet: any "I added it" is untrue, whatever was asked.
+    const savedAny = messages.some((m) => m.proposals?.some((p) => p.status === 'saved'));
     const res = await run('chat', {
       facts,
       messages: history.filter((m) => (m.content || m.images?.length) && !m.needsAi && (engine === 'apple' || !m.onPhone)).map((m) => ({
@@ -281,13 +284,14 @@ function AssistantSheet({ page, onClose }) {
         content: m.content || '',
         ...(m.images?.length ? { images: m.images.map(({ type, data }) => ({ type, data })) } : {}),
       })),
-    }, { engine, works: (p) => Boolean(prepareProposal(p, state)), retry: true, after: ahead && engine === 'server' && !images.length ? readingAhead() : null, onPartial: (t) => setDraft({ id: askedId, text: tidyAnswer(t, tidy) }) });
+    }, { engine, works: (p) => Boolean(prepareProposal(p, state)), retry: true, after: ahead && engine === 'server' && !images.length ? readingAhead() : null, onPartial: (t) => setDraft({ id: askedId, text: tidyAnswer(savedAny ? t : withoutClaims(t), tidy) }) });
     if (res?.chat) {
       const chat = withSpendingCard(res.chat, spent);
       const said = history.filter((m) => m.role === 'user').slice(-2).map((m) => m.content).join('\n');
-      const kept = chat.proposals.filter((p) => fitsWords(p, said, state));
-      // Its own words about money they hold may say it's already changed, or a wrong amount: the card says it.
-      if (chat.proposals.some((p) => p.kind === 'set_money')) chat.reply = kept.length ? 'Check it, then tap Save.' : 'I couldn’t work out the new amount. How much is in it now? Say it like “Starter fund is $300 now”.';
+      // Only changes that fit their data are shown, and the words have to match what's shown.
+      const kept = chat.proposals.filter((p) => fitsWords(p, said, state) && prepareProposal(p, state));
+      if (chat.proposals.some((p) => p.kind === 'set_money')) chat.reply = kept.length ? '' : 'I couldn’t work out the new amount. How much is in it now? Say it like “Starter fund is $300 now”.';
+      chat.reply = honestReply({ reply: chat.reply, proposals: kept }, { question: q, savedAny, dropped: chat.proposals.length > kept.length });
       chat.proposals = kept;
       reply({ content: tidyAnswer(chat.reply, tidy), proposals: chat.proposals.map((p) => ({ raw: p, status: 'new' })) });
     }
