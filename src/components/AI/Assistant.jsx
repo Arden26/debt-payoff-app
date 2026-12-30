@@ -12,6 +12,8 @@ import {
 } from '../../utils/assistant.js';
 import { thinkLocally, movesForAi, planForAi, BRAIN_QUESTIONS } from '../../utils/brain.js';
 import { spendingIn, withSpending, withSpendingCard } from '../../utils/spendingReport.js';
+import { moneyChange, placeLabel, fitsWords } from '../../utils/moneyChange.js';
+import { tidyAnswer, layOut, amountsIn } from '../../utils/readable.js';
 import { AiPicker } from './AiPicker.jsx';
 import { useAiEngine } from '../../hooks/useAiEngine.js';
 import { ReadAheadSwitch, useReadAhead } from './ReadAheadSwitch.jsx';
@@ -26,6 +28,9 @@ import './assistant.css';
  * - Decisions ("can I afford…", "where should $500 go", "pay off or save") are worked out on the
  *   phone by the money brain (utils/brain.js) from the app's own maths, offline, with the
  *   numbers shown.
+ * - "I used $200 from my savings" is read by the app too (utils/moneyChange.js). It asks which money
+ *   when that isn't clear, with the choices as buttons.
+ * - Every answer is laid out to read at a glance (utils/readable.js): the answer, then short lines.
  * - Anything else goes to the AI with a summary of your numbers and recent activity.
  * - For people who turn on "Faster answers", that summary goes to the owner's AI server as soon as
  *   the chat opens and after a change (ReadAheadSwitch.jsx, lib/readAhead.js).
@@ -207,7 +212,7 @@ function AssistantSheet({ page, onClose }) {
     }
   }
 
-  async function ask(question, quickId, brainId, engine = chatEngine) {
+  async function ask(question, quickId, brainId, engine = chatEngine, chosen = null) {
     const q = String(question || '').trim();
     const sending = quickId ? [] : photos;
     if ((!q && !sending.length) || loading) return;
@@ -224,6 +229,14 @@ function AssistantSheet({ page, onClose }) {
     // New chat may delete the question before its answer is ready; then the answer goes too.
     const reply = (msg) => setMessages((m) => (m.some((x) => x.id === askedId) ? [...m, { id: `${Date.now()}-${Math.random()}`, role: 'assistant', ...onPhone, ...msg }] : m));
     const earlier = messages.filter((m) => m.role === 'user' && m.content).map((m) => m.content);
+    // Money taken from or put into what they have: a card to change it, or one short question.
+    const changed = images.length || quickId || brainId ? null
+      : moneyChange(q, state, { turns: messages, pending: chosen ?? messages.at(-1)?.pick ?? null });
+    if (changed) {
+      track('assistant:brain');
+      setTimeout(() => reply({ content: changed.reply, local: true, pick: changed.pick, proposals: (changed.proposals || []).map((p) => ({ raw: p, status: 'new' })) }), 120);
+      return;
+    }
     // Decisions first: worked out on this phone, no AI, nothing sent anywhere.
     // Spending they mention on the way is counted in the answer and offered as a card to log.
     const spent = images.length || quickId ? null : spendingIn(q, state);
@@ -260,6 +273,7 @@ function AssistantSheet({ page, onClose }) {
     if (!aiOn) { add({ role: 'assistant', content: '', needsAi: true }); return; }
 
     if (images.length) track('assistant:photo');
+    const tidy = { previous: messages.filter((m) => m.role === 'assistant' && m.content).at(-1)?.content, moves: facts.moves, question: q };
     const res = await run('chat', {
       facts,
       messages: history.filter((m) => (m.content || m.images?.length) && !m.needsAi && (engine === 'apple' || !m.onPhone)).map((m) => ({
@@ -267,10 +281,15 @@ function AssistantSheet({ page, onClose }) {
         content: m.content || '',
         ...(m.images?.length ? { images: m.images.map(({ type, data }) => ({ type, data })) } : {}),
       })),
-    }, { engine, works: (p) => Boolean(prepareProposal(p, state)), retry: true, after: ahead && engine === 'server' && !images.length ? readingAhead() : null, onPartial: (t) => setDraft({ id: askedId, text: t }) });
+    }, { engine, works: (p) => Boolean(prepareProposal(p, state)), retry: true, after: ahead && engine === 'server' && !images.length ? readingAhead() : null, onPartial: (t) => setDraft({ id: askedId, text: tidyAnswer(t, tidy) }) });
     if (res?.chat) {
       const chat = withSpendingCard(res.chat, spent);
-      reply({ content: chat.reply, proposals: chat.proposals.map((p) => ({ raw: p, status: 'new' })) });
+      const said = history.filter((m) => m.role === 'user').slice(-2).map((m) => m.content).join('\n');
+      const kept = chat.proposals.filter((p) => fitsWords(p, said, state));
+      // Its own words about money they hold may say it's already changed, or a wrong amount: the card says it.
+      if (chat.proposals.some((p) => p.kind === 'set_money')) chat.reply = kept.length ? 'Check it, then tap Save.' : 'I couldn’t work out the new amount. How much is in it now? Say it like “Starter fund is $300 now”.';
+      chat.proposals = kept;
+      reply({ content: tidyAnswer(chat.reply, tidy), proposals: chat.proposals.map((p) => ({ raw: p, status: 'new' })) });
     }
   }
 
@@ -365,7 +384,15 @@ function AssistantSheet({ page, onClose }) {
                 </div>
               ) : (
                 <div key={m.id} className="as-msg is-bot">
-                  {m.content && <p>{m.content}</p>}
+                  {m.content && <Answer text={m.content} />}
+                  {m.pick?.options.length > 1 && m.id === messages.at(-1).id && (
+                    <div className="as-picks" role="group" aria-label="Which one?">
+                      {m.pick.options.map((o) => (
+                        <button key={`${o.what}-${o.id}`} className="ad-chip" disabled={loading}
+                          onClick={() => ask(o.name, undefined, undefined, undefined, { ...m.pick, options: [o] })}>{placeLabel(o, state)}</button>
+                      ))}
+                    </div>
+                  )}
                   {m.brain && <BrainWorking brain={m.brain} />}
                   {m.proposals?.map((p, i) => (
                     <ProposalCard key={i} p={p} state={state}
@@ -375,7 +402,7 @@ function AssistantSheet({ page, onClose }) {
                 </div>
               )
           ))}
-          {writing && <div className="as-msg is-bot as-writing" aria-live="off"><p>{writing}</p></div>}
+          {writing && <div className="as-msg is-bot as-writing" aria-live="off"><Answer text={writing} /></div>}
           {loading && !writing && <div className="as-msg is-bot as-typing" aria-label="Thinking"><i /><i /><i />{slow && <span className="as-slow">Still thinking…</span>}</div>}
           {errText && (
             <div className="as-msg is-bot as-error" role="alert">
@@ -467,6 +494,14 @@ function AssistantSheet({ page, onClose }) {
   );
 }
 
+/** An answer to read at a glance: a short line first, then one line per fact, amounts in bold. */
+function Answer({ text }) {
+  const line = (t) => amountsIn(t).map((x, i) => (x.strong ? <b key={i}>{x.text}</b> : x.text));
+  return layOut(text).map((b, i) => (b.type === 'list'
+    ? <ul key={i} className="as-points">{b.items.map((t, j) => <li key={j}>{line(t)}</li>)}</ul>
+    : <p key={i}>{line(b.text)}</p>));
+}
+
 /** The money brain's working: ranked steps and the numbers behind the answer. */
 function BrainWorking({ brain }) {
   const steps = brain.steps || [];
@@ -515,7 +550,7 @@ function ProposalCard({ p, state, onAdd, onSkip }) {
         <button className="as-skip" onClick={onSkip}>Skip</button>
         {prepared.kind.startsWith('delete_')
           ? <button className="as-add is-delete" onClick={() => onAdd(prepared)}><Trash2 size={15} strokeWidth={2.4} /> Remove</button>
-          : <button className="as-add" onClick={() => onAdd(prepared)}><Plus size={15} strokeWidth={2.6} /> {prepared.kind.startsWith('add_') ? 'Add' : 'Save'}</button>}
+          : <button className="as-add" onClick={() => onAdd(prepared)}>{prepared.kind.startsWith('add_') ? <Plus size={15} strokeWidth={2.6} /> : <Check size={15} strokeWidth={2.6} />} {prepared.kind.startsWith('add_') ? 'Add' : 'Save'}</button>}
       </div>
     </div>
   );

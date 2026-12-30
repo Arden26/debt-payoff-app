@@ -25,6 +25,16 @@ export const CHANGE_ICONS = ['sparkles', 'refresh', 'bell', 'shield', 'heart', '
 /** @type {Release[]} */
 export const CHANGELOG = [
   {
+    version: '1.48.0',
+    date: '2026-12-30',
+    title: 'An assistant that listens',
+    items: [
+      { icon: 'wallet', title: 'Change what you have', text: 'Say “I used $200 from my savings” and tap Save. You see the old and new amount first.' },
+      { icon: 'sparkles', title: 'It asks when unsure', text: 'If it can’t tell which money you mean, it asks once and you tap the answer.' },
+      { icon: 'zap', title: 'Answers at a glance', text: 'Short lines, plain words and bold amounts, with fewer repeats.' },
+    ],
+  },
+  {
     version: '1.47.0',
     date: '2026-12-27',
     title: 'Faster bank emails',

@@ -12,6 +12,7 @@ import { buildFreedom } from './freedom.js';
 import { simulatePayoff, aprOn, STRATEGY_LABELS } from './debtCalc.js';
 import { debtBudget, buildSnapshot } from './insights.js';
 import { cutsForAi } from './cuts.js';
+import { findPlace } from './moneyChange.js';
 import { debtPaymentSummary, effectiveBudgetLimit, DEBT_CATEGORY } from './debtLink.js';
 import { getUpcomingReminders } from './reminders.js';
 import { countedIncome } from './incomeSource.js';
@@ -355,8 +356,8 @@ export function localAnswer(id, facts) {
     const until = facts.payday?.date ? ` until payday on ${shortDate(facts.payday.date)}` : ` for the next ${s.days} days`;
     let text = `${s.label}: ${cents(s.todayLimit)} a day${until}, ${money(s.total)} in all.`;
     if (s.spentToday > 0) text += ` Today you’ve spent ${cents(s.spentToday)}, ${s.leftToday < 0 ? `${cents(-s.leftToday)} over` : `${cents(s.leftToday)} left`}.`;
-    if (s.billsBeforePayday > 0) text += ` That already keeps ${money(s.billsBeforePayday)} back for bills due before then.`;
-    if (s.shortBy > 0) text += ` You’re ${money(s.shortBy)} short before payday, so the Plan page shows which changes would cover it.`;
+    if (s.billsBeforePayday > 0) text += ` ${money(s.billsBeforePayday)} is already kept back for bills.`;
+    if (s.shortBy > 0) text += ` You’re ${money(s.shortBy)} short before payday. Plan shows ways to cover it.`;
     return text;
   }
   if (id === 'due') {
@@ -364,12 +365,12 @@ export function localAnswer(id, facts) {
     if (!week.length) return facts.dueSoon.length ? `Nothing in the next 7 days. Next up: ${facts.dueSoon[0].name} on ${shortDate(facts.dueSoon[0].date)}.` : 'Nothing due in the next two weeks that I know of. Add bills on the Recurring page, or ask me to add one.';
     const total = week.reduce((s, b) => s + (b.amount || 0), 0);
     const list = week.map((b) => `${b.name}${b.amount ? ` ${cents(b.amount)}` : ''} (${b.inDays < 0 ? 'overdue' : b.inDays === 0 ? 'today' : shortDate(b.date)})`);
-    return `${week.length} due in the next 7 days, ${money(total)} in all: ${list.join(', ')}.`;
+    return `${week.length} due in the next 7 days, ${money(total)} in all:\n${list.map((l) => `- ${l}`).join('\n')}`;
   }
   if (id === 'free') {
     const d = facts.debt;
     if (!d.debts.length) return 'You don’t have any debts in the app. If you have one, tell me about it (name, balance, rate, minimum) and I’ll add it.';
-    if (d.neverEnds) return `At ${money(d.planBudgetPerMonth)} a month the interest outpaces your payments, so ${money(d.total)} never gets paid off. Paying more than the minimums is the fix; the Debt page shows how much.`;
+    if (d.neverEnds) return `At ${money(d.planBudgetPerMonth)} a month, your debt never gets paid off. Interest grows faster than you pay. Pay more than the minimums: the Debt page shows how much.`;
     const first = [...d.debts].filter((x) => x.paidOffInMonths != null).sort((a, b) => a.paidOffInMonths - b.paidOffInMonths)[0];
     let text = `Debt-free by ${d.debtFree} (${d.monthsToGo} month${d.monthsToGo === 1 ? '' : 's'}), paying ${money(d.planBudgetPerMonth)} a month on ${money(d.total)} (${d.strategy.toLowerCase()}).`;
     if (d.interestStillToPay) text += ` About ${money(d.interestStillToPay)} of that is interest.`;
@@ -394,7 +395,7 @@ export function localAnswer(id, facts) {
 
 export const PROPOSAL_KINDS = [
   'add_debt', 'update_debt', 'add_recurring', 'add_transaction', 'add_goal', 'add_planned', 'set_budget', 'set_extra_debt',
-  'update_recurring', 'delete_recurring', 'update_transaction', 'delete_transaction',
+  'update_recurring', 'delete_recurring', 'update_transaction', 'delete_transaction', 'set_money',
 ];
 /** Everything a transaction delete or edit can change (debt balances, bills paid, set-asides, expected money), for Undo. */
 const TXN_TOUCHES = ['transactions', 'debts', 'recurringItems', 'expectedIncome', 'plannedExpenses'];
@@ -679,6 +680,23 @@ export function prepareProposal(p, state, { today = new Date() } = {}) {
       kind: p.kind, title: `Remove ${t.type === 'income' ? 'income' : 'spending'} entry`,
       lines: [...txnLines(t), ...(t.debtId ? [['Pays', (state.debts || []).find((d) => d.id === t.debtId)?.name ?? 'a debt']] : [])],
       actions: [{ type: 'DELETE_TRANSACTION', id: t.id }], touches: TXN_TOUCHES, done: `Removed ${clean(t.name, 40)}`, go: 'transactions',
+    };
+  }
+
+  // What's in savings, a pocket, or the cash and checking they typed (moneyChange.js).
+  if (p.kind === 'set_money') {
+    const place = findPlace(p, state);
+    if (!place || p.newAmount == null || !(num(p.newAmount) >= 0) || r2(p.newAmount) === place.now) return null;
+    const next = r2(p.newAmount);
+    const change = {
+      goal: () => ({ type: 'UPDATE_SAVINGS_GOAL', payload: { ...state.savingsGoals.find((g) => g.id === place.id), currentAmount: next } }),
+      pocket: () => ({ type: 'UPDATE_POCKET', id: place.id, balance: next, changes: {} }),
+      cash: () => ({ type: 'SET_CASH', amount: next }),
+      have: () => ({ type: 'UPDATE_SETTINGS', payload: { onHand: { amount: next, at: todayIso } } }),
+    }[place.what]();
+    return {
+      kind: p.kind, title: place.name, lines: [['Was', cents(place.now)], ['Now', cents(next)]],
+      actions: [change], touches: [{ goal: 'savingsGoals', have: 'settings' }[place.what] ?? 'pockets'], done: `${place.name} is now ${cents(next)}`, go: 'savings',
     };
   }
 

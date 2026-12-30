@@ -334,7 +334,7 @@ describe('assistant: "Done, I added it" with nothing to tap (Dec 25 2026)', () =
     const db = fakeD1();
     const r = await call({ USAGE_DB: db, AI: { run: async () => ({ response: FALSE_DONE }) } });
     expect(r.status).toBe(200);
-    expect(r.body.chat.reply).toBe(`${UNCHANGED_NOTE}\n\nDone! I added Netflix.`);
+    expect(r.body.chat.reply).toBe(UNCHANGED_NOTE);
     const mine = [...db.rows].filter(([k]) => !k.endsWith('|*'));
     expect(mine.map(([, v]) => v.calls)).toEqual([1]);
   });

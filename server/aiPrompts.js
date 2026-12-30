@@ -5,6 +5,7 @@
  * transactions or notes. Everything is re-validated here: the endpoint only ever runs these two
  * fixed tasks, so it can't be used as a general-purpose chatbot on our neuron budget.
  */
+import { isEcho, onlyRepeats } from '../src/utils/readable.js';
 
 export const EXPENSE_CATEGORIES = [
   'Housing', 'Food', 'Transport', 'Entertainment', 'Healthcare', 'Shopping',
@@ -102,6 +103,8 @@ export const CHAT_KINDS = [
   'add_debt', 'update_debt', 'add_recurring', 'add_transaction', 'add_goal', 'add_planned', 'set_budget', 'set_extra_debt',
   // Dec 19 2026: change or remove a bill/subscription or a logged entry (confirm-first like the rest).
   'update_recurring', 'delete_recurring', 'update_transaction', 'delete_transaction',
+  // Dec 29 2026: what's in savings, a pocket or their cash now.
+  'set_money',
 ];
 const URGENCIES = ['urgent', 'soon', 'later', 'someday'];
 const PLAN_HOW = ['save', 'cash'];
@@ -350,7 +353,9 @@ export function chatMessages(facts, turns, now = {}, { brief = false } = {}) {
     '- For a period, give money in, money out and what was left, plus the biggest spending and any debt payments, and compare with the period after it when that helps.',
     '- If they ask about a time before history.from, say how far back the app has entries and answer for what it does have. Never tell them to go look at another page instead of answering. Mention a page only when they need to add or change something there.',
     '- Quote the app\'s own calculations as they are (safeToSpend, payday, income plan, debt-free date, budgets); don\'t recompute those a different way. Sums, differences, averages and per-day amounts of their entries are fine.',
-    `- Lead with the answer, then the 1 to 3 numbers behind it, then one short helpful next step if there is an obvious one. Plain, warm, no jargon. ${brief ? 'Usually 2 to 3 short sentences, under 400 characters' : 'Usually 2 to 5 sentences, under 900 characters'}. Short "- " bullet lines are fine for a breakdown; no tables, headings or bold.`,
+    `- Write so it can be read at a glance. First line: the answer, in one short sentence. Then, only if it helps, 1 to ${brief ? 3 : 4} lines that each start with "- ": one fact or step per line, under 12 words. ${brief ? 'Under 300 characters' : 'Usually under 500 characters'} in all. No paragraphs, tables, headings or bold.`,
+    '- Use short everyday words, like you would with a friend. Say "short", "left", "pay", "owe". No finance words like allocation, liquidity, utilization or outpace.',
+    '- Say only what answers this message. Never repeat what you already said in this chat, and don\'t add advice they didn\'t ask for.',
     '- "moves" is the app\'s own ranked list of what matters most right now, worked out from their numbers (shortfalls, bills behind, starter fund, costly debt, rate cuts). When they ask for advice, what to focus on or what to do next, start from these, in that order, and don\'t contradict them.',
     '- Cutting costs: "cuts" is the app\'s own list. canCancel are subscriptions they could cancel, with the real monthly price; askForLowerPrice are bills worth a call. Suggest only from those and from topSpendingMonthly. A debt, loan, card balance or pay-in-parts plan (Klarna, Affirm) is money they owe: it can\'t be cancelled, so never suggest cancelling or pausing one or count its payment as a saving. Never make up a cheaper price or a saving: only the company knows it.',
     '- "behind" lists bills that are past due: missed payments, how much is owed and since when (the same as Recurring shows). A debt with catchUpFor holds a bill\'s missed payments. Anything behind comes before what is merely due soon: when they ask what to pay, deal with it first and suggest calling that company about a payment plan.',
@@ -369,7 +374,7 @@ export function chatMessages(facts, turns, now = {}, { brief = false } = {}) {
     '- Debt: each debt (balance, APR, minimum, due day), payoff order (avalanche = highest rate first, snowball = smallest balance first, or their own order), debt-free date, extra payment per month, what-ifs for a windfall, lower-rate ideas, card utilization.',
     '- Bills → Recurring: bills, subscriptions and recurring income (next date, how often); a debt\'s payment can be linked to the debt. Plan → Your plan: income split into bills, everyday, shopping, savings and debt, what they can afford, starter emergency fund, the money coach (what to do now and what could be cut, worked out by the app). Plan → Split: divide a paycheck. Weekly check-in: 5 minutes to review and confirm. Settings: style, main income (cash, bank or both: which income counts), reminders, bank, backup.',
     '- Bills → Planned expenses: one-off things coming up (a windshield, the dentist), each with a cost or range, an urgency (Urgent, Soon, Can wait, Nice to have), an optional date, and either saving toward it each paycheck or paying all at once when money is spare. Its set-asides are held back from Safe to spend; anything dated before payday is held in full. "planned" has them most urgent first: setAside, stillNeeded, perPaycheck, canDoNow, plus spareNow (money free after bills, set-asides and the essentials floor until payday) and suggestedNow (the ones spare money covers now, in order). When they ask what to do with spare money or what they can afford, use these: urgent ones and anything late come before extra debt payments; nice-to-haves come after the starter fund and bills.',
-    '- Debt → Savings & cash page: all the money they have in one total (bank, cash they hold, pockets and savings), and pockets: money kept for something, such as cash for rent. "money" has it: use money.total for "how much do I have". Pockets and savings are not in Safe to spend; a pocket linked to a bill (forBill) already covers that much of it. Cash and pockets are added on that page, not by you.',
+    '- Debt → Savings & cash page: all the money they have in one total (bank, cash they hold, pockets and savings), and pockets: money kept for something, such as cash for rent. "money" has it: use money.total for "how much do I have". Pockets and savings are not in Safe to spend; a pocket linked to a bill (forBill) already covers that much of it. New pockets are added on that page. To change how much is in one, use set_money.',
     '- The ✦ assistant (you): answers from their numbers and fills things in for them to confirm. Chats stay on their phone only and are wiped after they close it.',
     '',
     // The server never gets photos.
@@ -383,6 +388,7 @@ export function chatMessages(facts, turns, now = {}, { brief = false } = {}) {
     '- add_goal: name, amount (target), date (optional deadline).',
     '- add_planned: a one-off expense coming up (a windshield, dentist, laptop). name, amount (expected cost, or the low end of a range), maxAmount (the high end, if they gave a range), urgency (urgent|soon|later|someday), date (optional, when it is needed), plan (save = put a bit aside each paycheck, cash = pay all at once when money is spare), category.',
     '- set_budget: category (a budget name), amount (monthly limit).',
+    '- set_money: how much is in a savings goal, a pocket or their cash now. name (exact name, or "cash"), newAmount (what is left in it, after what they took out or put in). If you can\'t tell which one they mean, ask.',
     '- set_extra_debt: amount (extra per month on top of minimums).',
     '- update_recurring: change a bill, subscription or recurring income they already have. name (exactly as in their recurring list), then only what changes: newAmount, newDate (next due, YYYY-MM-DD), frequency, category, newName.',
     '- delete_recurring: remove a bill, subscription or recurring income (cancelled, ended). name (exactly as in their recurring list).',
@@ -459,6 +465,9 @@ export function validateChat(raw) {
   return { reply: reply || 'Here’s what I can add for you:', proposals };
 }
 
+// "Trades that cover it, like paying off the car loan early": paying more now makes a gap bigger.
+const EARLY_FIX = /\b(?:cover|close|fix|short|gap)\b[^.!?]*\bpay(?:ing)?\b[^.!?]*\b(?:off|early)\b[^.!?]*\b(?:loan|debt|card|early)\b/i;
+
 /**
  * Takes out sentences with advice that can't be true: cancelling something they owe ("Cancel Klarna
  * to save $222", the old coach, Dec 2026), and a price for a cheaper plan that nobody gave. The prompt
@@ -477,21 +486,27 @@ export function withoutBadAdvice(chat, facts, turns = []) {
   const theirs = turns.filter((t) => t.role === 'user').some((t) => /\d/.test(t.content)); // a price they gave: sums with it are fine
   const madeUp = (x) => !theirs && /\b(?:cheaper|switch(?:ing)?|negotiat\w*|lower (?:price|plan|bill))\b/i.test(x)
     && (x.match(/\$\s?[\d,]+(?:\.\d+)?/g) || []).some((m) => !known.has(Number(m.replace(/[$,\s]/g, ''))));
+  const asked = turns.at(-1)?.role === 'user' ? turns.at(-1).content : '';
   const bad = (x) => {
     const hit = cancels.exec(x);
-    return (hit && !not.test(x.slice(0, hit.index))) || madeUp(x);
+    return (hit && !not.test(x.slice(0, hit.index))) || madeUp(x) || EARLY_FIX.test(x) || isEcho(x, asked);
   };
   const reply = chat.reply.split('\n')
     .map((line) => ({ line, kept: line.split(/(?<=[.!?])\s+/).filter((x) => !bad(x)).join(' ') }))
     .filter(({ line, kept }) => kept || !line.trim())
     .map(({ kept }) => kept).join('\n').replace(/\n{3,}/g, '\n\n').trim();
   if (!reply && !chat.proposals?.length) return null;
+  // Their question said back, plus its last answer again: not an answer.
+  const last = turns.filter((t) => t.role === 'assistant').at(-1)?.content;
+  if (!chat.proposals?.length && chat.reply.split(/(?<=[.!?])\s+|\n+/).some((x) => isEcho(x, asked)) && onlyRepeats(reply, last)) return null;
   return { ...chat, reply: reply || 'Here’s what I can add for you:' };
 }
 
 // "Done! I added Netflix" with no proposal behind it: nothing was saved, so it isn't true.
 const CHANGED = '(?:added|logged|saved|recorded|created|entered|removed|deleted|cancell?ed|updated|changed|corrected|fixed|renamed|moved|set|put|marked|adjusted|increased|raised|lowered|reduced)';
 const CLAIMS = [
+  // Saying their own words back ("You used up $1,200 from your starter fund") as if that did it.
+  /^(?:(?:ok(?:ay)?|sure|got it|great)[\s,.!]*)?you(?:['’]ve| have)? (?:just )?(?:used|took|taken|spent|moved|withdrew|put|added|paid|changed)\b[^.!?]*\$\s?\d/i,
   new RegExp(`\\b(?:i|we)(?:['’]ve| have)?(?: just| now| also| gone ahead and| went ahead and)* ${CHANGED}\\b(?! (?:up|together|aside)\\b)`, 'i'),
   new RegExp(`\\b(?:has|have|['’]s|['’]ve) (?:now |just )?been (?:successfully )?${CHANGED}\\b`, 'i'),
   new RegExp(`\\b(?:is|are|['’]s|['’]re) now (?:${CHANGED}|on your list|in your (?:list|app|bills|budget|debts))\\b`, 'i'),
@@ -501,7 +516,7 @@ const CLAIMS = [
 // Before the claim in the same sentence: "nothing has been added", "once I've added it".
 const NOT_A_CLAIM = /\b(?:nothing|not|never|no|once|after|if|when|until|unless|before|already)\b|n['’]t\b/i;
 // The person asks for a change, tells the app something to log, or says yes to an offer.
-const ASKS_CHANGE = /\b(?:add|log|save|record|create|enter|remove|delete|cancel|update|change|correct|fix|rename|move|set|put|mark|adjust|increase|raise|lower|reduce|track|include|make it|get rid of|take off)\b|\bi(?:['’]ve)?(?: just)? (?:bought|spent|paid|got|opened|earned|received)\b|^\s*(?:yes|yeah|yep|yup|sure|ok|okay|please|do it|go ahead)\b/i;
+const ASKS_CHANGE = /\b(?:add|log|save|record|create|enter|remove|delete|cancel|update|change|correct|fix|rename|move|set|put|mark|adjust|increase|raise|lower|reduce|track|include|make it|get rid of|take off)\b|\bi(?:['’]ve)?(?: just)? (?:bought|spent|paid|got|opened|earned|received|used|took|moved|withdrew)\b|^\s*(?:yes|yeah|yep|yup|sure|ok|okay|please|do it|go ahead)\b/i;
 // "Did you add Netflix?" is about the past, so "Yes, it's been added" can be true.
 const ASKS_ABOUT_PAST = /^\s*(?:so |and |ok |wait )?(?:did|have|has|was|were|is|are|when|why|what|which|who|how|where)\b/i;
 
@@ -512,7 +527,7 @@ const ASKS_ABOUT_PAST = /^\s*(?:so |and |ok |wait )?(?:did|have|has|was|were|is|
 export function claimsUnmadeChange(chat, turns) {
   if (!chat || chat.proposals?.length) return false;
   const asked = (turns || []).filter((t) => t.role === 'user').at(-1)?.content || '';
-  if (!ASKS_CHANGE.test(asked) || ASKS_ABOUT_PAST.test(asked)) return false;
+  if (!ASKS_CHANGE.test(asked) || ASKS_ABOUT_PAST.test(asked) || (/\?\s*$/.test(asked) && !/^\W*(?:can|could|will|would) you\b/i.test(asked))) return false;
   return chat.reply.split(/(?<=[.!?])\s+|\n+/).some((sentence) => CLAIMS.some((claim) => {
     const hit = claim.exec(sentence);
     return hit && !/\balready\b/i.test(sentence) && !NOT_A_CLAIM.test(sentence.slice(0, hit.index));
@@ -520,5 +535,5 @@ export function claimsUnmadeChange(chat, turns) {
 }
 
 /** Put before such a reply when no AI gave a better one. True even if something was saved earlier. */
-export const UNCHANGED_NOTE = 'This answer didn’t change anything in your app. Changes are saved only when you tap a button like Add.';
-export const withUnchangedNote = (chat) => ({ ...chat, reply: `${UNCHANGED_NOTE}\n\n${chat.reply}` });
+export const UNCHANGED_NOTE = 'Nothing changed in your app. I couldn’t work out the change. Try it with a name and an amount, like “Starter fund is $300 now”.';
+export const withUnchangedNote = (chat) => ({ ...chat, reply: UNCHANGED_NOTE });
